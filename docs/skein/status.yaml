@@ -179,21 +179,6 @@ tasks:
       evidence: 预览页逐组设置截图、registerFormat 导出 PNG 与库内产物、分页长文样张、npm run docs:wrap 通过输出。
     acceptance: 界面只用 token 遵守界面契约；文案十语言；导出 PNG @2x；分页质量：标题不孤行、列表与代码块不拦腰拆；沙箱内 foreignObject 栅格化（Chromium 已验）；插件关停卸载无残留。
     state: doing
-  - id: B10
-    title: 1.4.8 后桌面设置与侧栏样式缺陷
-    workstream: B
-    kind: task
-    state: doing
-    acceptance: 七项缺陷逐项修复并在 debug 构建里验过：顶栏按钮错位、库选择器移到设置一行、设置弹层不出界、同步页/服务商页样式、技能页双线与标签出界、扩展页 Create 二次打开（由 opencode 实现、本人复核）。
-    spec: specs/界面契约.md
-    estimate: —
-    brief:
-      problem: 1.4.8 发布后用户走查桌面：顶栏插件/AI 按钮错位；库选择器占顶行；设置右侧弹层贴边重叠；同步页卡片样式错；服务商页右侧面板出界；技能页标签贴边、分隔线成双且贯穿卡片；扩展页点 Create 主题/插件/技能整个设置二次打开。
-      expected: 七项按界面契约与既有卡片/行规范修好：顶栏图标对齐；库选择器移到设置同排；弹层在窗口内翻转/上移；同步与服务商页卡片/面板回到卡片内；技能页分组标签与分隔线正确；扩展页 Create 在对话框内原地打开一次。
-      standard: 只在 fork 新行页/侧栏/弹层范围内改；用 token，不加原生颜色；不改门禁与测试期望；opencode 实现第 7 项后本人复核并跑检查。
-      not: 不动上游组件契约；不重构设置整体布局；不顺带做 C2/C3 或其它页面改版。
-      scope: src/app/frame/Sidebar*、src/features/settings/**、src/settings/** 相关样式与交互；i18n 仅在新增文案时。
-      evidence: debug 构建逐页截图（修复前/后）；typecheck/lint/vitest 相关用例；扩展页 Create 单次打开录屏或断言。
 later:
   - id: S5
     title: 同步硬化
