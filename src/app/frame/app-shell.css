@@ -111,7 +111,6 @@ body {
   .app-shell[data-right-panel-overlay="on"]
   > .right-panel {
   position: absolute;
-  top: calc(var(--window-bar-height) + 40px * var(--chrome-scale));
   right: 0;
   bottom: 0;
   z-index: 2;
@@ -120,13 +119,39 @@ body {
   box-shadow: var(--shadow-popover);
 }
 
+/* `top` is an absolutely-positioned grid item's offset from its own grid
+   area, not the grid container: the desktop's area already starts under
+   the bar (row 2 above), so only the header's own 40px remains to clear;
+   the tablet/fold's area still starts at row 1, the bar's own height too. */
+:root:not([data-window-chrome="mobile"])
+  .app-shell[data-right-panel-overlay="on"]
+  > .right-panel {
+  top: calc(40px * var(--chrome-scale));
+}
+
+[data-window-chrome="mobile"]
+  .app-shell[data-right-panel-overlay="on"]
+  > .right-panel {
+  top: calc(var(--window-bar-height) + 40px * var(--chrome-scale));
+}
+
 :root:not([data-window-chrome="mobile"]) .app-shell > .main-pane {
   grid-area: 1 / 2 / 3 / 3;
   min-width: 0;
   min-height: 0;
 }
 
-:root:not([data-window-chrome="mobile"]) .app-shell > .right-panel,
+/* The desktop's docked edge sits in the content row alone: the bar's own
+   row (1) stays the frame's, so the panel's card is never the thing drawn
+   under the bar's icons (right-panel.css clears the padding that used to
+   do this by pushing its header down instead). */
+:root:not([data-window-chrome="mobile"]) .app-shell > .right-panel {
+  grid-area: 2 / 3 / 3 / 4;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The tablet/fold's docked edge keeps the bar's row too, unchanged. */
 :root[data-window-chrome="mobile"] .app-shell > .right-panel {
   grid-area: 1 / 3 / 3 / 4;
   min-width: 0;

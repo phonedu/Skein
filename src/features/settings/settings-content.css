@@ -8,6 +8,14 @@
   gap: var(--space-6);
 }
 
+/* The scrolling column's own child (the host, or search's result list)
+   scrolls by its real content: shrunk by the flex item default, it would
+   be clipped short of that, and the padding below (settings-dialog.css)
+   past its bottom would never come into view. */
+.settings-dialog-content > * {
+  flex-shrink: 0;
+}
+
 /* The dialog's groups as the phone's cards: the same surface, hairline and
    radius, so both ends read as one interface. */
 .settings-dialog-content .settings-content-host {
@@ -198,6 +206,13 @@
 .settings-dialog-content .settings-advanced,
 .settings-dialog-content .settings-group {
   margin-top: 0;
+}
+
+/* A legacy page's own top-level blocks (Sync's headline and maintenance
+   cards, About's card and groups) carry no margin of their own inside the
+   dialog (above): step them like a page's groups instead. */
+.settings-dialog-content .settings-legacy-page > * + * {
+  margin-top: var(--space-6);
 }
 
 /* The leftover fold joins the glass cards around it. The base rule keeps

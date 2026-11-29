@@ -48,6 +48,15 @@
   gap: var(--space-2);
   padding: calc(var(--window-bar-height) + var(--space-3)) var(--space-2)
     var(--space-2);
+  /* Overridden below where the Files tab row gives it a second line to
+     separate (window-bar.css's plain `.sidebar-header` would draw one
+     unconditionally otherwise). */
+  border-bottom: 0;
+}
+
+/* The hairline separates the Files tab row from the tree under it: Today
+   and Plugins have no second row, so the header draws none for them. */
+.sidebar-header.sidebar-views-header:has(.sidebar-file-row) {
   border-bottom: 1px solid var(--ui-border);
 }
 

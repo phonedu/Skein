@@ -2,7 +2,7 @@
 type: discipline
 status: active
 summary: fork 住在上游也有的文件里的改动清单（含设置入口两壳、插件 e2e 环境）；上游 tag 合并前后按它核对回归面
-updated: 2026-11-25
+updated: 2026-11-29
 ---
 
 # fork 触点清单（上游合并的回归面）
@@ -51,6 +51,26 @@ upstream:plan 会显示）：
 `src/features/settings/*`（行形、组卡单线、代理输入、工坊容器）、
 `src/app/App.tsx`、`ActionSheet.css/tsx`、`sidebar-tabs.tsx` 等——这些是
 v1.4.6 回归的原发地，守卫是 `phone-shell` 全部断言 + R5 的逐屏走查。
+
+### 设置页的渲染契约（2026-11-29 B10/B11；合并时先看这里）
+
+新壳（`features/settings` 的对话框内容列）会把**保留旧 chrome 的页面**整个包进卡片：
+同步（`settings/pages/SyncPage.tsx`）、关于、扩展、以及模型设置里的服务商面板
+（`settings/sections/*`、`providers-page.css`）。这类页面最容易在合并后“能渲染、
+测试也绿，但样式被压掉或叠了两层”。1.4.8 合并后用户实际踩到 4 处，已修并落成计算
+样式契约（`e2e/ui-contracts.spec.ts` 的三条，随 `upstream:verify` 每次跑）：
+
+| 契约                                                               | 断言（ui-contracts）                                                                    | 踩过的样子                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 每页**只有一层卡片表面**：卡片里不许再套有底色/阴影的卡片          | `draws a settings page as one surface, with room below its last card`                   | 服务商页旧面板的卡片层叠在新壳卡片上，双层圆角+阴影                     |
+| 内容列按自身高度滚动，**滚到底留 ≥24px 底部内边距**                | 同上（8 个页面逐个量）                                                                  | 滚动容器是 flex 列，子项被 `flex-shrink` 压扁，最后一张卡贴住对话框底边 |
+| legacy 页的顶层块按**卡片间距 24px** 排                            | 同上（同步页两卡 24–32px）                                                              | 同步页两卡零间距，只剩圆角+投影的视觉缝                                 |
+| 右页边卡片与头部**从窗口栏下沿起**（top = bar bottom），不画进栏里 | `keeps the right edge and its header under the bar, with one line under the Files tabs` | 面板从 y=0 铺白盖住栏底色，头部又低 40px                                |
+| 侧栏 header 的下边线**只在文件视图**（有文件页签行时）出现         | 同上                                                                                    | 今天/插件视图在分段控件下多一条线                                       |
+
+**合并时怎么查**：`npm run test:ui-contracts` 必须 18 条全过；任何一条红都先当运行时
+覆盖查（`git diff v<old>..v<new> -- src/features/settings src/settings src/app/frame`），
+不要改断言迁就。新增的上游设置页（或上游给旧页加的新块）一并按这张表看。
 
 ### 设置页的两套实现（2026-11-25 B7r）
 

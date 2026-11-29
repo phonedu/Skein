@@ -1,7 +1,9 @@
 /* The H0 shell's right column (340): a page's edge, not a permanent third
    column - it is drawn only while open, and the document takes the room
-   back when it closes. The window bar runs over it, so its own rows start
-   under that strip. */
+   back when it closes. On the desktop the grid already gives it the row
+   under the window bar (app-shell.css): its own card is never the thing
+   drawn under the bar's icons. The tablet/fold's docked edge still spans
+   the bar's row, so it keeps the padding below. */
 .right-panel {
   display: flex;
   flex-direction: column;
@@ -17,6 +19,12 @@
      reflow the document every frame. The column keeps its width for the
      exit too (the grid follows presence.mounted), then the page takes it. */
   animation: motion-nudge-in-end var(--dur-slow) var(--ease-out);
+}
+
+/* The desktop's row already starts under the bar: no padding needed to
+   clear it (unlike the tablet/fold's, still spanning that row above). */
+:root:not([data-window-chrome="mobile"]) .right-panel {
+  padding-top: 0;
 }
 
 .right-panel[data-state="closing"] {

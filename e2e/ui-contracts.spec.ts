@@ -216,6 +216,160 @@ status: inbox
     expect(row.gapToEnd).not.toBeNull();
     expectBetween(row.gapToEnd!, 0, 40);
   });
+
+  test("keeps the right edge and its header under the bar, with one line under the Files tabs", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__devFs = { "/proj/a.md": "# A\n" };
+      w.__devPickFolder = "/proj";
+    });
+    await openApp(page, { settings: { language: "zh" } });
+    await emit(page, "menu-open-folder");
+    if (!(await page.locator(".right-panel").count()))
+      await page.locator('.window-bar button[aria-label="Textus AI"]').click();
+    await expect(page.locator(".right-panel")).toBeVisible();
+
+    // The panel's card and its header start at the bar's bottom, not above
+    // it (a card drawn from the top covers the bar's own colour) and not a
+    // header's height lower (it would sit off the document's tab row).
+    const edges = await page.evaluate(() => {
+      const panel = document.querySelector(".right-panel")!;
+      const head = panel.querySelector(".right-panel-head")!;
+      const bar = document.querySelector(".window-bar")!;
+      return {
+        bar: Math.round(bar.getBoundingClientRect().bottom),
+        top: Math.round(panel.getBoundingClientRect().top),
+        head: Math.round(head.getBoundingClientRect().top),
+      };
+    });
+    expect(edges.top).toBe(edges.bar);
+    expect(edges.head).toBe(edges.bar);
+
+    // The header's hairline separates the Files tabs from the tree; Today
+    // and Plugins have no second row, so no line hangs under theirs.
+    for (const [label, width] of [
+      ["今天", 0],
+      ["文件", 1],
+      ["插件", 0],
+    ] as const) {
+      await page
+        .locator(".sidebar-view-seg button")
+        .filter({ hasText: label })
+        .first()
+        .click();
+      const border = await page
+        .locator(".sidebar-header")
+        .first()
+        .evaluate((el) =>
+          Number.parseFloat(getComputedStyle(el).borderBottomWidth),
+        );
+      expect(border, label).toBe(width);
+    }
+  });
+
+  test("draws a settings page as one surface, with room below its last card", async ({
+    page,
+  }) => {
+    await openApp(page, { settings: { language: "zh" } });
+    await page.locator("button.sidebar-foot-settings").click();
+    await expect(page.locator(".settings-dialog")).toBeVisible();
+
+    // Pages that keep their old chrome inside the new column (Sync, the
+    // providers' sign-in panel) once drew a second card under the shell's:
+    // a regression shows as a card nested in a card.
+    const pages = [
+      "通用",
+      "外观",
+      "模型设置",
+      "对话与写作",
+      "记忆与技能",
+      "文档",
+      "快捷键",
+    ];
+    for (const name of pages) {
+      await page.getByRole("button", { name, exact: true }).first().click();
+      // Lists that load after the page mounts (skills, providers) settle.
+      await page.waitForTimeout(900);
+      const report = await page.evaluate(() => {
+        const dialog = document.querySelector(".settings-dialog")!;
+        const content = dialog.querySelector(".settings-dialog-content")!;
+        // A card, not a control: wide and tall enough to be a surface,
+        // rounded as one, and painted or shadowed (a pill or a switch is
+        // small, and its rounding must not read as a card).
+        const draws = (el: Element) => {
+          const style = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          if (r.width < 200 || r.height < 60) return false;
+          const bg = style.backgroundColor;
+          const alpha = bg.startsWith("rgba(")
+            ? Number(bg.split(",").at(-1)!.replace(")", ""))
+            : bg === "transparent"
+              ? 0
+              : 1;
+          const radius = Number.parseFloat(style.borderTopLeftRadius);
+          return radius >= 12 && (style.boxShadow !== "none" || alpha > 0.2);
+        };
+        const cards = [
+          ...content.querySelectorAll(
+            ".settings-page-group-body, .settings-group-body, .providers-page",
+          ),
+        ].filter(draws);
+        const doubled = [
+          ...new Set(
+            cards.flatMap((card) =>
+              [...card.querySelectorAll("*")]
+                .filter((inner) => draws(inner))
+                .map((inner) => String(inner.className).slice(0, 40)),
+            ),
+          ),
+        ];
+        const right = content.getBoundingClientRect().right;
+        const over = [...content.querySelectorAll("*")].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.right > right + 1;
+        }).length;
+        // Scrolling to the end twice, as a list loading late grows it.
+        for (let i = 0; i < 3; i++) content.scrollTop = content.scrollHeight;
+        const bottom = dialog.getBoundingClientRect().bottom;
+        const blocks = [
+          ...content.querySelectorAll(
+            ".settings-page-body > *, .settings-legacy-page > *",
+          ),
+        ].filter((el) => el.getBoundingClientRect().height > 0);
+        const last = blocks.at(-1)?.getBoundingClientRect();
+        return {
+          doubled: doubled.slice(0, 4),
+          over,
+          inset: last ? Math.round(bottom - last.bottom) : null,
+        };
+      });
+      expect(report.doubled, name).toEqual([]);
+      expect(report.over, name).toBe(0);
+      expect(report.inset, name).not.toBeNull();
+      expect(report.inset!, name).toBeGreaterThanOrEqual(24);
+    }
+
+    // Sync's two cards step by a card gap, not by their shadowed corners.
+    await page
+      .getByRole("button", { name: "同步", exact: true })
+      .first()
+      .click();
+    await page.waitForTimeout(500);
+    const gap = await page.evaluate(() => {
+      const blocks = [
+        ...document.querySelectorAll(".settings-legacy-page > *"),
+      ];
+      return blocks.length >= 2
+        ? blocks[1].getBoundingClientRect().top -
+            blocks[0].getBoundingClientRect().bottom
+        : null;
+    });
+    expect(gap).not.toBeNull();
+    // A card gap, whatever the row's own margins add: zero is the defect.
+    expectBetween(gap!, 24, 32);
+  });
 });
 
 test.describe("the phone shell", () => {
