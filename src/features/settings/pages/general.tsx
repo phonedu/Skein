@@ -5,6 +5,7 @@ import {
   canDropFilesIntoTree,
   canInstallCliCommand,
   canSetDefaultEditor,
+  canTrashFiles,
   canUseWindows,
 } from "../../../platform/capabilities";
 import {
@@ -99,6 +100,14 @@ export function GeneralPage({ t }: { t: Strings }) {
             <SettingsSwitch
               checked={settings.confirmTreeCopy}
               onChange={(on) => setSettings({ confirmTreeCopy: on })}
+            />
+          </SettingsRow>
+        )}
+        {canTrashFiles && (
+          <SettingsRow label={t.confirmTreeTrashLabel}>
+            <SettingsSwitch
+              checked={settings.confirmTreeTrash}
+              onChange={(on) => setSettings({ confirmTreeTrash: on })}
             />
           </SettingsRow>
         )}
