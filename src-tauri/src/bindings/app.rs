@@ -43,7 +43,7 @@ pub(super) fn group() -> Group {
                 crate::commands::system_info::send_problem_report,
                 crate::menu::trigger_menu_item,
                 crate::menu::list_recent_files,
-                crate::menu::list_recent_folders,
+                crate::commands::recents::list_recent_folders,
                 crate::menu::set_menu_labels,
                 crate::menu::set_menu_checks,
                 crate::menu::set_menu_accelerators,

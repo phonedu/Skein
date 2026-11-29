@@ -8,8 +8,6 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**  Sync, so it runs on the main thread, where GTK must be asked. */
-	drag_modifiers: () => __TAURI_INVOKE<DragModifiers>("drag_modifiers"),
 	/**
 	 *  What the window mounting now opens: a session's window (its documents,
 	 *  islands and folder), or files the system handed over.
@@ -54,6 +52,8 @@ export const commands = {
 	 *  window's documents it opens split there, else in a new window.
 	 */
 	start_floating_tab_drag: (tab: DetachedTab_Deserialize, title: string, dirty: boolean, destroySource: boolean, rowHeight: number | null, look: string) => __TAURI_INVOKE<null>("start_floating_tab_drag", { tab, title, dirty, destroySource, rowHeight, look }),
+	/**  Sync, so it runs on the main thread, where GTK must be asked. */
+	drag_modifiers: () => __TAURI_INVOKE<DragModifiers>("drag_modifiers"),
 	/**
 	 *  Where a floating view can float over the desktop: the platforms whose
 	 *  windows can be transparent without a compositor to ask.
@@ -150,6 +150,11 @@ export const commands = {
 	trigger_menu_item: (id: string) => __TAURI_INVOKE<void>("trigger_menu_item", { id }),
 	/**  The recent-file list behind File > Open Recent, for the app-drawn menu. */
 	list_recent_files: () => __TAURI_INVOKE<string[]>("list_recent_files"),
+	/**
+	 *  The folders to offer for switching: the open one is not here, the caller
+	 *  shows it itself; this is what the user chose before.
+	 */
+	list_recent_folders: () => __TAURI_INVOKE<string[]>("list_recent_folders"),
 	/**
 	 *  The macOS menu bar in the UI's language, rebuilt only when the labels
 	 *  change. Elsewhere it does nothing. Async with a main-thread hop, as menus
