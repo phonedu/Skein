@@ -1,4 +1,3 @@
-import { useLatestCallback } from "../utils/hooks/useLatest";
 import { type MouseEvent as ReactMouseEvent } from "react";
 import {
   ChevronIcon,
@@ -10,9 +9,8 @@ import {
   SortIcon,
 } from "../engine/controls/icons";
 
-import { useEffect, useRef } from "react";
 import { useSettings } from "../prefs/SettingsContext";
-import { useNoteCount } from "./note-count";
+import { useTreePanel } from "./useTreePanel";
 import { RecentSection } from "./recent-section";
 import { ViewFoot } from "../engine/controls/view-foot";
 import { fill } from "../i18n/fill";
@@ -116,13 +114,10 @@ export function FileTree({
 }: FileTreeProps) {
   const { t } = useSettings();
   // The notes view's foot (the board's bottom strip): the folder's note
-  // count beside what the view is.
+  // count beside what the view is, and the count told to the view column,
+  // which draws the foot itself.
   const base = folder ?? root;
-  const noteCount = useNoteCount(base);
-  // The view column draws the foot itself: it is told the count.
-  useEffect(() => {
-    onNoteCount?.(noteCount);
-  }, [noteCount, onNoteCount]);
+  const { select, noteCount } = useTreePanel(base, onFileSelect, onNoteCount);
   const view = useTreeView(base);
   const { generation, setGeneration } = view;
   const { sort, setSort, scope, setScope, versions, reload } = view;
@@ -131,14 +126,14 @@ export function FileTree({
   // a picked folder is outside what the user granted. Not above an
   // opened folder either: that is the edge of what the user opened.
   const parent = isMobileApp || root === folder ? null : parentDir(root);
-  // One handler for the tree's life: a row redraws only when it changes.
-  const select = useLatestCallback(onFileSelect);
   const desktop = !isMobileApp && canOpenFolder;
   const { treeRef, onTreeKey, selection, picking, onRowPick } =
     useTreeSelection(root, activePath);
   const edits = useTreeEdits({
     treeRef,
     folder: folder ?? root,
+    root,
+    draftRequest,
     t,
     reload,
     onFileSelect: select,
@@ -201,14 +196,8 @@ export function FileTree({
     onRootCount,
   });
 
-  // A draft asked for from outside the tree (the phone's + sheet): one row
-  // at the root, its name typed in place.
-  const asked = useRef(0);
-  useEffect(() => {
-    if (!draftRequest || draftRequest.seq === asked.current) return;
-    asked.current = draftRequest.seq;
-    setDraft({ dir: root, kind: draftRequest.kind });
-  }, [draftRequest, root, setDraft]);
+  // A draft asked for from outside the tree (the phone's + sheet) is named
+  // in place by useTreeEdits.
 
   // The toolbar's New: in the folder last clicked, as the row's menu does;
   // at the root once that folder is gone (renamed, moved, trashed).
