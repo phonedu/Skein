@@ -97,7 +97,24 @@ export function SettingsHost(props: {
   // or a preview puts in the phone's layout on it too.
   const phoneLayout = usePhoneLayout();
   const mobile = isMobileApp || phoneLayout;
-  const [pageId, setPageId] = useState(props.page);
+  // `page` and the last `props.page` this adopted, in one state: an Effect
+  // to follow a changed prop would cost this component its 9th hook (its
+  // limit is 8), and would flash the old page for a frame first. Adjusting
+  // state during render instead (React's own pattern for this) renders the
+  // new page at once, with no Effect.
+  const [pageState, setPageState] = useState({
+    page: props.page,
+    seen: props.page,
+  });
+  if (pageState.seen !== props.page) {
+    setPageState({ page: props.page, seen: props.page });
+  }
+  const pageId = pageState.page;
+  // A Create ask from inside the open dialog (askSettingsPage) sends a new
+  // `props.page` here without remounting: the same dialog, its content
+  // switched - caught above, not by a pick below.
+  const setPageId = (next: string) =>
+    setPageState((s) => ({ ...s, page: next }));
   const [jump, setJump] = useState<SearchEntry | null>(props.jump ?? null);
   const content = useRef<HTMLDivElement>(null);
   const marginAvailable = useMarginAvailable();

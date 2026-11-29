@@ -31,7 +31,8 @@
     .sidebar-view-seg .tx-segment,
     .sidebar-file-tab,
     .sidebar-quickadd,
-    .sidebar-foot-settings
+    .sidebar-foot-settings,
+    .sidebar-vault
   ) {
   min-height: 44px;
 }

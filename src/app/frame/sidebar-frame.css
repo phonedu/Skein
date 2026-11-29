@@ -51,24 +51,24 @@
   border-bottom: 1px solid var(--ui-border);
 }
 
-/* The vault switcher: the folder tile, the name, the chevron. A bar
-   action, not a field - no frame or fill of its own (the approved shell's
-   chip), only a hover/pressed tint. */
+/* The vault switcher: the folder tile, the name, the chevron. Lives in the
+   column's foot now, beside Settings - a bar action, not a field, so no
+   frame or fill of its own, only a hover/pressed tint. */
 .sidebar-vault {
   display: flex;
   align-items: center;
-  align-self: flex-start;
-  gap: var(--space-2);
-  width: auto;
-  max-width: 100%;
-  min-height: var(--control-height);
-  padding: 0 var(--space-2) 0 0;
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 55%;
+  min-height: 32px;
+  padding: 0 var(--space-1) 0 0;
   border: 0;
   border-radius: var(--shape-s);
   background: none;
   color: var(--ui-text);
   font: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-footnote);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -85,8 +85,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: var(--shape-s);
   background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
   color: var(--ui-accent-text);
@@ -131,6 +131,12 @@
   flex: 1;
   min-width: 0;
   padding: 0;
+}
+
+/* Out of room for the tabs' own labels (useFitSteps): icons only, so the
+   row never overflows and the "..." menu is never what gives way. */
+.sidebar-file-row[data-fit="icon"] .sidebar-file-tab-label {
+  display: none;
 }
 
 .sidebar-file-more {
@@ -208,6 +214,9 @@
   gap: var(--space-2);
   width: auto;
   flex: none;
+  /* Pushes Settings (and the count after it) to the row's end: the vault
+     chip before it keeps the row's start. */
+  margin-left: auto;
   min-height: 32px;
   padding: 0 var(--space-2);
   border: 0;
@@ -220,7 +229,7 @@
 }
 
 .sidebar-foot-count {
-  margin-left: auto;
+  flex: none;
   overflow: hidden;
   color: var(--ui-muted);
   font-size: var(--text-caption);

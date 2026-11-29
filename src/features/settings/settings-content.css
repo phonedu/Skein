@@ -128,6 +128,35 @@
   border-top: 0;
 }
 
+/* A `.settings-row` already carries the inset hairline above; a plain
+   list's own divider (a skill category, a catalog's cards) would draw a
+   second, full-width one across the same row. */
+.settings-dialog-content
+  .settings-page-group-body
+  .settings-builtin-category
+  > .settings-row
+  + .settings-row,
+.settings-dialog-content .settings-page-group-body .plugin-card + .plugin-card {
+  border-top: 0;
+}
+
+/* A skill category's name sits over rows inset 20px (above); its own
+   padding was 0, flush with the card's edge instead of the text under it. */
+.settings-dialog-content
+  .settings-page-group-body
+  .settings-builtin-category-title {
+  padding-inline: calc(20px * var(--chrome-scale, 1));
+}
+
+/* A plain note (pane.css) trusts its card for the side inset the old
+   `.settings-group-body` carried; the dialog's own card carries none (each
+   row does, instead), so a note not in a row sat flush with its edge. */
+.settings-dialog-content
+  :is(.settings-group-body, .settings-page-group-body)
+  .tx-list-note {
+  padding-inline: calc(20px * var(--chrome-scale, 1));
+}
+
 /* The advanced fold is a card too: its rows keep the same inset hairline,
    and its body no longer carries the old 16px inner step. */
 .settings-dialog-content .settings-advanced-body {

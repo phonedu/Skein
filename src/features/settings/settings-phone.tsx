@@ -18,6 +18,24 @@ import { Presence, usePresenceProps } from "../../engine/motion/usePresence";
 import type { ShortcutCommand } from "../../settings/pages/types";
 import "./settings-phone.css";
 
+/** The pushed page's id: `initialPage` at the mount, and again whenever it
+ *  changes after - a Create ask from inside the open dialog
+ *  (askSettingsPage) sends a new one without remounting (SettingsHost's own
+ *  effect follows it the same way; the ref here catches only the change, so
+ *  the page the user already pushed to isn't undone on every render). */
+function usePhonePageId(initialPage: string) {
+  const [pageId, setPageId] = useState<string | null>(
+    initialPage === "general" ? null : initialPage,
+  );
+  const lastInitialPage = useRef(initialPage);
+  useEffect(() => {
+    if (initialPage === lastInitialPage.current) return;
+    lastInitialPage.current = initialPage;
+    setPageId(initialPage === "general" ? null : initialPage);
+  }, [initialPage]);
+  return [pageId, setPageId] as const;
+}
+
 export function SettingsPhone(props: {
   t: Strings;
   pages: SettingsPageDef[];
@@ -43,9 +61,7 @@ export function SettingsPhone(props: {
 }) {
   const { t } = useSettings();
   const { onClose } = props;
-  const [pageId, setPageId] = useState<string | null>(
-    props.initialPage === "general" ? null : props.initialPage,
-  );
+  const [pageId, setPageId] = usePhonePageId(props.initialPage);
   const [jump, setJump] = useState<SearchEntry | null>(props.jump ?? null);
   const content = useRef<HTMLDivElement>(null);
 
@@ -70,7 +86,7 @@ export function SettingsPhone(props: {
         onClose();
         return true;
       }),
-    [pageId, onClose],
+    [pageId, onClose, setPageId],
   );
   const searchPages: SearchablePage[] = props.pages.map((pageDef) => ({
     key: pageDef.id,

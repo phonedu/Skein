@@ -70,9 +70,13 @@ it("a plugin's settings open in the dialog; its list needs no page", () => {
 it("a Create request from inside the dialog goes to Extensions on Create", () => {
   const { result } = renderHook(() => useSettingsOpening(tabs));
   act(() => result.current.openSettings());
+  const { request } = settingsDialogOpen()!;
   act(() => requestCreate("", "theme", undefined, "settings"));
   expect(settingsDialogOpen()).toMatchObject({ page: "extensions" });
   expect(extensionsStartTab()).toBe("create");
+  // Its `request` is unchanged: the dialog's key stays the same, so it
+  // switches page in place instead of closing and reopening.
+  expect(settingsDialogOpen()!.request).toBe(request);
 });
 
 it("close shuts the dialog", () => {

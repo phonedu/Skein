@@ -1,7 +1,8 @@
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
 import { useSidebarFrame } from "./useSidebarFrame";
 import { useSideToTop } from "../../engine/layout/useBarLayout";
 import { Segmented } from "../../engine/controls/Segmented";
+import { useFitSteps } from "../../engine/controls/fit-steps";
 import { ContextMenu } from "../../engine/controls/ContextMenu";
 import { Presence, type PresenceHandle } from "../../engine/motion/usePresence";
 import { usePhoneLayout } from "../../engine/controls/usePhoneLayout";
@@ -12,7 +13,14 @@ import type { SidebarTabId, SidebarView } from "./useSidePanels";
 import type { useSidebarWidth } from "./sidebar-width";
 import type { OpenFolder } from "../useOpenFolder";
 import { FILE_TABS, fileTab } from "./sidebar-tabs";
-import { MoreIcon, PlusIcon, SettingsIcon } from "../../engine/controls/icons";
+import {
+  CalendarIcon,
+  MoreIcon,
+  PluginsTabIcon,
+  PlusIcon,
+  SettingsIcon,
+  TreeTabIcon,
+} from "../../engine/controls/icons";
 import { emitToThisWindow } from "../../platform/menu-events";
 import { TodayPanel } from "./TodayPanel";
 import type { FileOpenHow } from "../../files/tree-shared";
@@ -23,6 +31,25 @@ import { VaultButton } from "../../vaults/VaultButton";
 import { vaultName } from "../../vaults/vault-model";
 import { lazyComponent } from "../../lazy/lazy-component";
 import { lazyModule } from "../../lazy/lazy-module";
+
+// The file tabs' one fallback: their labels until there is truly no room,
+// then icons only - the "..." menu is never the thing given up.
+const FILE_ROW_FIT = ["icon"] as const;
+
+/** The file tabs' row, folded to icons only once it runs out of room
+ *  (its own hook: one more call in Sidebar's body would pass its limit).
+ *  The tabs' own flex item (`min-width: 0`, so the row can still shrink)
+ *  absorbs the overflow invisibly to the row's `scrollWidth` - it needs
+ *  its own check, not the row's. */
+function useFileRowFit() {
+  const row = useRef<HTMLDivElement>(null);
+  const tabsFit = useCallback(() => {
+    const tabs = row.current?.querySelector<HTMLElement>(".sidebar-file-tabs");
+    return !tabs || tabs.scrollWidth <= tabs.clientWidth + 1;
+  }, []);
+  useFitSteps(row, FILE_ROW_FIT, tabsFit);
+  return row;
+}
 
 // The plugin catalog is a click away, not the column's opening view: it
 // loads when the Plugins view is first asked for.
@@ -108,6 +135,9 @@ export function Sidebar({
     },
     [presenceRef, frame],
   );
+  // Too narrow for the file tabs' own labels: icons only, the "..." menu
+  // always kept.
+  const fileRow = useFileRowFit();
   const root = openFolder.folder ?? openFolder.treeRoot;
   // The library's note count (an index label, "12+" at the cap), drawn in
   // the column's own foot.
@@ -149,24 +179,26 @@ export function Sidebar({
             inert={closing || undefined}
             data-tauri-drag-region={titleShown || undefined}
           >
-            <VaultButton
-              t={t}
-              openFolder={openFolder}
-              variant="sidebar"
-              current={root}
-              name={root ? vaultName(root) : t.menuOpenFolder}
-            />
             <div className="sidebar-views">
               <Segmented
                 className="sidebar-view-seg"
                 label={t.menuToggleSidebar}
                 equal
+                compact
                 value={view}
                 onChange={onViewChange}
                 options={[
-                  { id: "today", label: t.treeDayToday },
-                  { id: "files", label: t.treeTab },
-                  { id: "plugins", label: t.pluginsTitle },
+                  {
+                    id: "today",
+                    label: t.treeDayToday,
+                    icon: <CalendarIcon />,
+                  },
+                  { id: "files", label: t.treeTab, icon: <TreeTabIcon /> },
+                  {
+                    id: "plugins",
+                    label: t.pluginsTitle,
+                    icon: <PluginsTabIcon />,
+                  },
                 ]}
               />
               <button
@@ -180,7 +212,7 @@ export function Sidebar({
               </button>
             </div>
             {view === "files" ? (
-              <div className="sidebar-file-row">
+              <div className="sidebar-file-row" ref={fileRow}>
                 <div className="sidebar-file-tabs" role="tablist">
                   {FILE_TABS.map((tab) => (
                     <button
@@ -188,6 +220,7 @@ export function Sidebar({
                       type="button"
                       role="tab"
                       aria-selected={tab.id === shown.id}
+                      aria-label={tab.label(t)}
                       data-file-tab={tab.id}
                       className={
                         "sidebar-file-tab" + (tab.id === shown.id ? " on" : "")
@@ -197,7 +230,9 @@ export function Sidebar({
                       <span className="sidebar-file-ic">
                         <tab.Icon />
                       </span>
-                      <span>{tab.label(t)}</span>
+                      <span className="sidebar-file-tab-label">
+                        {tab.label(t)}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -251,9 +286,17 @@ export function Sidebar({
               </Suspense>
             )}
           </div>
-          {/* The column's one foot: Settings, and the library's count when
-             the Files view shows. */}
+          {/* The column's one foot: the vault switcher at its start, Settings
+             at its end, and the library's count beside it when the Files
+             view shows. */}
           <div className="sidebar-foot">
+            <VaultButton
+              t={t}
+              openFolder={openFolder}
+              variant="sidebar"
+              current={root}
+              name={root ? vaultName(root) : t.menuOpenFolder}
+            />
             <button
               type="button"
               className="sidebar-foot-settings"

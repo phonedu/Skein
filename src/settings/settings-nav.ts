@@ -37,6 +37,16 @@ export function showSettingsDialog(page = "general", jump?: SearchEntry): void {
   publish();
 }
 
+/** Sends the dialog already open to `page`, keeping its `request`: the
+ *  content column changes in place, with no remount (what showSettingsDialog's
+ *  bumped `request` would cause - the dialog closing and reopening). No-op
+ *  if the dialog is not open. */
+export function askSettingsPage(page: string): void {
+  if (!dialog) return;
+  dialog = { ...dialog, page };
+  publish();
+}
+
 export function closeSettingsDialog(): void {
   if (!dialog) return;
   dialog = null;

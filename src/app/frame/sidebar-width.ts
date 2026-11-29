@@ -5,9 +5,13 @@ import { getUiState, setUiState } from "../../storage/ui-state";
 import { useSidePanelWidth } from "../../engine/controls/side-panel-width";
 
 /** The sidebar's width as it comes, and the narrowest it can be dragged to:
- *  under this the tree's names are cut to a few letters. */
+ *  under this the file tabs (Files / Outline / Search) have no room for
+ *  their own labels even before the "..." menu, and fold to icons
+ *  (useFitSteps in Sidebar.tsx) rather than clip. 252 is the measured
+ *  floor where the file tabs keep their words, in zh and en alike
+ *  (2026-11-29 measurement, real drag-resize, not just a style-set width). */
 export const SIDEBAR_DEFAULT_WIDTH = 260;
-export const SIDEBAR_MIN_WIDTH = 198;
+export const SIDEBAR_MIN_WIDTH = 252;
 /** Its narrowest, and the widest it can be dragged to in a window with
  *  room (side-panel-width keeps the document's room). */
 export const SIDEBAR_LIMITS = { min: SIDEBAR_MIN_WIDTH, max: 528 };

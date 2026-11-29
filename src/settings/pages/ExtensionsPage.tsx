@@ -18,6 +18,7 @@ import {
 import {
   extensionsStartTab,
   extensionsTabs,
+  onExtensionsTabAsked,
   openExtensionsTab,
   type ExtensionsTab,
 } from "./extensions-tab";
@@ -43,6 +44,10 @@ export function ExtensionsPage(props: SettingsPageProps) {
   useEffect(() => {
     void loadCatalog();
   }, []);
+  // A Create ask reaches an Extensions page already mounted (stopped on
+  // Themes or Plugins, say) the same way: its own tab switches, with no
+  // remount of the dialog.
+  useEffect(() => onExtensionsTabAsked(setTabState), []);
   const setTab = (next: ExtensionsTab) => {
     openExtensionsTab(next);
     setTabState(next);

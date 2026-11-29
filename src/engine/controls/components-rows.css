@@ -210,6 +210,25 @@ textarea.tx-input {
   padding-inline: var(--space-2);
 }
 
+/* A compact segment's icon: with it, drawn only at the "icon" step - the
+   last before a label would be cut, where the label gives way to it. */
+.tx-segment-icon {
+  display: none;
+}
+
+.tx-segmented[data-fit="icon"] > .tx-segment {
+  justify-content: center;
+  padding-inline: var(--space-2);
+}
+
+.tx-segmented[data-fit="icon"] > .tx-segment > .tx-segment-label {
+  display: none;
+}
+
+.tx-segmented[data-fit="icon"] > .tx-segment > .tx-segment-icon {
+  display: inline-flex;
+}
+
 /* A tool shown on hover: its parent's, or its host's (.tx-reveal-host),
    or while it or its host has the focus; always on a touch screen, which
    has no hover to bring it out. */

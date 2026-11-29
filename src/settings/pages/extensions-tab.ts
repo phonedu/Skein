@@ -3,6 +3,7 @@
 
 import { hasTextusAi, isDesktopApp } from "../../platform/capabilities";
 import { isPhoneLayout } from "../../platform/phone-layout";
+import { createSubscribers } from "../../utils/store";
 
 export type ExtensionsTab = "plugins" | "themes" | "skills" | "mcp" | "create";
 
@@ -40,10 +41,18 @@ export function extensionsTabs(
  *  sent the user to; else the first the layout shows when it opens. */
 let lastTab: ExtensionsTab | null = null;
 
+/** Told on every openExtensionsTab: an Extensions page already mounted (the
+ *  dialog open on it already) switches its own tab in place, without
+ *  waiting for a remount to read extensionsStartTab. */
+const { subscribe: subscribeTabAsked, publish: publishTabAsked } =
+  createSubscribers<[ExtensionsTab]>();
+export const onExtensionsTabAsked = subscribeTabAsked;
+
 /** Makes the next Extensions page open on `tab` (Textus AI's Skills row
  *  goes to Skills). */
 export function openExtensionsTab(tab: ExtensionsTab): void {
   lastTab = tab;
+  publishTabAsked(tab);
 }
 
 /** The plugin whose page Plugins opens on next, once. */

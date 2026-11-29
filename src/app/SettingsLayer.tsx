@@ -12,6 +12,7 @@ import type { SettingsPanelProps } from "../settings/SettingsPanel";
 import { Presence } from "../engine/motion/usePresence";
 import { isIOSApp, isMobileApp } from "../platform/capabilities";
 import {
+  askSettingsPage,
   closeSettingsDialog,
   onSettingsDialogChange,
   OPEN_SETTINGS_PAGE_EVENT,
@@ -86,9 +87,11 @@ export function useSettingsOpening(tabs: TabState) {
     const open = () => {
       openExtensionsTab("create");
       // A request made from inside the open Settings dialog goes to its
-      // Extensions page, on Create; without it, a Create tab of its own
-      // (the desktop) or the iPad's Extensions page in its sheet.
-      if (settingsDialogOpen()) showSettingsDialog("extensions");
+      // Extensions page, on Create, in place (askSettingsPage, not
+      // showSettingsDialog: the dialog stays open, with no flash); without
+      // it, a Create tab of its own (the desktop) or the iPad's Extensions
+      // page in its sheet.
+      if (settingsDialogOpen()) askSettingsPage("extensions");
       else if (inTabs) request("extensions");
       else showPage(tabs, "create");
     };

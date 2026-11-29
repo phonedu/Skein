@@ -2,6 +2,7 @@
 
 import {
   clampSidePanel,
+  PANEL_FLOOR,
   sidePanelMax,
 } from "../../engine/controls/side-panel-width";
 import { act, renderHook } from "@testing-library/react";
@@ -38,8 +39,9 @@ describe("the sidebar's width bounds", () => {
     expect(sidePanelMax(800, SIDEBAR_LIMITS)).toBe(360);
   });
 
-  it("never goes below the minimum, however small the window", () => {
-    expect(sidePanelMax(200, SIDEBAR_LIMITS)).toBe(SIDEBAR_MIN_WIDTH);
+  it("never goes below the shared floor, however small the window - the sidebar's own minimum (252, raised 2026-11-29 so the file tabs keep their words) is above it, so a tiny window still squeezes past it", () => {
+    expect(sidePanelMax(200, SIDEBAR_LIMITS)).toBe(PANEL_FLOOR);
+    expect(PANEL_FLOOR).toBeLessThan(SIDEBAR_MIN_WIDTH);
   });
 
   it("at a large interface size, keeps to its share", () => {
@@ -116,9 +118,9 @@ describe("the remembered sidebar width", () => {
   });
 
   it("keeps its width in a wide window: the interface doesn't grow with it", () => {
-    localStorage.setItem(KEY, "240");
+    localStorage.setItem(KEY, "300");
     const { result } = renderHook(() => useSidebarWidth(2560));
-    expect(result.current.width).toBe(240);
+    expect(result.current.width).toBe(300);
     act(() => result.current.setWidth(345));
     expect(localStorage.getItem(KEY)).toBe("345");
   });

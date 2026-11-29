@@ -1,18 +1,25 @@
 /* Providers: the list, the picked one beside it; on a page too narrow for
    both at their least, the picked one goes under the list (by its width,
-   not a breakpoint). */
+   not a breakpoint). The group shell around them (the sheet's SettingsGroup
+   or the dialog's PageGroup) draws the one surface; nothing in here draws
+   a second. */
 .providers-page {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-6);
+  padding-inline: calc(20px * var(--chrome-scale, 1));
 }
 
+/* The list's own edge: an inset hairline, the row contract's, between it
+   and the picked provider - not a second boxed panel. */
 .providers-list {
   display: flex;
   flex: 1 0 12em;
   max-width: 16em;
   flex-direction: column;
   gap: 2px;
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--ui-border);
 }
 
 .providers-item-name {
@@ -30,28 +37,28 @@
   font-size: var(--text-caption);
 }
 
-/* The list and the picked provider: one panel, framed as a group is; the
-   group's own card steps aside for it. */
-.settings-group-body:has(> .providers-page) {
+/* Its right side a sign-in panel: headings and rows, no boxes - the
+   sheet's SettingsGroup draws `.settings-group-body`, the dialog's
+   PageGroup draws `.settings-page-group-body`; both are flattened here so
+   neither doubles the outer card. */
+.providers-detail :is(.settings-group-body, .settings-page-group-body) {
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
 }
-.providers-page {
-  padding: var(--space-3);
-  border: 1px solid transparent;
-  border-color: color-mix(in srgb, var(--ui-border) 75%, transparent);
-  border-radius: var(--shape-m);
-  background: var(--ui-subtle);
-}
-
-/* Its right side a sign-in panel: headings and rows, no boxes. */
-.providers-detail .settings-group-body {
+/* The dialog's own card rule (settings-content.css) matches
+   `.settings-page-group-body` at the same specificity; outrank it here so
+   load order between the two files never decides which one draws. */
+.settings-dialog-content .providers-detail .settings-page-group-body {
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
 }
-.providers-detail .settings-group + .settings-group {
+.providers-detail
+  :is(.settings-group, .settings-page-group)
+  + :is(.settings-group, .settings-page-group) {
   margin-top: var(--space-6);
 }
 /* The key: the panel's width, under its name (the rules above, for a
