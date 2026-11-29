@@ -25,4 +25,4 @@
 
 - Built on Textus 1.4.8.
 - The Android APK is a release build signed with the local debug key. The Windows setup is unsigned and has no updater signature. Both are test builds, not production releases.
-- The collect plugin is not bundled into either installer; install `Skein-collect-1.7.3.textusplugin` separately.
+- The collect plugin is not bundled into either installer; install `Skein-collect-1.7.4.textusplugin` separately.
