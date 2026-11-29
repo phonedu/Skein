@@ -56,12 +56,13 @@ export function useTreeEdits(input: {
   });
   // A draft asked for from outside the tree (the phone's + sheet): one row
   // at the root, its name typed in place.
+  const { setDraft } = naming;
   const asked = useRef(0);
   useEffect(() => {
     const request = input.draftRequest;
     if (!request || request.seq === asked.current) return;
     asked.current = request.seq;
-    naming.setDraft({ dir: input.root, kind: request.kind });
-  }, [input.draftRequest, input.root, naming.setDraft]);
+    setDraft({ dir: input.root, kind: request.kind });
+  }, [input.draftRequest, input.root, setDraft]);
   return { fileUndo, transfer, ...naming, ...renamed };
 }
