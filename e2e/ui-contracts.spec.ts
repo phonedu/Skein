@@ -279,15 +279,15 @@ status: inbox
     // Pages that keep their old chrome inside the new column (Sync, the
     // providers' sign-in panel) once drew a second card under the shell's:
     // a regression shows as a card nested in a card.
-    const pages = [
-      "通用",
-      "外观",
-      "模型设置",
-      "对话与写作",
-      "记忆与技能",
-      "文档",
-      "快捷键",
-    ];
+    // Every page the nav lists, so a page added later is held to this too.
+    const pages = (
+      await page
+        .locator(".settings-dialog-nav .settings-phone-row")
+        .allInnerTexts()
+    )
+      .map((label) => label.trim())
+      .filter(Boolean);
+    expect(pages.length).toBeGreaterThan(8);
     for (const name of pages) {
       await page.getByRole("button", { name, exact: true }).first().click();
       // Lists that load after the page mounts (skills, providers) settle.
