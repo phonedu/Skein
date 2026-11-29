@@ -57,6 +57,7 @@ textus-plugins/
 # The local scratch space the boards and task ledgers are drafted in
 # (.prettierignore lists it too); the approved records live in docs/skein/.
 .ryugi/
+.artideck/
 # The security scanner's local state
 .mimosa/
 # The agent session's local plans and scratch

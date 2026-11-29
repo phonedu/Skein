@@ -13,8 +13,8 @@ updated: 2026-11-29
 
 ## 0. 承诺一览
 
-- **现在**：S7 三种同步方式的互斥规则与切换测试；SH1 分享卡片插件（图片卡片/长图导出）
-- **下一批**：C3 Android 构建自动复制自定义 MainActivity；C2 清理存量门禁债（code-shape 超限 + TabSwitcher 设计值）；D0.5 理论小样本验证；UI-p3 完整属性表呈现；S13 多后端独立同步状态；S14 首次切换安全对账与质量矩阵
+- **现在**：S7 三种同步方式的互斥规则与切换测试
+- **下一批**：SH2 分享卡片模板视觉重做；C3 Android 构建自动复制自定义 MainActivity；C2 清理存量门禁债（code-shape 超限 + TabSwitcher 设计值）；D0.5 理论小样本验证；UI-p3 完整属性表呈现；S13 多后端独立同步状态
 - **以后**：S5 同步硬化；D2 受控写入下沉；ED1 块与呈现扩展（候选池）；ED2a 代码栅栏 title + 行范围；ED2b 代码栅栏 max-lines 限高；ED3 单文件 Markdown 便携插件
 - **待你裁**：12 条（前 3：U11、U15、U17）
 - **未分诊**：无
@@ -26,7 +26,7 @@ updated: 2026-11-29
 | # | 状态 | 任务 | 验收 / 说明 | 规格 | 估算 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | ◐ 进行中 | **S7** — 三种同步方式的互斥规则与切换测试 | 写清一个库多个独立后端、同一设备只有一个 active、插件双开/切换期间阻断的互斥规则；后端两两切换矩阵按裁决 66 与《单库多后端同步》验收；不再要求“切换清 base”。 | [规格](specs/同步页面改版.md) | 3–5 天 |
-| 2 | ◐ 进行中 | **SH1** — 分享卡片插件（图片卡片/长图导出） | 界面只用 token 遵守界面契约；文案十语言；导出 PNG @2x；分页质量：标题不孤行、列表与代码块不拦腰拆；沙箱内 foreignObject 栅格化（Chromium 已验）；插件关停卸载无残留。 | [规格](specs/分享卡片导出.md) | 1 周（2–3 模板 + 预览页 + 两条导出 + 十语言） |
+| 2 | ☐ 待做 | **SH2** — 分享卡片模板视觉重做 | 模板样式经用户确认 | [规格](specs/分享卡片导出.md) | 1-2 天 |
 | 3 | ☐ 待做 | **C3** — Android 构建自动复制自定义 MainActivity | android:build / tauri android build 前自动把 src-tauri/android/MainActivity.kt 复制到 gen/android 对应路径（或文档 + 脚本二选一落地）；清空 gen 后重新构建的 APK 启动不报 fontScale 未定义。 | [规格](research/上游1.4.8手机改动盘点.md) | — |
 | 4 | ☐ 待做 | **C2** — 清理存量门禁债（code-shape 超限 + TabSwitcher 设计值） | check-code-shape 全绿（App.tsx/useSidePanels/usePhoneSurfaces/useTreeView 钩子 ≤8；App.tsx、textus-hub server.rs、textus-sync s3.rs/webdav.rs ≤500 行；e2e/plugin-touch 第 98 行固定等待改为 settled/expect.poll；不新增 LINES_NOW 豁免）；check-design-values 全绿（src/mobile/TabSwitcher.css 的 6 处 4 点间距/px 圆角改 token，2026-11-29 发现，B10 前既有）。 | [规格](specs/界面契约.md) | — |
 | 5 | ☐ 待做 | **D0.5** — 理论小样本验证 | 4 周 10 个真实交付物；封装 ≥3 条资产并真实调用；复用率 ≥30%；≥3 条反例。 | [规格](specs/Textus-改造方案.md#8-实施计划) | 4 周日历 |
@@ -56,7 +56,7 @@ updated: 2026-11-29
 | 线 | 状态 | 当前焦点 | 出处 |
 | --- | --- | --- | --- |
 | 资产闭环 | ◐ | D1f 月度复盘与淘汰周期完成（插件 0.7.0）；D1 线剩 D0.5 真实使用 | [规格](specs/Textus-改造方案.md) |
-| 手机端 UI | ◐ | D3a–D3d 完成（2026-11-27）：今天页插件行、列表行 ⋯、插件页 ⋯、返回记来处；D3e 冲突入口等 S14 | [规格](specs/Textus-手机端元素一致性方案.md) · [界面契约](specs/界面契约.md) |
+| 手机端 UI | ◐ | D3a–D3d 完成（2026-11-27）：今天页插件行、列表行 ⋯、插件页 ⋯、返回记来处；D3e 冲突入口等 S14 | [规格](specs/Textus-手机端元素一致性方案.md) · [界面契约](specs/界面契约.md) · [分享卡片导出](specs/分享卡片导出.md) |
 | 同步（S 组） | ◐ | S4 LAN Hub 完成（2026-11-24）；S12 下载块复用完成（2026-11-25）；裁决 66 定下一库多后端：S13 多后端状态 → S14 首次对账 → S15 同步页入口；S6/S7 与 S5 在后 | [规格](specs/单库多后端同步.md) · [同步方案](specs/同步方案.md) · [同步页面改版](specs/同步页面改版.md) · [05-安全与威胁模型评审](research/同步评审/05-安全与威胁模型评审.md) |
 | 上游跟随（B 组） | ◐ | v1.4.6/v1.4.7/v1.4.8 均已并线（v1.4.8 见 archive/2026-11-29-upstream-v1.4.8.md；B9 已关闭）；界面契约（裁决 59）与 ui-contracts 门禁保留；code-shape 存量债 C2、Android 构建拷贝 C3 待办 | [规格](specs/界面契约.md) · [上游1.4.7界面功能盘点](research/上游1.4.7界面功能盘点.md) · [上游1.4.8手机改动盘点](research/上游1.4.8手机改动盘点.md) |
 | 主题（T1） | ◐ | T1 锁皮肤（3–5 天）→ T2 Paper/Forest 完整适配（5–8 天）→ 默认仍 Slate；阶段 0 文档完成 | [规格](specs/Textus-主题策略.md) |

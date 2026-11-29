@@ -45,3 +45,10 @@ items:
     kind: task
     status: resolved
     resolved_at: 2026-11-29
+  - id: I-20261129-3
+    date: 2026-11-29
+    text: SH1 模板视觉重做：备忘录引号过小、圈线本不像圈线本；背景/样式系统需要单独一轮，先调研 md2card/醒文/网络现成模板再复刻。
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-11-29
