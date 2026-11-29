@@ -31,3 +31,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-11-26
+  - id: I-20261129-1
+    date: 2026-11-29
+    text: Android 构建：自定义 MainActivity.kt 要从 src-tauri/android/ 拷进 gen/android（gen 被 ignore），否则 1.4.8 的 fontScale 调用让页面停在错误页；考虑并进 android:build 脚本或在文档写明手工步骤。
+    source: B9 合并
+    kind: task
+    status: resolved
+    resolved_at: 2026-11-29
