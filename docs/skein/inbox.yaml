@@ -38,3 +38,10 @@ items:
     kind: task
     status: resolved
     resolved_at: 2026-11-29
+  - id: I-20261129-2
+    date: 2026-11-29
+    text: 偶发：文件页文件树上方出现无文字空白带（约 36 CSS 高，占位不消失，换视图后消失）。已排除稳定复现（25 轮视图/设置/库切换/点文件均未出现）。已知线索：树上方唯一会异步插入的块是「最近」节（readRecents 完成后插入，高 69px；无最近时整节为 null），正常态页签行到树首行间距 9px；用户截图的空白带位置落在这 69px 内但无任何文字 → 疑 WebView2 遮挡/切换后合成层丢帧（空间已排、像素未画），与「偶发、遮挡后出现、切视图即恢复」一致。下次出现时先别切视图，用 debug 实例的 CDP(:9223) 现场查该区域 DOM（是否 .recent-section / 空的 .tree-rows-more 占位）并强制重绘验证；若确为最近节异步插入+丢帧，可改为首帧同步读缓存 + 单独合成层。
+    source: B11 复看
+    kind: task
+    status: resolved
+    resolved_at: 2026-11-29
