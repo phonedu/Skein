@@ -543,3 +543,31 @@ test.describe("reordering tabs on a phone", () => {
     expect(await scroller.evaluate((el) => el.scrollTop)).toBe(2000);
   });
 });
+
+test.describe("a phone's tab row", () => {
+  test.use(PHONE);
+
+  test("lists every tab by its whole name from the second on, how many, and the open tab's menu", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __devFiles: Record<string, string> }).__devFiles =
+        { "/w/a.md": "A\n", "/w/b.md": "B\n" };
+    });
+    await openApp(page);
+    await openPath(page, "/w/a.md");
+    await expect(page.locator(".tab-bar-list:visible")).toHaveCount(0);
+    await page.locator(".tab-bar-add").first().tap();
+    await openPath(page, "/w/b.md");
+    const list = page.locator(".tab-bar-list:visible");
+    await expect(list).toHaveCount(1);
+    await expect(list).toHaveText("2");
+    await list.tap();
+    await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+    // The open tab's own menu under the list: a long press on a narrow
+    // row's tab is easy to miss.
+    await expect(
+      page.getByRole("menuitem", { name: "固定标签" }),
+    ).toBeVisible();
+  });
+});

@@ -53,6 +53,7 @@ export function Sidebar({
   activeTitle,
   activePath,
   activeContent,
+  activeIsDocument,
   activeTabId,
   onClose,
   onOpenFile,
@@ -76,6 +77,7 @@ export function Sidebar({
   activeTitle: string;
   activePath: string | null;
   activeContent: string;
+  activeIsDocument: boolean;
   activeTabId: string;
   /** The sidebar closed by its own way (a plugin page's close); the window
    *  bar's button keeps toggling it. */
@@ -233,6 +235,7 @@ export function Sidebar({
                 openFolder={openFolder}
                 activePath={activePath}
                 activeContent={activeContent}
+                activeIsDocument={activeIsDocument}
                 activeTabId={activeTabId}
                 onOpenFile={onOpenFile}
                 onClose={onClose}
@@ -283,7 +286,7 @@ export function Sidebar({
             <ResizeHandle
               className="sidebar-resizer"
               edge="right"
-              width={width.width}
+              size={width.width}
               min={width.min}
               max={width.max}
               onResize={width.setWidth}

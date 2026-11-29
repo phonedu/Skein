@@ -83,9 +83,7 @@ export function TabSwitcher({
                       setOpen(false);
                     }}
                   >
-                    <span className="tab-switcher-tab">
-                      {tabTitle(tab, t)}
-                    </span>
+                    <span className="tab-switcher-tab">{tabTitle(tab, t)}</span>
                     {tab.id === activeTabId && (
                       <CheckIcon className="tab-switcher-check" aria-hidden />
                     )}

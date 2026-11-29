@@ -64,6 +64,9 @@ export interface Settings {
   /** Line numbers beside each code block, whose lines then scroll sideways
    *  instead of wrapping. */
   codeLineNumbers: boolean;
+  /** Enter on a code block's empty last line leaves the block; off, it
+   *  is a new line, and Mod+Enter or Down leaves it. */
+  codeEnterTwiceLeaves: boolean;
   /** Where a small square of the colour shows before a colour code. */
   colorSwatches: ColorSwatchMode;
   /** What `~text~` is: a subscript after a letter or digit (`H~2~O`), a
@@ -147,6 +150,10 @@ export interface Settings {
   researchCheckClaims: boolean;
   /// The MCP servers Textus AI may use; Rust reads them from the settings file.
   mcpServers: McpServer[];
+  /** A service on this computer at another address than its usual one
+   *  (Magpie on another port), by provider id; read by the backend
+   *  (ai/route.rs address). */
+  providerAddresses: Record<string, string>;
   /// Each plugin's settings, by plugin id; a project's `.textus/settings.json`
   /// holds the same, over these.
   plugins: Record<string, Record<string, unknown>>;
@@ -240,6 +247,10 @@ export interface Settings {
   /// The size of the app's own UI text (not the document) as a factor on the
   /// type scale, for every window.
   uiTextScale: UiTextScale;
+  /** Interface Size taken from the system's text size (iOS's Text Size,
+   *  Android's font size) instead of uiTextScale; where there is none to
+   *  follow (a desktop), uiTextScale. */
+  uiSizeFollowsSystem: boolean;
   /** The reader's own document text size and line spacing, over the
    *  theme's; "auto" keeps the theme's. */
   docTextSize: DocTextSize;
@@ -279,6 +290,9 @@ export interface Settings {
    *  are copied into its folder (the dialog's Don't Ask Again turns it
    *  off). */
   confirmTreeCopy: boolean;
+  /** The tree asks before moving rows to the Trash (the question's Don't
+   *  Ask Again turns it off). */
+  confirmTreeTrash: boolean;
   /** Export as PDF numbers each page in its bottom margin. */
   pdfPageNumbers: boolean;
   /** The paper, margins and text size a PDF export prints with. */
@@ -335,6 +349,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enableMermaid: true,
   diagramEngine: "mermaid",
   codeLineNumbers: false,
+  codeEnterTwiceLeaves: true,
   colorSwatches: "off",
   singleTilde: "subscript",
   singleNewline: "join",
@@ -366,6 +381,7 @@ export const DEFAULT_SETTINGS: Settings = {
   researchSubHelpers: false,
   researchCheckClaims: false,
   mcpServers: [],
+  providerAddresses: {},
   plugins: {},
   pinAgentWindow: false,
   agentWorkspaceRoot: "",
@@ -401,6 +417,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customCss: "",
   zoom: 1,
   uiTextScale: 1,
+  uiSizeFollowsSystem: true,
   docTextSize: "auto",
   docLineSpacing: "auto",
   docFont: "",
@@ -417,6 +434,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSuggestFilename: true,
   autosave: false,
   confirmTreeCopy: true,
+  confirmTreeTrash: true,
   pdfPageNumbers: false,
   pdfPaper: "a4",
   pdfMargin: "normal",

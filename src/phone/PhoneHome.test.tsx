@@ -175,7 +175,6 @@ describe("the phone library home", () => {
     expect(screen.getByTestId("phone-file-tree")).toBeTruthy();
   });
 
-
   it("shows a plugin's status and opens Plugins from it", () => {
     act(() =>
       setStatusItem("test.plugin", "status", { text: "Synced 2m ago" }),
@@ -204,11 +203,13 @@ describe("the phone library home", () => {
     expect((input as HTMLInputElement).value).toBe("");
   });
 
-
   it("opens the library's file actions from its ⋯ sheet", () => {
     renderHome();
 
-    fireEvent(window, new CustomEvent("textus:phone-page-more", { detail: "files" }));
+    fireEvent(
+      window,
+      new CustomEvent("textus:phone-page-more", { detail: "files" }),
+    );
     // The tree's hidden toolbar, in the sheet: create, sort, Refresh, then
     // the app's two.
     expect(screen.getByRole("menuitem", { name: en.menuNewFile })).toBeTruthy();
@@ -235,7 +236,10 @@ describe("the phone library home", () => {
   it("names a new file or folder in the tree from the sheet", () => {
     renderHome();
 
-    fireEvent(window, new CustomEvent("textus:phone-page-more", { detail: "files" }));
+    fireEvent(
+      window,
+      new CustomEvent("textus:phone-page-more", { detail: "files" }),
+    );
     fireEvent.click(screen.getByRole("menuitem", { name: en.menuNewFile }));
     const file = fileTreeProps.last?.["draftRequest"] as {
       kind: string;
@@ -243,7 +247,10 @@ describe("the phone library home", () => {
     } | null;
     expect(file?.kind).toBe("document");
 
-    fireEvent(window, new CustomEvent("textus:phone-page-more", { detail: "files" }));
+    fireEvent(
+      window,
+      new CustomEvent("textus:phone-page-more", { detail: "files" }),
+    );
     fireEvent.click(screen.getByRole("menuitem", { name: en.treeNewFolder }));
     const folder = fileTreeProps.last?.["draftRequest"] as {
       kind: string;
@@ -263,7 +270,10 @@ describe("the phone library home", () => {
     renderHome({ openFolder: empty });
 
     // No tree: no file actions; the palette stays, plugins do not.
-    fireEvent(window, new CustomEvent("textus:phone-page-more", { detail: "files" }));
+    fireEvent(
+      window,
+      new CustomEvent("textus:phone-page-more", { detail: "files" }),
+    );
     expect(screen.queryByRole("menuitem", { name: en.menuNewFile })).toBeNull();
     expect(
       screen.queryByRole("menuitem", { name: en.pluginsTitle }),
@@ -298,7 +308,6 @@ describe("the phone library home", () => {
     expect(empty.label).toBe(en.menuNewFile);
     expect(typeof empty.start).toBe("function");
   });
-
 
   it("uses the Android phone rhythm for search and library rows", () => {
     // Rows stay 56 drawn (62 written at the chrome's 10/11). The search is

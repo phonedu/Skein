@@ -80,6 +80,15 @@ export function EditorPage({ t }: { t: Strings }) {
             onChange={(on) => setSettings({ codeLineNumbers: on })}
           />
         </SettingsRow>
+        <SettingsRow
+          label={t.codeEnterTwiceLeavesLabel}
+          description={t.codeEnterTwiceLeavesHint}
+        >
+          <SettingsSwitch
+            checked={settings.codeEnterTwiceLeaves}
+            onChange={(on) => setSettings({ codeEnterTwiceLeaves: on })}
+          />
+        </SettingsRow>
         <SettingsRow label={t.singleTildeLabel}>
           <SettingsSelect
             value={settings.singleTilde}

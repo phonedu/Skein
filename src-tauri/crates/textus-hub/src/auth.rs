@@ -290,15 +290,13 @@ fn clean_name(name: &str) -> String {
 
 fn new_code() -> io::Result<String> {
     let mut bytes = [0u8; 4];
-    getrandom::getrandom(&mut bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))?;
+    getrandom::getrandom(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
     Ok(format!("{:06}", u32::from_le_bytes(bytes) % 1_000_000))
 }
 
 fn new_token() -> io::Result<String> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))?;
+    getrandom::getrandom(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 

@@ -1,7 +1,6 @@
 //! Forgetting a binding, bases and last runs, and the connection and vault lists.
 
 use super::*;
-use super::store_ops::*;
 
 pub fn forget(app: &tauri::AppHandle, root: &Path) -> Result<(), String> {
     let _guard = WRITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -85,7 +84,10 @@ pub fn connection_list(
     connection_list_at(&store_paths(app)?, root)
 }
 
-pub(super) fn connection_list_at(paths: &StorePaths, root: &Path) -> Result<Vec<serde_json::Value>, String> {
+pub(super) fn connection_list_at(
+    paths: &StorePaths,
+    root: &Path,
+) -> Result<Vec<serde_json::Value>, String> {
     let (store, secrets) = read_state(paths)?;
     let current = resolved_binding(&store, root).map(|(_, binding)| binding.connection_id);
     let mut list: Vec<serde_json::Value> = store
@@ -268,7 +270,10 @@ pub(super) fn validate_connection(connection: &Connection) -> Result<(), String>
     Ok(())
 }
 
-pub(super) fn validate_credentials(provider: &str, credentials: &Credentials) -> Result<(), String> {
+pub(super) fn validate_credentials(
+    provider: &str,
+    credentials: &Credentials,
+) -> Result<(), String> {
     if !credentials.has_for(provider) {
         return Err(SyncError::new("invalidConfig").to_string());
     }
@@ -288,4 +293,3 @@ pub fn settings_json(
         "connections": connections,
     })
 }
-

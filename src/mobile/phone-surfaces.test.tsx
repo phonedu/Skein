@@ -120,6 +120,38 @@ describe("on a phone", () => {
   });
 });
 
+describe("a menu's open group, on the desktop's menu", () => {
+  it("folds on Escape before the menu closes", () => {
+    // Upstream's 1.4.8 fold; the phone's sheet has no groups, so this is
+    // the pointer menu (inline), as a desktop window runs it.
+    const onClose = vi.fn();
+    render(
+      <ContextMenu
+        x={0}
+        y={0}
+        title="notes.md"
+        inline
+        items={[
+          {
+            label: "Copy Path",
+            items: [{ label: "Relative", onSelect: () => {} }],
+          },
+        ]}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy Path" }));
+    const row = screen.getByRole("menuitem", { name: "Relative" });
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(screen.queryByRole("menuitem", { name: "Relative" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Copy Path" }), {
+      key: "Escape",
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
 describe("a colour on a phone", () => {
   it("opens the app's own card of tones and a hex field, not the system's picker", () => {
     document.documentElement.style.setProperty("--tone-blue", "#007aff");

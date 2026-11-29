@@ -1,5 +1,6 @@
 import { useSettings, type Settings } from "../../../prefs/SettingsContext";
 import {
+  DESKTOP_UI_TEXT_SCALES,
   UI_TEXT_SCALES,
   type ContentWidth,
   type UiTextScale,
@@ -22,7 +23,12 @@ const SIZE_NAMES = {
   0.85: "uiTextSmall",
   1: "uiTextMedium",
   1.25: "uiTextLarge",
+  1.5: "uiTextXLarge",
+  1.75: "uiTextXXLarge",
 } as const satisfies Record<UiTextScale, keyof Strings>;
+
+/** The value of the choice that follows the system's text size. */
+const SYSTEM = "system";
 
 export function AppearancePage({ t }: { t: Strings }) {
   const { settings, setSettings } = useSettings();
@@ -32,19 +38,35 @@ export function AppearancePage({ t }: { t: Strings }) {
   const iconTheme = iconThemes.some((x) => x.id === settings.fileIconTheme)
     ? settings.fileIconTheme
     : "";
+  // A phone or tablet follows the system's text size unless a step is
+  // picked; a desktop has no system size to follow.
+  const followed = isMobileApp && settings.uiSizeFollowsSystem;
+  const steps = isMobileApp ? UI_TEXT_SCALES : DESKTOP_UI_TEXT_SCALES;
   return (
     <>
       <PageGroup title={t.navAppearance}>
         <ThemeSection t={t} />
         <SettingsRow label={t.uiTextScaleLabel}>
           <SettingsSelect
-            value={String(settings.uiTextScale)}
-            options={UI_TEXT_SCALES.map((scale) => ({
-              value: String(scale),
-              label: t[SIZE_NAMES[scale]],
-            }))}
+            value={followed ? SYSTEM : String(settings.uiTextScale)}
+            options={[
+              ...(isMobileApp
+                ? [{ value: SYSTEM, label: t.appearanceSystem }]
+                : []),
+              ...steps.map((scale) => ({
+                value: String(scale),
+                label: t[SIZE_NAMES[scale]],
+              })),
+            ]}
             onChange={(value) =>
-              setSettings({ uiTextScale: Number(value) as UiTextScale })
+              setSettings(
+                value === SYSTEM
+                  ? { uiSizeFollowsSystem: true }
+                  : {
+                      uiSizeFollowsSystem: false,
+                      uiTextScale: Number(value) as UiTextScale,
+                    },
+              )
             }
           />
         </SettingsRow>

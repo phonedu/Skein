@@ -26,10 +26,13 @@ async fn one_device_uploads_and_another_downloads() {
     };
 
     const ID: &str = "5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f";
-    let body = format!("---
+    let body = format!(
+        "---
 textus_id: {ID}
 ---
-hello live").into_bytes();
+hello live"
+    )
+    .into_bytes();
     let a = MemoryLocal::new([("Notes/a.md".to_string(), body.clone())]);
     let first = sync(&store, &a, options()).await.unwrap();
     assert_eq!(first.result.uploaded, 1);

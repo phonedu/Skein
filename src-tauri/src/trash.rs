@@ -8,6 +8,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
+#[cfg(mobile)]
 use tauri::{AppHandle, Manager};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -37,6 +38,7 @@ fn stamp() -> String {
 }
 
 /// The trash's folder in the app's private data, made if missing.
+#[cfg(mobile)]
 pub(crate) fn app_trash_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
@@ -50,6 +52,7 @@ pub(crate) fn app_trash_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Moves `target` into `trash_dir`, recording where it came from. The
 /// original goes only after the copy is in place; a failed record leaves
 /// the item in the trash rather than losing it.
+#[cfg(any(mobile, test))]
 pub(crate) fn move_to_trash(trash_dir: &Path, target: &Path, root: &Path) -> Result<(), String> {
     if !target.exists() {
         return Ok(());
@@ -102,6 +105,7 @@ pub(crate) fn move_to_trash(trash_dir: &Path, target: &Path, root: &Path) -> Res
 }
 
 /// The phone's trash: the app's private folder, never the user's files.
+#[cfg(mobile)]
 pub(crate) fn to_app_trash(app: &AppHandle, target: &Path, root: &Path) -> Result<(), String> {
     move_to_trash(&app_trash_dir(app)?, target, root)
 }

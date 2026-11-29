@@ -22,6 +22,7 @@ export default {
   agentPanelPopOut: "Открыть в отдельном окне",
   agentPanelResize: "Изменить ширину панели ИИ",
   sidebarResize: "Изменить ширину боковой панели",
+  composerResize: "Изменить высоту поля ввода",
   phonePages: "Страница",
   phonePageWrite: "Текст",
   phonePageAi: "ИИ",
@@ -622,12 +623,16 @@ export default {
   searchPlaceholder: "Поиск по именам и тексту",
   searchNamesHeading: "Файлы",
   searchTextHeading: "В документах",
+  searchHeadingsHeading: "В этом документе",
   searchTextCapped: "Показаны только первые совпадения.",
   searchTextNone: "В тексте ничего не найдено.",
-  searchNoFolder: "Откройте документ или папку для поиска.",
+  searchNoFolder: "Откройте папку, чтобы искать по всем её документам.",
   sidebarStartHint: "Откройте документ или папку через меню.",
+  sidebarNoFolder: "Папка ещё не открыта.",
   treeParentFolder: "Родительская папка",
   outlineEmpty: "Заголовков пока нет",
+  outlineNoDocument: "Нет открытого документа.",
+  outlineNoHeadings: "В этом документе пока нет заголовков.",
   treeRefresh: "Обновить",
   menuOpenFolder: "Открыть папку…",
   menuCloseFolder: "Закрыть папку",
@@ -643,6 +648,7 @@ export default {
   menuRemoveLink: "Убрать ссылку",
   menuCopyRelativePath: "Копировать относительный путь",
   menuRevealInTree: "Показать в «Файлах»",
+  menuFileLocation: "Расположение файла",
   menuCloseSaved: "Закрыть сохранённые",
   menuCloseAll: "Закрыть все",
   menuCopyAsMarkdown: "Копировать как Markdown",
@@ -669,9 +675,9 @@ export default {
   treeSort: "Сортировка",
   treeSortName: "По имени",
   treeShowHidden: "Показывать скрытые файлы",
+  treeCollapseAll: "Свернуть все",
   treeSortModified: "По дате изменения",
   treeRenameItem: "Переименовать…",
-  treeRename: "Переименовать",
   treeRenamePrompt: "Новое имя",
   treeUpdateLinksConfirm:
     "Обновить ссылки на «{name}» и из него, чтобы они продолжали работать?",
@@ -723,6 +729,7 @@ export default {
   errorAgentRefused: "Агент отказал.",
   errorAgentStopped: "Агент остановлен.",
   errorAlreadyThere: "Он уже в этой папке.",
+  errorGoneFromTrash: "Его больше нет в корзине.",
   errorNotFolder: "Это не папка.",
   errorTrashShownFolder:
     "Папку, которую показывает дерево, нельзя переместить в корзину.",
@@ -841,6 +848,29 @@ export default {
     other: "{n} элемента скопированы в «{folder}»",
   },
   treeCopyFailed: "Не удалось скопировать {name}",
+  treeUndoChanged: "Ничего не отменено: эти объекты с тех пор изменились.",
+  treeUndoGone:
+    "Ничего не отменено: этих объектов больше нет там, куда их поместили.",
+  treeUndoTaken:
+    "Ничего не отменено: на прежнем месте этих объектов теперь что-то другое.",
+  treeMoved: {
+    one: "{n} элемент перемещён в «{folder}»",
+    few: "{n} элемента перемещены в «{folder}»",
+    many: "{n} элементов перемещены в «{folder}»",
+    other: "{n} элемента перемещены в «{folder}»",
+  },
+  treeTrashed: {
+    one: "{n} элемент перемещён в корзину",
+    few: "{n} элемента перемещены в корзину",
+    many: "{n} элементов перемещены в корзину",
+    other: "{n} элемента перемещены в корзину",
+  },
+  treeCopyName: "{name} копия",
+  treeDuplicate: "Дублировать",
+  treeNameClash:
+    "«{name}» уже есть в «{folder}». Заменить (прежний попадёт в корзину) или оставить оба?",
+  treeReplace: "Заменить",
+  treeKeepBoth: "Оставить оба",
   outlineCollapse: "Свернуть",
   outlineExpand: "Развернуть",
   outlineExpandAll: "Развернуть все",
@@ -893,6 +923,10 @@ export default {
   aboutVersion: "Версия {version}",
   aboutVersionBeta: "Версия {version} · Бета",
   aboutMadeBy: "Сделано в CatVinci Studio",
+  aboutShareLead: "Нравится Textus?",
+  aboutShare: "Поделиться",
+  aboutShareText:
+    "Я пользуюсь Textus — бесплатной интегрированной средой для письма с открытым исходным кодом: профессиональный Markdown на любой платформе. Попробуйте! https://textus.md",
   aboutQq: "Группа QQ",
   aboutLicenses: "Лицензии открытого ПО",
   navShortcuts: "Сочетания клавиш",
@@ -950,7 +984,6 @@ export default {
   skillCategoryCheck: "Проверить",
   skillCategoryFormat: "Форматы",
   skillCategoryCreate: "Создать",
-  pickerKeysHint: "↑↓ — выбор · Enter — применить · Esc — закрыть",
   skillPickerAbout:
     "Введите /, чтобы применить навык — готовую инструкцию вроде «Вычитать» или «Кратко изложить».",
   skillPickerNoMatch: "Нет навыков по запросу «{query}».",
@@ -1040,6 +1073,9 @@ export default {
   tableToMarkdownBlocks:
     "Преобразовать в таблицу Markdown (в ячейке есть списки или абзацы)",
   apiKeyLabelTemplate: "API-ключ {name}",
+  providerAddressLabel: "Адрес {name}",
+  providerAddressHint:
+    "Где {name} отвечает на этом компьютере или в вашей сети, если не по обычному адресу ({address}). Оставьте пустым для обычного.",
   apiKeyOptionalHintTemplate:
     "API-ключ не обязателен: укажите его, только если доступ к {name} защищён.",
   providerNoKeyRequired: "Ключ не нужен",
@@ -1273,6 +1309,9 @@ export default {
   diagramEngineHint:
     "Pele рисует быстрее, но располагает элементы иначе, чем GitHub и Mermaid, и не поддерживает некоторые возможности, например HTML в подписях; то, что Pele нарисовать не может, рисует Mermaid.",
   codeLineNumbersLabel: "Номера строк в блоках кода",
+  codeEnterTwiceLeavesLabel: "Двойной Enter выходит из блока кода",
+  codeEnterTwiceLeavesHint:
+    "Если выключено, нажмите ↓ на последней строке, чтобы выйти.",
   firstLineIndentLabel: "Отступ первой строки",
   emptyLineHint: "Введите /, чтобы вставить",
   colorSwatchesLabel: "Образцы перед кодами цвета",
@@ -1357,6 +1396,8 @@ export default {
   menuExit: "Выход",
   menuNewFile: "Новый файл",
   menuOpenFile: "Открыть…",
+  startOpenFile: "Открыть файл",
+  startOpenFolder: "Открыть папку",
   menuOpenRecent: "Открыть недавние",
   menuRecentNone: "Нет недавних файлов",
   menuRecentClear: "Очистить меню",
@@ -1579,6 +1620,8 @@ export default {
   uiTextSmall: "Мелкий",
   uiTextMedium: "Средний",
   uiTextLarge: "Крупный",
+  uiTextXLarge: "Очень крупный",
+  uiTextXXLarge: "Максимальный",
   startPageTab: "Начало",
   startupOpenLabel: "При запуске открывать",
   startupOpenSession: "Последние документы",
@@ -1596,6 +1639,8 @@ export default {
   autoSuggestFilenameLabel: "Предлагать имя при сохранении нового файла",
   confirmTreeCopyLabel:
     "Спрашивать перед копированием файлов, перетащенных в дерево файлов",
+  confirmTreeTrashLabel:
+    "Спрашивать перед перемещением файлов из дерева файлов в корзину",
   autosaveLabel: "Сохранять автоматически",
   settingsFileLabel: "Файл настроек",
   settingsFileSummary: "Импорт и экспорт настроек приложения и истории ИИ",

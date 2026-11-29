@@ -22,6 +22,7 @@ export default {
   agentPanelPopOut: "Abrir em uma janela separada",
   agentPanelResize: "Redimensionar o painel de IA",
   sidebarResize: "Redimensionar a barra lateral",
+  composerResize: "Redimensionar a caixa de mensagem",
   phonePages: "Página",
   phonePageWrite: "Escrever",
   phonePageAi: "IA",
@@ -608,12 +609,16 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   searchPlaceholder: "Pesquisar nomes e texto",
   searchNamesHeading: "Arquivos",
   searchTextHeading: "Nos documentos",
+  searchHeadingsHeading: "Neste documento",
   searchTextCapped: "Mostrando só os primeiros resultados.",
   searchTextNone: "Nenhum texto corresponde.",
-  searchNoFolder: "Abra um documento ou uma pasta para pesquisar.",
+  searchNoFolder: "Abra uma pasta para pesquisar em todos os seus documentos.",
   sidebarStartHint: "Abra um documento ou uma pasta pelo menu.",
+  sidebarNoFolder: "Ainda não há nenhuma pasta aberta.",
   treeParentFolder: "Pasta superior",
   outlineEmpty: "Ainda não há títulos",
+  outlineNoDocument: "Nenhum documento aberto.",
+  outlineNoHeadings: "Este documento ainda não tem títulos.",
   treeRefresh: "Atualizar",
   menuOpenFolder: "Abrir Pasta…",
   menuCloseFolder: "Fechar Pasta",
@@ -629,6 +634,7 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   menuRemoveLink: "Remover link",
   menuCopyRelativePath: "Copiar caminho relativo",
   menuRevealInTree: "Mostrar em Arquivos",
+  menuFileLocation: "Local do arquivo",
   menuCloseSaved: "Fechar as salvas",
   menuCloseAll: "Fechar todas",
   menuCopyAsMarkdown: "Copiar como Markdown",
@@ -655,9 +661,9 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   treeSort: "Ordenar",
   treeSortName: "Por nome",
   treeShowHidden: "Mostrar arquivos ocultos",
+  treeCollapseAll: "Recolher tudo",
   treeSortModified: "Por data de modificação",
   treeRenameItem: "Renomear…",
-  treeRename: "Renomear",
   treeRenamePrompt: "Novo nome",
   treeUpdateLinksConfirm:
     "Atualizar os links para e de “{name}” para que continuem funcionando?",
@@ -708,6 +714,7 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   errorAgentRefused: "O agente recusou.",
   errorAgentStopped: "O agente parou.",
   errorAlreadyThere: "Ele já está nessa pasta.",
+  errorGoneFromTrash: "Já não está na lixeira.",
   errorNotFolder: "Isso não é uma pasta.",
   errorTrashShownFolder:
     "A pasta que a árvore mostra não pode ir para a lixeira.",
@@ -813,6 +820,27 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
     other: "{n} itens copiados para “{folder}”",
   },
   treeCopyFailed: "Não foi possível copiar {name}",
+  treeUndoChanged: "Nada foi desfeito: estes itens mudaram desde então.",
+  treeUndoGone:
+    "Nada foi desfeito: estes itens já não estão onde foram colocados.",
+  treeUndoTaken:
+    "Nada foi desfeito: agora há outra coisa onde estes itens estavam.",
+  treeMoved: {
+    one: "{n} item movido para “{folder}”",
+    many: "{n} itens movidos para “{folder}”",
+    other: "{n} itens movidos para “{folder}”",
+  },
+  treeTrashed: {
+    one: "{n} item movido para a lixeira",
+    many: "{n} itens movidos para a lixeira",
+    other: "{n} itens movidos para a lixeira",
+  },
+  treeCopyName: "{name} cópia",
+  treeDuplicate: "Duplicar",
+  treeNameClash:
+    "“{name}” já está em “{folder}”. Substituir (o que está lá vai para a lixeira) ou manter os dois?",
+  treeReplace: "Substituir",
+  treeKeepBoth: "Manter os dois",
   outlineCollapse: "Recolher",
   outlineExpand: "Expandir",
   outlineExpandAll: "Expandir tudo",
@@ -863,6 +891,10 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   aboutVersion: "Versão {version}",
   aboutVersionBeta: "Versão {version} · Beta",
   aboutMadeBy: "Feito pela CatVinci Studio",
+  aboutShareLead: "Gosta do Textus?",
+  aboutShare: "Compartilhar",
+  aboutShareText:
+    "Estou usando o Textus: um ambiente de escrita integrado, gratuito e de código aberto, para escrever em Markdown de forma profissional em todas as plataformas. Experimente! https://textus.md",
   aboutQq: "Grupo do QQ",
   aboutLicenses: "Licenças de código aberto",
   navShortcuts: "Atalhos",
@@ -921,7 +953,6 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   skillCategoryCheck: "Verificar",
   skillCategoryFormat: "Formatos",
   skillCategoryCreate: "Criar",
-  pickerKeysHint: "↑↓ para navegar · Enter para escolher · Esc para fechar",
   skillPickerAbout:
     "Digite / para usar uma habilidade: uma instrução pronta, como Revisar ou Resumir.",
   skillPickerNoMatch: "Nenhuma habilidade corresponde a “{query}”.",
@@ -1008,6 +1039,9 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   tableToMarkdownBlocks:
     "Converter em Tabela Markdown (uma célula tem listas ou parágrafos)",
   apiKeyLabelTemplate: "Chave de API do provedor {name}",
+  providerAddressLabel: "Endereço do {name}",
+  providerAddressHint:
+    "Onde o {name} responde neste computador ou na sua rede, se não estiver no endereço habitual ({address}). Deixe vazio para o habitual.",
   apiKeyOptionalHintTemplate:
     "Não é preciso chave de API; adicione uma só se o provedor {name} exigir autenticação.",
   providerNoKeyRequired: "Não requer chave",
@@ -1235,6 +1269,10 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   diagramEngineHint:
     "O Pele desenha mais rápido, mas organiza os diagramas de forma diferente do GitHub e do Mermaid e não suporta alguns recursos, como HTML nos rótulos; o Mermaid desenha o que o Pele não consegue.",
   codeLineNumbersLabel: "Números de linha nos blocos de código",
+  codeEnterTwiceLeavesLabel:
+    "Pressionar Enter duas vezes sai do bloco de código",
+  codeEnterTwiceLeavesHint:
+    "Desativado: pressione ↓ na última linha para sair.",
   firstLineIndentLabel: "Recuo da primeira linha",
   emptyLineHint: "Digite / para inserir",
   colorSwatchesLabel: "Amostras antes dos códigos de cor",
@@ -1319,6 +1357,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   menuExit: "Sair",
   menuNewFile: "Novo Arquivo",
   menuOpenFile: "Abrir…",
+  startOpenFile: "Abrir Arquivo",
+  startOpenFolder: "Abrir Pasta",
   menuOpenRecent: "Abrir Recente",
   menuRecentNone: "Nenhum Arquivo Recente",
   menuRecentClear: "Limpar Menu",
@@ -1542,6 +1582,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   uiTextSmall: "Pequeno",
   uiTextMedium: "Médio",
   uiTextLarge: "Grande",
+  uiTextXLarge: "Muito grande",
+  uiTextXXLarge: "Máximo",
   startPageTab: "Início",
   startupOpenLabel: "Ao abrir, mostrar",
   startupOpenSession: "Os últimos documentos",
@@ -1559,6 +1601,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   autoSuggestFilenameLabel: "Sugerir um nome ao salvar um arquivo novo",
   confirmTreeCopyLabel:
     "Perguntar antes de copiar arquivos soltos na árvore de arquivos",
+  confirmTreeTrashLabel:
+    "Perguntar antes de mover arquivos da árvore de arquivos para a lixeira",
   autosaveLabel: "Salvar automaticamente",
   settingsFileLabel: "Arquivo de ajustes",
   settingsFileSummary:

@@ -286,7 +286,6 @@ pub fn sync_status(app: tauri::AppHandle, root: String) -> Result<String, String
 }
 
 /// What a first sync would do, without writing anything.
-
 #[path = "sync_run.rs"]
 mod sync_run;
 pub use sync_run::*;

@@ -6,6 +6,7 @@ import { type SearchScope } from "./file-search";
 import { getUiState } from "../storage/ui-state";
 import { type TreeSort } from "./tree-shared";
 import { TREE_REFRESH_EVENT, TREE_SORT_EVENT } from "./tree-view-events";
+import { OpenFolders, useDiskWatch } from "./useDiskWatch";
 
 /** What the file tree shows - its order, its filter, the folders' contents -
  *  and keeping it fresh as files change on disk, from plugins or elsewhere. */
@@ -39,9 +40,6 @@ export function useTreeView(base: string) {
     () => getUiState("fileTreeHidden") === "1",
   );
   const [versions, reload] = useFolderCounts();
-  const [stale, refresh] = useFolderCounts();
-  usePluginWrites(base, refresh);
-  const refreshed = useRefreshOnFocus();
   // The file page's header asks from outside the tree (the ⋯ menu); the
   // choice is already kept in ui-state by the caller.
   useEffect(() => {
@@ -57,6 +55,13 @@ export function useTreeView(base: string) {
       window.removeEventListener(TREE_REFRESH_EVENT, onRefresh);
     };
   }, []);
+  const changes = useFolderChanges(base);
+  // Collapse All: every folder below the root folds, as `versions` stood.
+  const [collapsed, setCollapsed] = useState<Record<string, number>>({});
+  const collapseAll = useCallback(
+    () => setCollapsed({ ...versions }),
+    [versions],
+  );
   return {
     generation,
     setGeneration,
@@ -68,22 +73,21 @@ export function useTreeView(base: string) {
     setShowHidden,
     versions,
     reload,
-    stale,
-    refresh,
-    refreshed,
+    ...changes,
+    collapsed,
+    collapseAll,
   };
 }
 
-/** A count bumped each time the window comes back to the front, when Git,
- *  Obsidian or a file manager may have changed the folder. */
-function useRefreshOnFocus(): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    const onFocus = () => setCount((n) => n + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, []);
-  return count;
+/** What changed the folders apart from the tree's own doing - another
+ *  app on disk, a plugin - and the folders open, which the disk watch
+ *  follows. */
+function useFolderChanges(base: string) {
+  const [stale, refresh] = useFolderCounts();
+  usePluginWrites(base, refresh);
+  const [openFolders] = useState(() => new OpenFolders());
+  const refreshed = useDiskWatch(openFolders, refresh);
+  return { stale, refresh, refreshed, openFolders };
 }
 
 function bump(counts: Record<string, number>, dirs: string[]) {

@@ -61,10 +61,13 @@ async fn conditional_create_and_round_trip() {
         allow_bulk_delete: false,
     };
     const ID: &str = "5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f";
-    let body = format!("---
+    let body = format!(
+        "---
 textus_id: {ID}
 ---
-live body").into_bytes();
+live body"
+    )
+    .into_bytes();
     let a = MemoryLocal::new([("Notes/a.md".to_string(), body.clone())]);
     let first = sync(&remote, &a, options()).await.unwrap();
     assert_eq!(first.result.uploaded, 1);

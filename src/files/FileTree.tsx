@@ -1,4 +1,5 @@
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { useLatestCallback } from "../utils/hooks/useLatest";
+import { type MouseEvent as ReactMouseEvent } from "react";
 import {
   ChevronIcon,
   CloseIcon,
@@ -9,31 +10,37 @@ import {
   SortIcon,
 } from "../engine/controls/icons";
 
+import { useEffect, useRef } from "react";
 import { useSettings } from "../prefs/SettingsContext";
+import { useNoteCount } from "./note-count";
+import { RecentSection } from "./recent-section";
+import { ViewFoot } from "../engine/controls/view-foot";
+import { fill } from "../i18n/fill";
+import { exists } from "./file-undo";
+import { isFarUrl } from "../platform/far-files";
 import { folderName, parentDir } from "../utils/path";
 import { canOpenFolder, isMobileApp } from "../platform/capabilities";
 import { ContextMenu } from "../engine/controls/ContextMenu";
 import { Presence } from "../engine/motion/usePresence";
-import { TreeSelectionContext, useTreeSelection } from "./tree-selection";
 import { Tooltip } from "../engine/controls/Tooltip";
 import { setUiState } from "../storage/ui-state";
 import {
   TreeContext,
   TreeRowActionsContext,
-  type TreeDraft,
-  type TreeShared,
   type TreeSort,
 } from "./tree-shared";
+import { useTreeContexts } from "./useTreeContexts";
+import { useTreeDrops } from "./useTreeDrops";
 import { DirNode } from "./TreeNodes";
 import "./FileTree.css";
 import { isWithin } from "../utils/path";
-import type { FileOpenHow } from "./tree-shared";
-import { useFileTreeRows, useFileTreeState } from "./useFileTree";
-import { useTreeFileDrop } from "./useTreeFileDrop";
-import { scrollRowIntoView } from "./tree-reveal";
-import { RecentSection } from "./recent-section";
-import { ViewFoot } from "../engine/controls/view-foot";
-import { fill } from "../i18n/fill";
+import type { FileOpenHow, TreeDraft, TreeShared } from "./tree-shared";
+import { useTreeView } from "./useTreeData";
+import { useRowMenu } from "./useRowMenu";
+import { collapseAllItem } from "./useTreeCommands";
+import { useTreeEdits } from "./useTreeEdits";
+import { RenameProvider } from "./useRename";
+import { TreeSelectionContext, useTreeSelection } from "./tree-selection";
 
 interface FileTreeProps {
   /** Where the tree is rooted. With no folder opened, the toolbar's parent
@@ -47,6 +54,16 @@ interface FileTreeProps {
    *  inside it, and the search covers all of it. */
   folder: string | null;
   activePath: string | null;
+  /** How it opens: a tab of its own unless `how` says to look (a click,
+   *  the preview tab) or Open to the Side. */
+  onFileSelect: (path: string, how?: FileOpenHow) => void;
+  /** Opens the folder the tree shows as the window's folder; desktop only. */
+  onOpenAsFolder?: (path: string) => void;
+  /** File > Close Folder. */
+  onCloseFolder: () => void;
+  /** A file or folder was dragged into another folder: open tabs follow
+   *  it to its new path. */
+  onEntryMoved: (from: string, to: string) => void;
   /** A phone-home name filter; empty keeps the normal tree. */
   filter?: string;
   /** The empty root's state and the empty search's hint; the phone home's
@@ -65,20 +82,18 @@ interface FileTreeProps {
   /** A new entry to be named in place at the root, asked for elsewhere
    *  (the phone's + sheet): each seq is one ask. */
   draftRequest?: { kind: TreeDraft["kind"]; seq: number } | null;
-  /** How it opens: a tab of its own unless `how` says to look (a click,
-   *  the preview tab) or Open to the Side. */
-  onFileSelect: (path: string, how?: FileOpenHow) => void;
-  /** Opens the folder the tree shows as the window's folder; desktop only. */
-  onOpenAsFolder?: (path: string) => void;
-  /** File > Close Folder. */
-  onCloseFolder: () => void;
-  /** A file or folder was dragged into another folder: open tabs follow
-   *  it to its new path. */
-  onEntryMoved: (from: string, to: string) => void;
   /** The recently opened documents, most recent first; the foot of the
    *  notes board's three sections. */
   recentFiles?: readonly string[];
 }
+
+/** A value that changes whenever a folder of the tree is read again. */
+const rereadOf = (view: {
+  versions: object;
+  stale: object;
+  refreshed: number;
+}) =>
+  `${Object.values(view.versions).join()}|${Object.values(view.stale).join()}|${view.refreshed}`;
 
 export function FileTree({
   root,
@@ -86,6 +101,10 @@ export function FileTree({
   reveal = null,
   folder,
   activePath,
+  onFileSelect,
+  onOpenAsFolder,
+  onCloseFolder,
+  onEntryMoved,
   filter = "",
   emptyState = null,
   noResults = null,
@@ -93,71 +112,94 @@ export function FileTree({
   onNoteCount,
   foot = true,
   draftRequest = null,
-  onFileSelect,
-  onOpenAsFolder,
-  onCloseFolder,
-  onEntryMoved,
   recentFiles,
 }: FileTreeProps) {
   const { t } = useSettings();
   // The notes view's foot (the board's bottom strip): the folder's note
   // count beside what the view is.
   const base = folder ?? root;
-  const { noteCount, view, select, draft, setDraft, finishDraft } =
-    useFileTreeState(base, t, onFileSelect);
+  const noteCount = useNoteCount(base);
   // The view column draws the foot itself: it is told the count.
   useEffect(() => {
     onNoteCount?.(noteCount);
   }, [noteCount, onNoteCount]);
+  const view = useTreeView(base);
   const { generation, setGeneration } = view;
   const { sort, setSort, scope, setScope, versions, reload } = view;
   const { showHidden, setShowHidden } = view;
-  const { treeRef, onTreeKey, selection, picking, onRowPick } =
-    useTreeSelection(root, activePath);
-  // A file manager's files over the tree: copied in, the folder lit.
-  const fileDropInto = useTreeFileDrop(
-    treeRef,
-    folder,
-    reload,
-    (path, isDir) => {
-      selection.only({ path, isDir });
-      scrollRowIntoView(treeRef.current, path);
-    },
-  );
   // Not on a phone: above Documents is the app's private container, and above
   // a picked folder is outside what the user granted. Not above an
   // opened folder either: that is the edge of what the user opened.
   const parent = isMobileApp || root === folder ? null : parentDir(root);
+  // One handler for the tree's life: a row redraws only when it changes.
+  const select = useLatestCallback(onFileSelect);
   const desktop = !isMobileApp && canOpenFolder;
-  const { menu, setMenu, onRowMenu, drag, rowActions, shared } =
-    useFileTreeRows({
-      root,
-      folder,
-      t,
-      reload,
-      select,
-      onEntryMoved,
-      setDraft,
-      onRootChange,
-      draft,
-      finishDraft,
-      sort,
-      scope,
-      showHidden,
-      versions,
-      stale: view.stale,
-      refreshed: view.refreshed,
-      desktop,
-      reveal,
-      filter,
-      emptyState,
-      noResults,
-      onRootCount,
-      treeRef,
-      selection,
-      onRowPick,
-      fileDropInto,
-    });
+  const { treeRef, onTreeKey, selection, picking, onRowPick } =
+    useTreeSelection(root, activePath);
+  const edits = useTreeEdits({
+    treeRef,
+    folder: folder ?? root,
+    t,
+    reload,
+    onFileSelect: select,
+    onEntryMoved,
+    selection,
+    reread: rereadOf(view),
+  });
+  const { fileUndo, draft, setDraft, finishDraft } = edits;
+
+  const { menu, setMenu, onRowMenu, openRowMenu, onCommandKey } = useRowMenu({
+    root,
+    linkBase: folder ?? root,
+    t,
+    reload,
+    onFileSelect: select,
+    setDraft,
+    onEnter: folder ? null : onRootChange,
+    selection,
+    fileUndo,
+    rename: edits.startRename,
+    treeRef,
+    transfer: edits.transfer,
+    onCollapseAll: view.collapseAll,
+  });
+  const { drag, onRowPointerDown, into } = useTreeDrops({
+    treeRef,
+    folder,
+    reload,
+    selection,
+    onHeld: openRowMenu,
+    fileUndo,
+    transfer: edits.transfer,
+  });
+  const { rowActions, shared } = useTreeContexts({
+    sort,
+    scope,
+    showHidden,
+    versions,
+    stale: view.stale,
+    refreshed: view.refreshed,
+    openFolders: view.openFolders,
+    collapsed: view.collapsed,
+    dropInto: into,
+    desktop,
+    onRowMenu,
+    // A finger held on a row opens the menu, where the pointer's drag does
+    // not reach.
+    onRowHold: isMobileApp ? openRowMenu : null,
+    onRowPointerDown,
+    onRowPick,
+    draft,
+    finishDraft,
+    newDocumentLabel: t.menuNewFile,
+    setDraft,
+    root,
+    reveal,
+    filter,
+    emptyState,
+    noResults,
+    onRootCount,
+  });
 
   // A draft asked for from outside the tree (the phone's + sheet): one row
   // at the root, its name typed in place.
@@ -167,6 +209,14 @@ export function FileTree({
     asked.current = draftRequest.seq;
     setDraft({ dir: root, kind: draftRequest.kind });
   }, [draftRequest, root, setDraft]);
+
+  // The toolbar's New: in the folder last clicked, as the row's menu does;
+  // at the root once that folder is gone (renamed, moved, trashed).
+  const newEntry = async (kind: "document" | "folder") => {
+    const dir = selection.newEntryDir(root, activePath);
+    const there = dir === root || isFarUrl(dir) || (await exists(dir));
+    setDraft({ dir: there ? dir : root, kind });
+  };
 
   const openSortMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -208,6 +258,8 @@ export function FileTree({
             setUiState("fileTreeHidden", showHidden ? "0" : "1");
           },
         },
+        "separator",
+        collapseAllItem(t, view.collapseAll),
       ],
     });
   };
@@ -216,177 +268,179 @@ export function FileTree({
     <TreeContext.Provider value={shared}>
       <TreeRowActionsContext.Provider value={rowActions}>
         <TreeSelectionContext.Provider value={selection}>
-          <div
-            className={`file-tree${drag ? " file-tree-dragging" : ""}${picking ? " file-tree-picking" : ""}`}
-          >
-            <div className="tree-main">
-              <div className="tree-toolbar">
-                {/* The way up is the parent folder, by name: an arrow alone read
+          <RenameProvider value={edits.renameShared}>
+            <div
+              className={`file-tree${drag ? " file-tree-dragging" : ""}${picking ? " file-tree-picking" : ""}`}
+            >
+              <div className="tree-main">
+                <div className="tree-toolbar">
+                  {/* The way up is the parent folder, by name: an arrow alone read
               as "collapse" or "scroll up". */}
-                {parent && (
-                  <>
-                    <Tooltip text={t.treeParentFolder}>
-                      <button
-                        type="button"
-                        className="tree-crumb"
-                        onClick={() => onRootChange(parent)}
-                        aria-label={`${t.treeParentFolder}: ${folderName(parent)}`}
-                      >
-                        <ChevronIcon className="tree-crumb-back" />
-                        <span className="tx-truncate tree-crumb-name">
-                          {folderName(parent)}
-                        </span>
-                      </button>
-                    </Tooltip>
-                    <span className="tree-crumb-sep" aria-hidden="true">
-                      /
-                    </span>
-                  </>
-                )}
-                <span className="tx-truncate tree-root-label" title={root}>
-                  {folderName(root)}
-                </span>
-                {desktop && (
-                  <>
-                    <Tooltip text={t.treeNewDocument}>
-                      <button
-                        type="button"
-                        className="tree-tool"
-                        aria-label={t.treeNewDocument}
-                        onClick={() =>
-                          setDraft({ dir: root, kind: "document" })
-                        }
-                      >
-                        <NewDocumentIcon />
-                      </button>
-                    </Tooltip>
-                    <Tooltip text={t.treeNewFolder}>
-                      <button
-                        type="button"
-                        className="tree-tool"
-                        aria-label={t.treeNewFolder}
-                        onClick={() => setDraft({ dir: root, kind: "folder" })}
-                      >
-                        <NewFolderIcon />
-                      </button>
-                    </Tooltip>
-                  </>
-                )}
-                {/* The tree following the document's folder: one button opens
+                  {parent && (
+                    <>
+                      <Tooltip text={t.treeParentFolder}>
+                        <button
+                          type="button"
+                          className="tree-crumb"
+                          onClick={() => onRootChange(parent)}
+                          aria-label={`${t.treeParentFolder}: ${folderName(parent)}`}
+                        >
+                          <ChevronIcon className="tree-crumb-back" />
+                          <span className="tx-truncate tree-crumb-name">
+                            {folderName(parent)}
+                          </span>
+                        </button>
+                      </Tooltip>
+                      <span className="tree-crumb-sep" aria-hidden="true">
+                        /
+                      </span>
+                    </>
+                  )}
+                  <span className="tx-truncate tree-root-label" title={root}>
+                    {folderName(root)}
+                  </span>
+                  {desktop && (
+                    <>
+                      <Tooltip text={t.menuNewFile}>
+                        <button
+                          type="button"
+                          className="tx-icon-button tree-tool"
+                          aria-label={t.menuNewFile}
+                          onClick={() => void newEntry("document")}
+                        >
+                          <NewDocumentIcon />
+                        </button>
+                      </Tooltip>
+                      <Tooltip text={t.treeNewFolder}>
+                        <button
+                          type="button"
+                          className="tx-icon-button tree-tool"
+                          aria-label={t.treeNewFolder}
+                          onClick={() => void newEntry("folder")}
+                        >
+                          <NewFolderIcon />
+                        </button>
+                      </Tooltip>
+                    </>
+                  )}
+                  {/* The tree following the document's folder: one button opens
                 it as the folder, its tip saying whose folder it is. */}
-                {!folder && onOpenAsFolder && (
-                  <Tooltip
-                    text={t.treeOpenAsFolder}
-                    description={
-                      activePath && isWithin(activePath, root)
-                        ? t.treeDocumentFolder
-                        : null
-                    }
-                  >
-                    <button
-                      type="button"
-                      className="tree-tool"
-                      aria-label={t.treeOpenAsFolder}
-                      onClick={() => onOpenAsFolder(root)}
-                    >
-                      <ProjectIcon />
-                    </button>
-                  </Tooltip>
-                )}
-                <Tooltip text={t.treeSort}>
-                  <button
-                    type="button"
-                    className="tree-tool"
-                    aria-label={t.treeSort}
-                    aria-haspopup="menu"
-                    onClick={openSortMenu}
-                  >
-                    <SortIcon />
-                  </button>
-                </Tooltip>
-                {folder && (
-                  <Tooltip text={t.menuCloseFolder}>
-                    <button
-                      type="button"
-                      className="tree-tool"
-                      onClick={onCloseFolder}
-                      aria-label={t.menuCloseFolder}
-                    >
-                      <CloseIcon />
-                    </button>
-                  </Tooltip>
-                )}
-                <Tooltip text={t.treeRefresh}>
-                  <button
-                    type="button"
-                    className="tree-tool"
-                    onClick={() => setGeneration((g) => g + 1)}
-                    aria-label={t.treeRefresh}
-                  >
-                    <RefreshIcon />
-                  </button>
-                </Tooltip>
-              </div>
-              <RecentSection
-                t={t}
-                files={recentFiles ?? []}
-                root={base}
-                onOpen={(path) => onFileSelect(path)}
-              />
-              <div className="tree-section-title">
-                {t.notesLibrary} · {folderName(base)}
-              </div>
-              <div
-                ref={treeRef}
-                role="tree"
-                aria-label={t.treeTab}
-                className={`tree-body${drag?.into === root || fileDropInto === root ? " tx-drop-into" : ""}`}
-                data-drop-dir={root}
-                onKeyDown={onTreeKey}
-                onContextMenu={
-                  desktop ? (e) => onRowMenu(e, root, true) : undefined
-                }
-                // Double-click on the blank below the rows: a new document there.
-                onDoubleClick={
-                  desktop
-                    ? (e) => {
-                        if (!(e.target as HTMLElement).closest(".tree-row"))
-                          setDraft({ dir: root, kind: "document" });
+                  {!folder && onOpenAsFolder && (
+                    <Tooltip
+                      text={t.treeOpenAsFolder}
+                      description={
+                        activePath && isWithin(activePath, root)
+                          ? t.treeDocumentFolder
+                          : null
                       }
-                    : undefined
-                }
-              >
-                <DirNode
-                  key={`${root}\n${generation}`}
-                  path={root}
-                  depth={0}
-                  activePath={activePath}
-                  onFileSelect={select}
+                    >
+                      <button
+                        type="button"
+                        className="tx-icon-button tree-tool tree-tool-kept"
+                        aria-label={t.treeOpenAsFolder}
+                        onClick={() => onOpenAsFolder(root)}
+                      >
+                        <ProjectIcon />
+                      </button>
+                    </Tooltip>
+                  )}
+                  <Tooltip text={t.treeSort}>
+                    <button
+                      type="button"
+                      className="tx-icon-button tree-tool"
+                      aria-label={t.treeSort}
+                      aria-haspopup="menu"
+                      onClick={openSortMenu}
+                    >
+                      <SortIcon />
+                    </button>
+                  </Tooltip>
+                  {folder && (
+                    <Tooltip text={t.menuCloseFolder}>
+                      <button
+                        type="button"
+                        className="tx-icon-button tree-tool"
+                        onClick={onCloseFolder}
+                        aria-label={t.menuCloseFolder}
+                      >
+                        <CloseIcon />
+                      </button>
+                    </Tooltip>
+                  )}
+                  <Tooltip text={t.treeRefresh}>
+                    <button
+                      type="button"
+                      className="tx-icon-button tree-tool"
+                      onClick={() => setGeneration((g) => g + 1)}
+                      aria-label={t.treeRefresh}
+                    >
+                      <RefreshIcon />
+                    </button>
+                  </Tooltip>
+                </div>
+                <RecentSection
+                  t={t}
+                  files={recentFiles ?? []}
+                  root={base}
+                  onOpen={(path) => onFileSelect(path)}
                 />
+                <div className="tree-section-title">
+                  {t.notesLibrary} · {folderName(base)}
+                </div>
+                <div
+                  ref={treeRef}
+                  role="tree"
+                  aria-label={t.treeTab}
+                  className={`tree-body${into === root ? " tx-drop-into" : ""}`}
+                  data-drop-dir={root}
+                  onKeyDown={(e) => {
+                    if (!onCommandKey(e)) onTreeKey(e);
+                  }}
+                  onContextMenu={
+                    desktop ? (e) => onRowMenu(e, root, true) : undefined
+                  }
+                  // Double-click on the blank below the rows: a new document there.
+                  onDoubleClick={
+                    desktop
+                      ? (e) => {
+                          if (!(e.target as HTMLElement).closest(".tree-row"))
+                            setDraft({ dir: root, kind: "document" });
+                        }
+                      : undefined
+                  }
+                >
+                  <DirNode
+                    key={`${root}\n${generation}`}
+                    path={root}
+                    depth={0}
+                    activePath={activePath}
+                    onFileSelect={select}
+                  />
+                </div>
               </div>
-            </div>
-            {foot && (
-              <ViewFoot
-                left={t.notesFootNote}
-                right={
-                  noteCount === null
-                    ? undefined
-                    : fill(t.notesFootCount, { n: noteCount })
-                }
-              />
-            )}
-            <Presence show={menu !== null}>
-              {menu && (
-                <ContextMenu
-                  x={menu.x}
-                  y={menu.y}
-                  items={menu.items}
-                  title={menu.title}
-                  onClose={() => setMenu(null)}
+              {foot && (
+                <ViewFoot
+                  left={t.notesFootNote}
+                  right={
+                    noteCount === null
+                      ? undefined
+                      : fill(t.notesFootCount, { n: noteCount })
+                  }
                 />
               )}
-            </Presence>
-          </div>
+              <Presence show={menu !== null}>
+                {menu && (
+                  <ContextMenu
+                    x={menu.x}
+                    y={menu.y}
+                    items={menu.items}
+                    title={menu.title}
+                    onClose={() => setMenu(null)}
+                  />
+                )}
+              </Presence>
+            </div>
+          </RenameProvider>
         </TreeSelectionContext.Provider>
       </TreeRowActionsContext.Provider>
     </TreeContext.Provider>

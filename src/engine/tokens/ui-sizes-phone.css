@@ -1,0 +1,27 @@
+/* The phone's chrome, at its first design (H0; the fork's phone sizes are
+   its own, not the upstream steps): lengths a step under the desktop's via
+   --chrome-scale, and its text the system's size through --ui-text-scale
+   (theme/system-text-size.ts sets it when Interface Size follows the
+   system) — the chrome lengths stay put, the words grow. Left as written
+   by the build, as ui-sizes.css. */
+:root[data-window-chrome="mobile"] {
+  /* The status bar's room and a fingertip's row: the tabs ride in it. */
+  --window-bar-row: 48px;
+  --icon-button-s: 24px;
+  --icon-tile-sm: 28px;
+  --icon-tile: 32px;
+  --icon-tile-lg: 48px;
+  --tree-step: 12px;
+  --pane-inset: 12px;
+  /* The phone keeps its first design, a step under the desktop's. */
+  --chrome-scale: calc(10 / 11);
+  --margin-scale: min(var(--chrome-scale), 1);
+  --text-caption: calc(12px * var(--ui-text-scale, 1));
+  --text-footnote: calc(13px * var(--ui-text-scale, 1));
+  --text-secondary: calc(15px * var(--ui-text-scale, 1));
+  --text-control: calc(15px * var(--ui-text-scale, 1));
+  --text-body: calc(17px * var(--ui-text-scale, 1));
+  --text-body-large: calc(17px * var(--ui-text-scale, 1));
+  --text-title: calc(17px * var(--ui-text-scale, 1));
+  --text-large-title: calc(34px * var(--ui-text-scale, 1));
+}

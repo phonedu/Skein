@@ -22,6 +22,7 @@ export default {
   agentPanelPopOut: "Abrir en una ventana aparte",
   agentPanelResize: "Cambiar el tamaño del panel de IA",
   sidebarResize: "Cambiar el tamaño de la barra lateral",
+  composerResize: "Cambiar la altura del cuadro de texto",
   phonePages: "Página",
   phonePageWrite: "Escribir",
   phonePageAi: "IA",
@@ -618,12 +619,16 @@ para usar una.
   searchPlaceholder: "Buscar nombres y texto",
   searchNamesHeading: "Archivos",
   searchTextHeading: "En documentos",
+  searchHeadingsHeading: "En este documento",
   searchTextCapped: "Solo se muestran los primeros resultados.",
   searchTextNone: "Ningún texto coincide.",
-  searchNoFolder: "Abre un documento o una carpeta para buscar.",
+  searchNoFolder: "Abre una carpeta para buscar en todos sus documentos.",
   sidebarStartHint: "Abre un documento o una carpeta desde el menú.",
+  sidebarNoFolder: "Aún no hay ninguna carpeta abierta.",
   treeParentFolder: "Carpeta superior",
   outlineEmpty: "Aún no hay encabezados",
+  outlineNoDocument: "No hay ningún documento abierto.",
+  outlineNoHeadings: "Este documento aún no tiene encabezados.",
   treeRefresh: "Actualizar",
   menuOpenFolder: "Abrir carpeta…",
   menuCloseFolder: "Cerrar carpeta",
@@ -639,6 +644,7 @@ para usar una.
   menuRemoveLink: "Quitar enlace",
   menuCopyRelativePath: "Copiar ruta relativa",
   menuRevealInTree: "Mostrar en Archivos",
+  menuFileLocation: "Ubicación del archivo",
   menuCloseSaved: "Cerrar las guardadas",
   menuCloseAll: "Cerrar todas",
   menuCopyAsMarkdown: "Copiar como Markdown",
@@ -665,9 +671,9 @@ para usar una.
   treeSort: "Ordenar",
   treeSortName: "Por nombre",
   treeShowHidden: "Mostrar archivos ocultos",
+  treeCollapseAll: "Contraer todo",
   treeSortModified: "Por fecha de modificación",
   treeRenameItem: "Cambiar nombre…",
-  treeRename: "Cambiar nombre",
   treeRenamePrompt: "Nombre nuevo",
   treeUpdateLinksConfirm:
     "¿Actualizar los enlaces hacia y desde «{name}» para que sigan funcionando?",
@@ -721,6 +727,7 @@ para usar una.
   errorAgentRefused: "El agente lo rechazó.",
   errorAgentStopped: "El agente se detuvo.",
   errorAlreadyThere: "Ya está en esa carpeta.",
+  errorGoneFromTrash: "Ya no está en la papelera.",
   errorNotFolder: "No es una carpeta.",
   errorTrashShownFolder:
     "La carpeta que muestra el árbol no se puede mover a la papelera.",
@@ -827,6 +834,28 @@ para usar una.
     other: "{n} elementos copiados a «{folder}»",
   },
   treeCopyFailed: "No se pudo copiar {name}",
+  treeUndoChanged:
+    "No se deshizo nada: estos elementos cambiaron desde entonces.",
+  treeUndoGone:
+    "No se deshizo nada: estos elementos ya no están donde se pusieron.",
+  treeUndoTaken:
+    "No se deshizo nada: ahora hay otra cosa donde estaban estos elementos.",
+  treeMoved: {
+    one: "{n} elemento movido a «{folder}»",
+    many: "{n} elementos movidos a «{folder}»",
+    other: "{n} elementos movidos a «{folder}»",
+  },
+  treeTrashed: {
+    one: "{n} elemento movido a la papelera",
+    many: "{n} elementos movidos a la papelera",
+    other: "{n} elementos movidos a la papelera",
+  },
+  treeCopyName: "{name} copia",
+  treeDuplicate: "Duplicar",
+  treeNameClash:
+    "«{name}» ya está en «{folder}». ¿Reemplazarlo (el que hay va a la papelera) o conservar ambos?",
+  treeReplace: "Reemplazar",
+  treeKeepBoth: "Conservar ambos",
   outlineCollapse: "Contraer",
   outlineExpand: "Expandir",
   outlineExpandAll: "Expandir todo",
@@ -877,6 +906,10 @@ para usar una.
   aboutVersion: "Versión {version}",
   aboutVersionBeta: "Versión {version} · Beta",
   aboutMadeBy: "Hecho por CatVinci Studio",
+  aboutShareLead: "¿Te gusta Textus?",
+  aboutShare: "Compártelo",
+  aboutShareText:
+    "Uso Textus: un entorno de escritura integrado, gratuito y de código abierto, para escribir Markdown de forma profesional en todas las plataformas. ¡Pruébalo! https://textus.md",
   aboutQq: "Grupo de QQ",
   aboutLicenses: "Licencias de código abierto",
   navShortcuts: "Atajos de teclado",
@@ -935,7 +968,6 @@ para usar una.
   skillCategoryCheck: "Comprobar",
   skillCategoryFormat: "Formatos",
   skillCategoryCreate: "Crear",
-  pickerKeysHint: "↑↓ para moverte · Intro para elegir · Esc para cerrar",
   skillPickerAbout:
     "Escribe / para usar una habilidad: una instrucción ya preparada, como Corregir o Resumir.",
   skillPickerNoMatch: "Ninguna habilidad coincide con «{query}».",
@@ -1023,6 +1055,9 @@ para usar una.
   tableToMarkdownBlocks:
     "Convertir en tabla Markdown (una celda tiene listas o párrafos)",
   apiKeyLabelTemplate: "Clave de API de {name}",
+  providerAddressLabel: "Dirección de {name}",
+  providerAddressHint:
+    "Dónde responde {name} en este equipo o en tu red, si no está en su dirección habitual ({address}). Déjalo vacío para la habitual.",
   apiKeyOptionalHintTemplate:
     "No hace falta una clave de API; añade una solo si {name} está protegido.",
   providerNoKeyRequired: "No requiere clave",
@@ -1251,6 +1286,9 @@ para usar una.
   diagramEngineHint:
     "Pele dibuja más rápido, pero distribuye los diagramas de otra forma que GitHub y Mermaid y no admite algunas funciones, como HTML en las etiquetas; Mermaid dibuja lo que Pele no puede.",
   codeLineNumbersLabel: "Números de línea en los bloques de código",
+  codeEnterTwiceLeavesLabel: "Pulsar Intro dos veces sale del bloque de código",
+  codeEnterTwiceLeavesHint:
+    "Si está desactivado, pulsa ↓ en la última línea para salir.",
   firstLineIndentLabel: "Sangría de primera línea",
   emptyLineHint: "Escribe / para insertar",
   colorSwatchesLabel: "Muestras antes de los códigos de color",
@@ -1336,6 +1374,8 @@ para usar una.
   menuExit: "Salir",
   menuNewFile: "Nuevo archivo",
   menuOpenFile: "Abrir…",
+  startOpenFile: "Abrir archivo",
+  startOpenFolder: "Abrir carpeta",
   menuOpenRecent: "Abrir recientes",
   menuRecentNone: "No hay archivos recientes",
   menuRecentClear: "Borrar menú",
@@ -1559,6 +1599,8 @@ para usar una.
   uiTextSmall: "Pequeño",
   uiTextMedium: "Mediano",
   uiTextLarge: "Grande",
+  uiTextXLarge: "Muy grande",
+  uiTextXXLarge: "Máximo",
   startPageTab: "Inicio",
   startupOpenLabel: "Al abrir, mostrar",
   startupOpenSession: "Los últimos documentos",
@@ -1576,6 +1618,8 @@ para usar una.
   autoSuggestFilenameLabel: "Sugerir un nombre al guardar un archivo nuevo",
   confirmTreeCopyLabel:
     "Preguntar antes de copiar archivos soltados en el árbol de archivos",
+  confirmTreeTrashLabel:
+    "Preguntar antes de mover archivos del árbol de archivos a la papelera",
   autosaveLabel: "Guardar automáticamente",
   settingsFileLabel: "Archivo de ajustes",
   settingsFileSummary:

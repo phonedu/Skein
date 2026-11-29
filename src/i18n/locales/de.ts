@@ -22,6 +22,7 @@ export default {
   agentPanelPopOut: "In eigenem Fenster öffnen",
   agentPanelResize: "Breite des KI-Bereichs ändern",
   sidebarResize: "Breite der Seitenleiste ändern",
+  composerResize: "Höhe des Eingabefelds ändern",
   phonePages: "Seite",
   phonePageWrite: "Schreiben",
   phonePageAi: "KI",
@@ -593,12 +594,16 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   searchPlaceholder: "Namen und Text suchen",
   searchNamesHeading: "Dateien",
   searchTextHeading: "In Dokumenten",
+  searchHeadingsHeading: "In diesem Dokument",
   searchTextCapped: "Nur die ersten Treffer werden gezeigt.",
   searchTextNone: "Kein Text passt.",
-  searchNoFolder: "Öffne ein Dokument oder einen Ordner, um zu suchen.",
+  searchNoFolder: "Öffne einen Ordner, um alle seine Dokumente zu durchsuchen.",
   sidebarStartHint: "Öffne ein Dokument oder einen Ordner über das Menü.",
+  sidebarNoFolder: "Noch kein Ordner geöffnet.",
   treeParentFolder: "Übergeordneter Ordner",
   outlineEmpty: "Noch keine Überschriften",
+  outlineNoDocument: "Kein Dokument geöffnet.",
+  outlineNoHeadings: "Dieses Dokument hat noch keine Überschriften.",
   treeRefresh: "Aktualisieren",
   menuOpenFolder: "Ordner öffnen…",
   menuCloseFolder: "Ordner schließen",
@@ -614,6 +619,7 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   menuRemoveLink: "Link entfernen",
   menuCopyRelativePath: "Relativen Pfad kopieren",
   menuRevealInTree: "In „Dateien“ zeigen",
+  menuFileLocation: "Speicherort",
   menuCloseSaved: "Gespeicherte schließen",
   menuCloseAll: "Alle schließen",
   menuCopyAsMarkdown: "Als Markdown kopieren",
@@ -640,9 +646,9 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   treeSort: "Sortieren",
   treeSortName: "Nach Name",
   treeShowHidden: "Versteckte Dateien anzeigen",
+  treeCollapseAll: "Alle einklappen",
   treeSortModified: "Nach Änderungsdatum",
   treeRenameItem: "Umbenennen…",
-  treeRename: "Umbenennen",
   treeRenamePrompt: "Neuer Name",
   treeUpdateLinksConfirm:
     "Links zu und aus „{name}“ aktualisieren, damit sie weiter funktionieren?",
@@ -696,6 +702,7 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   errorAgentRefused: "Der Agent hat das abgelehnt.",
   errorAgentStopped: "Der Agent wurde beendet.",
   errorAlreadyThere: "Es liegt schon in diesem Ordner.",
+  errorGoneFromTrash: "Es ist nicht mehr im Papierkorb.",
   errorNotFolder: "Das ist kein Ordner.",
   errorTrashShownFolder:
     "Der Ordner, den der Baum zeigt, kann nicht in den Papierkorb.",
@@ -794,6 +801,26 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     other: "{n} Elemente nach „{folder}“ kopiert",
   },
   treeCopyFailed: "{name} konnte nicht kopiert werden",
+  treeUndoChanged:
+    "Nichts wurde rückgängig gemacht: Diese Objekte wurden seitdem geändert.",
+  treeUndoGone:
+    "Nichts wurde rückgängig gemacht: Diese Objekte sind nicht mehr dort, wo sie abgelegt wurden.",
+  treeUndoTaken:
+    "Nichts wurde rückgängig gemacht: An der früheren Stelle dieser Objekte liegt jetzt etwas anderes.",
+  treeMoved: {
+    one: "{n} Element nach „{folder}“ verschoben",
+    other: "{n} Elemente nach „{folder}“ verschoben",
+  },
+  treeTrashed: {
+    one: "{n} Element in den Papierkorb gelegt",
+    other: "{n} Elemente in den Papierkorb gelegt",
+  },
+  treeCopyName: "{name} Kopie",
+  treeDuplicate: "Duplizieren",
+  treeNameClash:
+    "„{name}“ liegt schon in „{folder}“. Ersetzen (das vorhandene kommt in den Papierkorb) oder beide behalten?",
+  treeReplace: "Ersetzen",
+  treeKeepBoth: "Beide behalten",
   outlineCollapse: "Einklappen",
   outlineExpand: "Ausklappen",
   outlineExpandAll: "Alle aufklappen",
@@ -836,6 +863,10 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   aboutVersion: "Version {version}",
   aboutVersionBeta: "Version {version} · Beta",
   aboutMadeBy: "Von CatVinci Studio",
+  aboutShareLead: "Gefällt dir Textus?",
+  aboutShare: "Teilen",
+  aboutShareText:
+    "Ich nutze Textus: eine kostenlose, quelloffene integrierte Schreibumgebung für professionelles Schreiben in Markdown auf allen Plattformen. Probier es aus! https://textus.md",
   aboutQq: "QQ-Gruppe",
   aboutLicenses: "Open-Source-Lizenzen",
   navShortcuts: "Tastenkürzel",
@@ -895,7 +926,6 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   skillCategoryCheck: "Prüfen",
   skillCategoryFormat: "Textsorten",
   skillCategoryCreate: "Erstellen",
-  pickerKeysHint: "↑↓ auswählen · Eingabe übernehmen · Esc schließen",
   skillPickerAbout:
     "Mit / rufst du einen Skill auf: eine fertige Anweisung wie „Korrektur lesen“ oder „Zusammenfassen“.",
   skillPickerNoMatch: "Kein Skill passt zu „{query}“.",
@@ -984,6 +1014,9 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   tableToMarkdownBlocks:
     "In Markdown-Tabelle umwandeln (eine Zelle enthält Listen oder Absätze)",
   apiKeyLabelTemplate: "API-Schlüssel von {name}",
+  providerAddressLabel: "Adresse von {name}",
+  providerAddressHint:
+    "Wo {name} auf diesem Computer oder in deinem Netzwerk antwortet, wenn nicht unter der üblichen Adresse ({address}). Leer lassen für die übliche.",
   apiKeyOptionalHintTemplate:
     "Kein API-Schlüssel nötig – gib nur einen ein, wenn {name} geschützt ist.",
   providerNoKeyRequired: "Kein Schlüssel nötig",
@@ -1206,6 +1239,9 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   diagramEngineHint:
     "Pele zeichnet schneller, ordnet Diagramme aber anders an als GitHub und Mermaid und kennt einige Funktionen nicht, etwa HTML in Beschriftungen; was Pele nicht zeichnen kann, zeichnet Mermaid.",
   codeLineNumbersLabel: "Zeilennummern in Codeblöcken",
+  codeEnterTwiceLeavesLabel: "Zweimal Enter verlässt einen Codeblock",
+  codeEnterTwiceLeavesHint:
+    "Wenn aus: in der letzten Zeile ↓ drücken, um ihn zu verlassen.",
   firstLineIndentLabel: "Erste Zeile einrücken",
   emptyLineHint: "/ tippen, um einzufügen",
   colorSwatchesLabel: "Farbfelder vor Farbcodes",
@@ -1290,6 +1326,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   menuExit: "Beenden",
   menuNewFile: "Neue Datei",
   menuOpenFile: "Öffnen…",
+  startOpenFile: "Datei öffnen",
+  startOpenFolder: "Ordner öffnen",
   menuOpenRecent: "Zuletzt geöffnet",
   menuRecentNone: "Keine zuletzt geöffneten Dateien",
   menuRecentClear: "Menü leeren",
@@ -1512,6 +1550,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   uiTextSmall: "Klein",
   uiTextMedium: "Mittel",
   uiTextLarge: "Groß",
+  uiTextXLarge: "Sehr groß",
+  uiTextXXLarge: "Maximal",
   startPageTab: "Start",
   startupOpenLabel: "Beim Start öffnen",
   startupOpenSession: "Die letzten Dokumente",
@@ -1530,6 +1570,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "Dateinamen beim Speichern neuer Dateien vorschlagen",
   confirmTreeCopyLabel:
     "Vor dem Kopieren von Dateien fragen, die auf den Dateibaum gezogen werden",
+  confirmTreeTrashLabel:
+    "Vor dem Verschieben von Dateien aus dem Dateibaum in den Papierkorb fragen",
   autosaveLabel: "Automatisch speichern",
   settingsFileLabel: "Einstellungsdatei",
   settingsFileSummary:

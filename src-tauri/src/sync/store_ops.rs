@@ -68,7 +68,10 @@ pub fn load(app: &tauri::AppHandle, root: &Path) -> Result<Option<(Config, Crede
     load_at(&store_paths(app)?, root)
 }
 
-pub(super) fn load_at(paths: &StorePaths, root: &Path) -> Result<Option<(Config, Credentials)>, String> {
+pub(super) fn load_at(
+    paths: &StorePaths,
+    root: &Path,
+) -> Result<Option<(Config, Credentials)>, String> {
     let (store, secrets) = read_state(paths)?;
     let Some((_, binding)) = resolved_binding(&store, root) else {
         return Ok(None);
@@ -215,10 +218,7 @@ pub(super) fn save_at(
     // A Hub connection is one repository shared by every paired device: its
     // vaults bind at the Hub's root, never in a sub-repository of their own.
     let hub_repository = connection.provider == "webdav"
-        && connection
-            .endpoint
-            .trim_end_matches('/')
-            .contains("/hub/");
+        && connection.endpoint.trim_end_matches('/').contains("/hub/");
     let mut prefix = config.prefix.trim_matches('/').to_string();
     if prefix.is_empty() {
         if same_binding {
@@ -352,7 +352,6 @@ pub(super) fn save_at(
     write_state(paths, &store, &secrets)
 }
 
-
 /// The credentials saved for a connection, if it exists. The LAN Hub uses
 /// it to find the desktop's own token before starting the server.
 pub fn connection_credentials(
@@ -466,10 +465,11 @@ pub fn bind_connection(
             prefix: String::new(),
             vault_id,
             repository_id: String::new(),
-            keep_days: existing.as_ref().map(|binding| binding.keep_days).unwrap_or(90),
-            keep_chosen: existing
+            keep_days: existing
                 .as_ref()
-                .is_some_and(|binding| binding.keep_chosen),
+                .map(|binding| binding.keep_days)
+                .unwrap_or(90),
+            keep_chosen: existing.as_ref().is_some_and(|binding| binding.keep_chosen),
             encrypted: false,
         },
     );

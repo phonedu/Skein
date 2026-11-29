@@ -1079,7 +1079,10 @@ async fn two_remote_copies_with_one_id_get_a_new_id() {
     )
     .await
     .unwrap();
-    assert!(next.result.identity_reassigned.contains(&"copy.md".to_string()));
+    assert!(next
+        .result
+        .identity_reassigned
+        .contains(&"copy.md".to_string()));
     let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
     assert_eq!(head.files["a.md"].id.as_deref(), Some(DOC_ID));
     assert!(head.files["copy.md"].id.is_some());

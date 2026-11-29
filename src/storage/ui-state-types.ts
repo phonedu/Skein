@@ -8,6 +8,8 @@ export interface UiState {
   panelPx: number;
   /** The sidebar's width as last dragged, in Medium's pixels. */
   sidebarPx: number;
+  /** The AI composer's box as last dragged taller; 0 grows by its text. */
+  composerPx: number;
   /** Both as kept before 1.4.1, in the first design's pixels. */
   panelWidth: number;
   sidebarWidth: number;
@@ -19,10 +21,12 @@ export interface UiState {
    *  pages. */
   sidebarView: "today" | "files" | "plugins";
   /** Rust's (commands/prefs.rs, recents.rs): the last editor window's
-   *  inner size and place, in logical pixels, and the recent files and
-   *  folders of File › Open Recent, newest first. */
+   *  inner size and place, in logical pixels, whether it was left
+   *  maximized or full screen, and the recent files and folders of
+   *  File › Open Recent, newest first. */
   editorWindowSize: [number, number];
   editorWindowPosition: [number, number];
+  editorWindowMode: "normal" | "maximized" | "fullscreen";
   recentFiles: string[];
   recentFolders: string[];
   /** iOS: recently opened documents, newest first. */

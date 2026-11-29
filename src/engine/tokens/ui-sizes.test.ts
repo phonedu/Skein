@@ -1,13 +1,9 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/**
- * The type scale's contract (design-language.md 4, the design boards): the
- * roles the components name, and the three presets' values for them. The
- * phone keeps its own first design (ds-base.css) - 34/17/15/13/12 - which
- * the desktop's Medium matches.
- */
 const css = readFileSync(new URL("./ui-sizes.css", import.meta.url), "utf8");
+const sheet = (name: string) => readFileSync(join(__dirname, name), "utf8");
 
 /** The values of `--text-*` (and one more property) in one preset's block. */
 function preset(blockStart: string): Record<string, string> {
@@ -17,6 +13,17 @@ function preset(blockStart: string): Record<string, string> {
   return Object.fromEntries(
     [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]),
   );
+}
+
+/** A token in the rule whose selector list starts with `selector`. */
+function token(file: string, selector: string, name: string) {
+  const at = [`${selector} {`, `${selector},`]
+    .map((s) => file.indexOf(s))
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b)[0];
+  if (at === undefined) return undefined;
+  const block = file.slice(file.indexOf("{", at), file.indexOf("}", at));
+  return new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1];
 }
 
 describe("the interface's type scale", () => {
@@ -65,5 +72,44 @@ describe("the interface's type scale", () => {
     const large = preset(':root[data-ui-size="large"]');
     expect(large["--control-height"]).toBe("40px");
     expect(large["--control-height-sm"]).toBe("32px");
+  });
+});
+
+describe("the phone's chrome", () => {
+  const phone = sheet("ui-sizes-phone.css");
+
+  it("keeps its first design at every step: the words follow the system, the chrome stays put", () => {
+    // One block, no step variants: Interface Size (and the system's text
+    // size, when followed) reaches the phone as --ui-text-scale, which the
+    // text's calc() lines multiply; the chrome lengths keep 10/11.
+    const body = token(
+      phone,
+      ':root[data-window-chrome="mobile"]',
+      "--text-body",
+    );
+    expect(body).toBe("calc(17px * var(--ui-text-scale, 1))");
+    expect(
+      token(phone, ':root[data-window-chrome="mobile"]', "--chrome-scale"),
+    ).toBe("calc(10 / 11)");
+    expect(
+      token(phone, ':root[data-window-chrome="mobile"]', "--window-bar-row"),
+    ).toBe("48px");
+    expect(
+      /\[data-ui-size="(?:small|large|xlarge|xxlarge)"\]/.test(phone),
+    ).toBe(false);
+  });
+});
+
+describe("a tablet's two larger steps", () => {
+  it("keeps the bar at Large's row", () => {
+    const css = sheet("ui-sizes.css");
+    for (const size of ["xlarge", "xxlarge"])
+      expect(
+        token(
+          css,
+          `:root[data-ui-size="${size}"]:not([data-window-chrome="mobile"])`,
+          "--window-bar-row",
+        ),
+      ).toBe("48px");
   });
 });

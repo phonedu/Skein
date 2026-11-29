@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { useEffect, useState } from "react";
 import { readRecents } from "../menu/recents";
 import { reserveSidebarTabIds } from "../../registry/sidebar-tabs";
+import { usePhoneLayout } from "../../engine/controls/usePhoneLayout";
 import { FileTree } from "../../files/FileTree";
 import {
   TreeTabIcon,
@@ -38,6 +39,8 @@ interface SidebarTabProps {
   openFolder: OpenFolder;
   activePath: string | null;
   activeContent: string;
+  /** The tab in front is a document's (not the start page or a page). */
+  activeIsDocument: boolean;
   /** The tab in front, for a jump inside its document. */
   activeTabId: string;
   /** `beside`: in a split beside the document in front. */
@@ -67,6 +70,20 @@ export interface SidebarTabDef {
   Panel: ComponentType<SidebarTabProps>;
   /** Not among the rail's icons (Settings: the gear at its foot). */
   railFoot?: boolean;
+}
+
+/** A panel with nothing to show: what is so, and Open Folder (but on a
+ *  phone, whose ☰ has it). New and Open are the menu's. */
+function OpenFolderNote({ text, t }: { text: string; t: Strings }) {
+  const phone = usePhoneLayout();
+  return (
+    <div className="tx-pane-empty">
+      <span>{text}</span>
+      {!phone && (
+        <StartActions t={t} only={["menu-open-folder"]} primary={false} />
+      )}
+    </div>
+  );
 }
 
 function FilesPanel({
@@ -130,8 +147,11 @@ const BUILT_IN: SidebarTabDef[] = [
     id: "outline",
     label: (t) => t.outlineTab,
     Icon: OutlineTabIcon,
-    Panel: ({ activeContent, activeTabId }) => (
-      <Outline content={activeContent} tabId={activeTabId} />
+    Panel: ({ activeContent, activeTabId, activeIsDocument }) => (
+      <Outline
+        content={activeIsDocument ? activeContent : null}
+        tabId={activeTabId}
+      />
     ),
   },
   {
@@ -144,6 +164,9 @@ const BUILT_IN: SidebarTabDef[] = [
       onOpenFile,
       searchFocusRequest,
       onSearchFocusHandled,
+      activeContent,
+      activeTabId,
+      activeIsDocument,
     }) =>
       // Over the folder the tree shows: the opened one, else the
       // document's.
@@ -153,9 +176,14 @@ const BUILT_IN: SidebarTabDef[] = [
           onOpen={(path, line) => onOpenFile(path, undefined, line)}
           focusRequest={searchFocusRequest}
           onFocusHandled={onSearchFocusHandled}
+          front={
+            activeIsDocument
+              ? { content: activeContent, tabId: activeTabId }
+              : null
+          }
         />
       ) : (
-        <div className="tx-list-note">{t.searchNoFolder}</div>
+        <OpenFolderNote text={t.searchNoFolder} t={t} />
       ),
   },
 ];

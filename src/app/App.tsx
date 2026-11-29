@@ -360,6 +360,7 @@ function App() {
               activeTitle={currentTitle}
               activePath={activeTab.path}
               activeContent={activeTab.content}
+              activeIsDocument={!activeTab.view && !activeTab.start}
               activeTabId={activeTab.id}
               onToggle={toggleSidebar}
               onClose={() => setPanelOpen(false)}

@@ -24,6 +24,7 @@ export default {
   agentPanelPopOut: "Ouvrir dans une fenêtre séparée",
   agentPanelResize: "Redimensionner le panneau IA",
   sidebarResize: "Redimensionner la barre latérale",
+  composerResize: "Redimensionner la zone de saisie",
   phonePages: "Page",
   phonePageWrite: "Écrire",
   phonePageAi: "IA",
@@ -620,12 +621,16 @@ utiliser une.
   searchPlaceholder: "Rechercher noms et texte",
   searchNamesHeading: "Fichiers",
   searchTextHeading: "Dans les documents",
+  searchHeadingsHeading: "Dans ce document",
   searchTextCapped: "Seuls les premiers résultats sont affichés.",
   searchTextNone: "Aucun texte ne correspond.",
-  searchNoFolder: "Ouvrez un document ou un dossier pour chercher.",
+  searchNoFolder: "Ouvrez un dossier pour chercher dans tous ses documents.",
   sidebarStartHint: "Ouvrez un document ou un dossier depuis le menu.",
+  sidebarNoFolder: "Aucun dossier n’est encore ouvert.",
   treeParentFolder: "Dossier parent",
   outlineEmpty: "Pas encore de titres",
+  outlineNoDocument: "Aucun document n’est ouvert.",
+  outlineNoHeadings: "Ce document n’a pas encore de titres.",
   treeRefresh: "Actualiser",
   menuOpenFolder: "Ouvrir un dossier…",
   menuCloseFolder: "Fermer le dossier",
@@ -641,6 +646,7 @@ utiliser une.
   menuRemoveLink: "Retirer le lien",
   menuCopyRelativePath: "Copier le chemin relatif",
   menuRevealInTree: "Afficher dans Fichiers",
+  menuFileLocation: "Emplacement du fichier",
   menuCloseSaved: "Fermer les enregistrés",
   menuCloseAll: "Tout fermer",
   menuCopyAsMarkdown: "Copier en Markdown",
@@ -667,9 +673,9 @@ utiliser une.
   treeSort: "Trier",
   treeSortName: "Par nom",
   treeShowHidden: "Afficher les fichiers masqués",
+  treeCollapseAll: "Tout réduire",
   treeSortModified: "Par date de modification",
   treeRenameItem: "Renommer…",
-  treeRename: "Renommer",
   treeRenamePrompt: "Nouveau nom",
   treeUpdateLinksConfirm:
     "Mettre à jour les liens vers et depuis « {name} » pour qu’ils continuent de fonctionner ?",
@@ -723,6 +729,7 @@ utiliser une.
   errorAgentRefused: "L’agent a refusé.",
   errorAgentStopped: "L’agent s’est arrêté.",
   errorAlreadyThere: "Il est déjà dans ce dossier.",
+  errorGoneFromTrash: "Il n'est plus dans la corbeille.",
   errorNotFolder: "Ce n'est pas un dossier.",
   errorTrashShownFolder:
     "Le dossier affiché par l'arborescence ne peut pas aller à la corbeille.",
@@ -834,6 +841,27 @@ utiliser une.
     other: "{n} éléments copiés dans «\u00a0{folder}\u00a0»",
   },
   treeCopyFailed: "Impossible de copier {name}",
+  treeUndoChanged: "Rien n'a été annulé : ces éléments ont changé depuis.",
+  treeUndoGone:
+    "Rien n'a été annulé : ces éléments ne sont plus là où ils ont été mis.",
+  treeUndoTaken:
+    "Rien n'a été annulé : autre chose occupe maintenant la place de ces éléments.",
+  treeMoved: {
+    one: "{n} élément déplacé dans «\u00a0{folder}\u00a0»",
+    many: "{n} éléments déplacés dans «\u00a0{folder}\u00a0»",
+    other: "{n} éléments déplacés dans «\u00a0{folder}\u00a0»",
+  },
+  treeTrashed: {
+    one: "{n} élément mis à la corbeille",
+    many: "{n} éléments mis à la corbeille",
+    other: "{n} éléments mis à la corbeille",
+  },
+  treeCopyName: "{name} copie",
+  treeDuplicate: "Dupliquer",
+  treeNameClash:
+    "«\u00a0{name}\u00a0» est déjà dans «\u00a0{folder}\u00a0». Le remplacer (celui qui s’y trouve va à la corbeille) ou garder les deux\u00a0?",
+  treeReplace: "Remplacer",
+  treeKeepBoth: "Garder les deux",
   outlineCollapse: "Replier",
   outlineExpand: "Déplier",
   outlineExpandAll: "Tout déplier",
@@ -880,6 +908,10 @@ utiliser une.
   aboutVersion: "Version {version}",
   aboutVersionBeta: "Version {version} · Bêta",
   aboutMadeBy: "Créé par CatVinci Studio",
+  aboutShareLead: "Vous aimez Textus ?",
+  aboutShare: "Partager",
+  aboutShareText:
+    "J’utilise Textus : un environnement d’écriture intégré, gratuit et open source, pour écrire en Markdown de façon professionnelle sur toutes les plateformes. Essayez-le ! https://textus.md",
   aboutQq: "Groupe QQ",
   aboutLicenses: "Licences open source",
   navShortcuts: "Raccourcis",
@@ -939,7 +971,6 @@ utiliser une.
   skillCategoryCheck: "Vérifier",
   skillCategoryFormat: "Formats",
   skillCategoryCreate: "Créer",
-  pickerKeysHint: "↑↓ pour naviguer · Entrée pour choisir · Échap pour fermer",
   skillPickerAbout:
     "Tapez / pour utiliser une compétence\u00a0: une consigne toute prête, comme Relire et corriger ou Résumer.",
   skillPickerNoMatch:
@@ -1029,6 +1060,9 @@ utiliser une.
   tableToMarkdownBlocks:
     "Convertir en tableau Markdown (une cellule contient des listes ou des paragraphes)",
   apiKeyLabelTemplate: "Clé API {name}",
+  providerAddressLabel: "Adresse de {name}",
+  providerAddressHint:
+    "Où {name} répond sur cet ordinateur ou votre réseau, s’il n’est pas à son adresse habituelle ({address}). Laissez vide pour l’habituelle.",
   apiKeyOptionalHintTemplate:
     "Aucune clé API n'est requise\u202f; ajoutez-en une seulement si {name} est protégé.",
   providerNoKeyRequired: "Aucune clé requise",
@@ -1263,6 +1297,10 @@ utiliser une.
   diagramEngineHint:
     "Pele dessine plus vite, mais dispose les diagrammes autrement que GitHub et Mermaid et ignore quelques fonctions, comme le HTML dans les libellés ; Mermaid dessine ce que Pele ne peut pas.",
   codeLineNumbersLabel: "Numéros de ligne dans les blocs de code",
+  codeEnterTwiceLeavesLabel:
+    "Appuyer deux fois sur Entrée quitte le bloc de code",
+  codeEnterTwiceLeavesHint:
+    "Désactivé : appuyez sur ↓ à la dernière ligne pour en sortir.",
   firstLineIndentLabel: "Retrait de première ligne",
   emptyLineHint: "Tapez / pour insérer",
   colorSwatchesLabel: "Pastilles avant les codes couleur",
@@ -1347,6 +1385,8 @@ utiliser une.
   menuExit: "Quitter",
   menuNewFile: "Nouveau fichier",
   menuOpenFile: "Ouvrir…",
+  startOpenFile: "Ouvrir un fichier",
+  startOpenFolder: "Ouvrir un dossier",
   menuOpenRecent: "Ouvrir l'élément récent",
   menuRecentNone: "Aucun fichier récent",
   menuRecentClear: "Effacer le menu",
@@ -1570,6 +1610,8 @@ utiliser une.
   uiTextSmall: "Petite",
   uiTextMedium: "Moyenne",
   uiTextLarge: "Grande",
+  uiTextXLarge: "Très grande",
+  uiTextXXLarge: "Maximale",
   startPageTab: "Accueil",
   startupOpenLabel: "À l'ouverture, afficher",
   startupOpenSession: "Les derniers documents",
@@ -1588,6 +1630,8 @@ utiliser une.
     "Suggérer un nom de fichier au premier enregistrement",
   confirmTreeCopyLabel:
     "Demander avant de copier les fichiers déposés dans l'arborescence",
+  confirmTreeTrashLabel:
+    "Demander avant de mettre à la corbeille des fichiers de l'arborescence",
   autosaveLabel: "Enregistrer automatiquement",
   settingsFileLabel: "Fichier de réglages",
   settingsFileSummary:

@@ -207,7 +207,7 @@ fn from_mdns(info: &mdns_sd::ResolvedService) -> Option<Announcement> {
     let name = info
         .txt_properties
         .get_property_val_str("name")
-        .unwrap_or_else(|| info.fullname.as_str())
+        .unwrap_or(info.fullname.as_str())
         .to_string();
     let repo_id = info
         .txt_properties

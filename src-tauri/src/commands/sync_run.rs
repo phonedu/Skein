@@ -46,7 +46,7 @@ pub async fn sync_preview(app: tauri::AppHandle, root: String) -> Result<String,
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub async fn sync_lock(app: tauri::AppHandle, root: String) -> Result<String, String> {
-    let (root, config, credentials) = saved_connection(&app, &root)?;
+    let (_root, config, credentials) = saved_connection(&app, &root)?;
     let store = store_for(&config, &credentials)?;
     let Some(raw) = store.get(LOCK_KEY).await.map_err(|e| e.to_string())? else {
         return Ok(serde_json::json!({ "locked": false }).to_string());
@@ -70,7 +70,7 @@ pub async fn sync_unlock(
     root: String,
     token: String,
 ) -> Result<String, String> {
-    let (root, config, credentials) = saved_connection(&app, &root)?;
+    let (_root, config, credentials) = saved_connection(&app, &root)?;
     let store = store_for(&config, &credentials)?;
     let Some(raw) = store.get(LOCK_KEY).await.map_err(|e| e.to_string())? else {
         return Ok(serde_json::json!({ "state": "noLock" }).to_string());
