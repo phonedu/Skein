@@ -26,7 +26,7 @@ updated: 2026-11-29
 | # | 状态 | 任务 | 验收 / 说明 | 规格 | 估算 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | ◐ 进行中 | **S7** — 三种同步方式的互斥规则与切换测试 | 写清一个库多个独立后端、同一设备只有一个 active、插件双开/切换期间阻断的互斥规则；后端两两切换矩阵按裁决 66 与《单库多后端同步》验收；不再要求“切换清 base”。 | [规格](specs/同步页面改版.md) | 3–5 天 |
-| 2 | ☐ 待做 | **SH2** — 分享卡片模板视觉重做 | 模板样式经用户确认 | [规格](specs/分享卡片导出.md) | 1-2 天 |
+| 2 | ☐ 待做 | **SH2** — 分享卡片模板视觉重做 | 模板经用户确认；每个模板都能用现有设置完整复刻（同设置下换模板名不出差异），并有测试断言 | [规格](specs/分享卡片导出.md) | 2-3 天 |
 | 3 | ☐ 待做 | **SH3** — 分享卡片设置细分（P1） | 版面拆尺寸/版式、边框归外观、字号分正文与标题、加左对齐/居中；预览与导出不回归，十语言无溢出 | [规格](specs/分享卡片导出.md) | 2-3 天 |
 | 4 | ☐ 待做 | **C3** — Android 构建自动复制自定义 MainActivity | android:build / tauri android build 前自动把 src-tauri/android/MainActivity.kt 复制到 gen/android 对应路径（或文档 + 脚本二选一落地）；清空 gen 后重新构建的 APK 启动不报 fontScale 未定义。 | [规格](research/上游1.4.8手机改动盘点.md) | — |
 | 5 | ☐ 待做 | **C2** — 清理存量门禁债（code-shape 超限 + TabSwitcher 设计值） | check-code-shape 全绿（App.tsx/useSidePanels/usePhoneSurfaces/useTreeView 钩子 ≤8；App.tsx、textus-hub server.rs、textus-sync s3.rs/webdav.rs ≤500 行；e2e/plugin-touch 第 98 行固定等待改为 settled/expect.poll；不新增 LINES_NOW 豁免）；check-design-values 全绿（src/mobile/TabSwitcher.css 的 6 处 4 点间距/px 圆角改 token，2026-11-29 发现，B10 前既有）。 | [规格](specs/界面契约.md) | — |
