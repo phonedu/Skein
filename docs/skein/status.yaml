@@ -77,6 +77,21 @@ tasks:
       research: research/卡片模板参考-2026-11-29.md（两轮调研方法同样记在这份文件 §5）
       not: 不在 SH1 收尾内做
       scope: 模板视觉与背景纹理；不改导出/尺寸/设置结构
+  - id: SH3
+    title: 分享卡片设置细分（P1）
+    workstream: UI
+    kind: task
+    state: todo
+    acceptance: 版面拆尺寸/版式、边框归外观、字号分正文与标题、加左对齐/居中；预览与导出不回归，十语言无溢出
+    spec: specs/分享卡片导出.md
+    estimate: 2-3 天
+    brief:
+      problem: 版面一组混了尺寸与版式，边框归错组；字号只有一档，标题正文同一条；只有左对齐，居中版式做不出来。
+      expected: 按 spec §8 的 P1 细分重排五组控件；新增标题字号与对齐；导出与现有比例/尺寸规则不变。
+      standard: 每组控件归类有依据；切模板/改字号/改对齐后预览即时刷新；PNG 尺寸与 1x/2x 规则不回归；十语言 1152/800 无溢出。
+      not: 不做渐变/纹理/透明背景、SVG/PDF/ZIP、按标题分页、水印位置透明度（均 P2，先 capture）；不新增模板（归 SH2）。
+      scope: skein-plugins/skein-share-card 的 page.js/page.css/文案与测试；不碰宿主导出管线。
+      evidence: 五组控件截图与分组说明、现有 55 项测试 + 新增断言、真实 app 改一项设置与导出尺寸对照。
   - id: C3
     title: Android 构建自动复制自定义 MainActivity
     workstream: B
