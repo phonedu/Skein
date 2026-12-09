@@ -68,7 +68,7 @@ test.describe("the desktop shell", () => {
       expectBetween((await size(page, selector)).w, 20, 22);
     }
 
-    // Today / Files is a capsule of two 24px buttons in a 28px track.
+    // Files / Plugins is a capsule of two 24px buttons in a 28px track.
     const segment = await styleOf(page, ".sidebar-view-seg", [
       "height",
       "border-radius",
@@ -247,10 +247,9 @@ status: inbox
     expect(edges.top).toBe(edges.bar);
     expect(edges.head).toBe(edges.bar);
 
-    // The header's hairline separates the Files tabs from the tree; Today
-    // and Plugins have no second row, so no line hangs under theirs.
+    // The header's hairline separates the Files tabs from the tree; Plugins
+    // has no second row, so no line hangs under it.
     for (const [label, width] of [
-      ["今天", 0],
       ["文件", 1],
       ["插件", 0],
     ] as const) {
@@ -381,12 +380,12 @@ test.describe("the phone shell", () => {
     isMobile: true,
   });
 
-  test("keeps Today's bar and the capture in the 56/48 pattern", async ({
+  test("keeps the library's bar and the capture in the 56/48 pattern", async ({
     page,
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
 
     // Written 56, drawn at the phone's 10/11: about 51. No hairline.
@@ -395,47 +394,24 @@ test.describe("the phone shell", () => {
     expect(bar["border-bottom-width"]).toBe("0px");
 
     // The bar's actions are 48 written (about 44 drawn); their glyphs are
-    // one band, about 22-23: the folder, the settings and the ellipsis.
+    // one band, about 22-23: the capture, the settings and the ellipsis.
     for (const button of await sizes(page, ".ptop-ic")) {
       expectBetween(button.h, 43, 45);
     }
     for (const icon of await sizes(page, ".ptop-ic svg")) {
-      expectBetween(icon.w, 21, 24);
+      // The capture's plus is a 13px design (about 18.9 drawn); the bar's
+      // 15-16px marks draw about 22-23.
+      expectBetween(icon.w, 18, 24);
     }
     expectBetween((await size(page, ".ptop-vault-icon svg")).w, 21, 23);
 
-    // The capture is in the capsule's row now, beside Today | Files as the
-    // desktop's quick add is: a 48 written (about 44) plus, not a card on
-    // the page.
-    expectBetween((await size(page, ".ph-view-add")).h, 43, 45);
-    expectBetween((await size(page, ".ph-view-add svg")).w, 21, 24);
+    // 记一句 is the bar's first action: a 48 written (about 44) plus, not a
+    // card on the page.
+    await expect(
+      page.getByRole("button", { name: "记一句…", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".ph-view-add")).toHaveCount(0);
     await expect(page.locator(".pcapture")).toHaveCount(0);
-  });
-
-  test("switches Today and Files in one tap, on the desktop's capsule", async ({
-    page,
-  }) => {
-    await openApp(page, {
-      settings: { language: "zh" },
-      ready: ".phone-today",
-    });
-
-    // The desktop's capsule, full width under the bar: 44 written for a
-    // finger, drawn at the phone's 10/11 (about 40). Both pages stand in the
-    // track; only the one on screen has a capsule to measure.
-    await expect(page.locator(".ph-views:visible")).toBeVisible();
-    for (const button of await sizes(page, ".ph-views:visible .tx-segment")) {
-      expectBetween(button.h, 39, 41);
-    }
-
-    await page.getByRole("tab", { name: "文件" }).tap();
-    await expect(page.locator(".phone-home")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "文件" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await page.getByRole("tab", { name: "今天" }).tap();
-    await expect(page.locator(".phone-today")).toBeVisible();
   });
 
   test("opens the file page's actions from the phone's ⋯", async ({ page }) => {
@@ -447,13 +423,12 @@ test.describe("the phone shell", () => {
     });
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     // A document roots the library at its folder; the library page then
-    // carries the tree's hidden toolbar in its ⋯, as Today does.
+    // carries the tree's hidden toolbar in its ⋯.
     await openPath(page, "/proj/work/note.md");
     await page.getByRole("button", { name: "回到文件库" }).tap();
-    await page.getByRole("tab", { name: "文件" }).tap();
     await page.getByRole("button", { name: "更多", exact: true }).tap();
     await expect(
       page.getByRole("menuitem", { name: "新建文件", exact: true }),
@@ -467,10 +442,11 @@ test.describe("the phone shell", () => {
     await expect(
       page.getByRole("menuitemradio", { name: "按名称", exact: true }),
     ).toBeVisible();
-    // Plugins stay on Today's sheet; the library keeps the palette.
+    // The launcher is the phone's plugin entry now that Today is gone; the
+    // library keeps the palette beside it.
     await expect(
       page.getByRole("menuitem", { name: "插件", exact: true }),
-    ).toHaveCount(0);
+    ).toBeVisible();
     await expect(
       page.getByRole("menuitem", { name: "命令面板…", exact: true }),
     ).toBeVisible();
@@ -497,13 +473,12 @@ test.describe("the phone shell", () => {
     });
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     // A document in front roots the tree at its folder (the phone's folder
     // picker is the system's, which a browser has not).
     await openPath(page, "/proj/work/note.md");
     await page.getByRole("button", { name: "回到文件库" }).tap();
-    await page.getByRole("tab", { name: "文件" }).tap();
     const row = (label: string) =>
       page.locator(".tree-row", {
         has: page.locator(".tree-label", { hasText: new RegExp(`^${label}$`) }),
@@ -558,57 +533,20 @@ test.describe("the phone shell", () => {
     );
   });
 
-  test("names an unsaved document a draft, and still opens it", async ({
+  test("opens a blank document made from the menu, named as a draft", async ({
     page,
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
-    // A blank tab opened from the menu stays on Today; a new tab with no
-    // path is no page to turn to.
+    // The library has no tab strip: a blank tab made from the menu comes
+    // to the front itself, and the bar names it 未命名.
     await emit(page, "menu-new-file");
-    const card = page.locator(".pcard");
-    await expect(card.locator(".pcard-draft")).toHaveText("草稿 · 未保存");
-    await card.tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
-    // The bar's name is the tab switcher now; a blank draft is named
-    // 未命名 there, and Today's card keeps saying it is unsaved.
     await expect(page.locator(".tab-switcher-name")).toHaveText("未命名");
-  });
-
-  test("keeps a long current-delivery title inside its card", async ({
-    page,
-  }) => {
-    const name = "“数字方舟”笔记系统完整方案：永不丢失的端到端加密同步架构.md";
-    await page.addInitScript((file) => {
-      const w = window as unknown as Record<string, unknown>;
-      const files = { [`/proj/${file}`]: "# note\n" };
-      w.__devFs = files;
-      w.__devFiles = files;
-    }, name);
-    await openApp(page, {
-      settings: { language: "zh" },
-      ready: ".phone-today",
-    });
-    await openPath(page, `/proj/${name}`);
-    // Back over the document: Today's card carries the long title.
     await page.getByRole("button", { name: "回到文件库" }).tap();
-    const body = await page.locator(".pbody").evaluate((el) => ({
-      client: el.clientWidth,
-      scroll: el.scrollWidth,
-      left: el.scrollLeft,
-    }));
-    // A button's flex default let the title take its full length and scroll
-    // the page sideways; the label rode off the left edge with it.
-    expect(body.left).toBe(0);
-    expect(body.scroll).toBeLessThanOrEqual(body.client + 1);
-    const card = await page.locator(".pcard-title").evaluate((el) => {
-      const title = el.getBoundingClientRect();
-      const box = (el.closest(".pcard") as HTMLElement).getBoundingClientRect();
-      return { title: title.width, card: box.width };
-    });
-    expect(card.title).toBeLessThanOrEqual(card.card);
+    await expect(page.locator(".phone-home")).toBeVisible();
   });
 
   test("opens the palette from the document page, and marks the chosen mode", async ({
@@ -616,7 +554,7 @@ test.describe("the phone shell", () => {
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     // The palette's document commands need a document in front, so the
     // document page's ⋯ has it too - the palette used to be only on Today,
@@ -653,20 +591,19 @@ test.describe("the phone shell", () => {
     await expect(page.getByRole("menuitem", { name: "插件" })).toBeVisible();
   });
 
-  test("Back walks the AI page home: the document, then Today", async ({
+  test("Back walks the AI page home: the document, then the library", async ({
     page,
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await emit(page, "menu-new-file");
-    await page.locator(".pcard").tap();
     await page.locator(".pe-ai").tap();
     await expect(page.locator(".tab-switcher-name")).toContainText("AI");
     // The AI tab's step back is the document it was opened over; the AI
-    // stays open behind it for the button. Back from the document is
-    // Today - it used to bring the AI page forward again, so the two
+    // stays open behind it for the button. Back from the document is the
+    // library - it used to bring the AI page forward again, so the two
     // pages bounced forever.
     const back = () =>
       page.evaluate(() =>
@@ -675,7 +612,7 @@ test.describe("the phone shell", () => {
     await back();
     await expect(page.locator(".tab-switcher-name")).toHaveText("未命名");
     await back();
-    await expect(page.locator(".phone-today")).toBeVisible();
+    await expect(page.locator(".phone-home")).toBeVisible();
   });
 
   test("starts a blank note to type in when no collect plugin is there", async ({
@@ -683,21 +620,21 @@ test.describe("the phone shell", () => {
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     // No plugin here: 记一句 opens a note at once - no naming row, no trip
-    // through the library. It has no file yet, and says so.
+    // through the library - and 回到文件库 returns to the tree.
     await page.getByRole("button", { name: "记一句…", exact: true }).tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
     await expect(page.locator(".tab-switcher-name")).toHaveText("未命名");
     await page.getByRole("button", { name: "回到文件库" }).tap();
-    await expect(page.locator(".pcard-draft")).toHaveText("草稿 · 未保存");
+    await expect(page.locator(".phone-home")).toBeVisible();
   });
 
   test("keeps the editor bar's actions at one 22px size", async ({ page }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await page.getByRole("button", { name: "记一句…", exact: true }).tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
@@ -718,12 +655,11 @@ test.describe("the phone shell", () => {
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
 
     // No folder yet: the library's empty state - a 64 written chip (about
     // 58 drawn), a 20 drawn title at 650, and the reading-size hint.
-    await page.getByRole("tab", { name: "文件" }).tap();
     await expect(page.locator(".ph-empty")).toBeVisible();
     expectBetween((await size(page, ".ph-empty-glyph")).w, 57, 59);
     const emptyTitle = await styleOf(page, ".ph-empty-title", [
@@ -770,7 +706,7 @@ test.describe("the phone shell", () => {
   }) => {
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await page.getByRole("button", { name: "设置", exact: true }).tap();
     await expect(page.locator(".settings-phone")).toBeVisible();

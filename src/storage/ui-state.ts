@@ -79,8 +79,8 @@ const LOCAL: {
   },
   sidebarView: {
     key: "textus-sidebar-view",
-    decode: (raw) => (raw === "files" ? "files" : "today"),
-    encode: (value) => (value === "files" ? "files" : "today"),
+    decode: (raw) => (raw === "plugins" ? "plugins" : "files"),
+    encode: (value) => value,
   },
   iosRecentDocuments: {
     key: "textus-ios-recent-documents",

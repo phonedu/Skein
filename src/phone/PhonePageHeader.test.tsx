@@ -25,25 +25,23 @@ const folder = {
   closeFolder: vi.fn(),
 } as unknown as OpenFolder;
 
-const renderHeader = (page: "today" | "files" = "today") => {
-  const onChange = vi.fn();
+const renderHeader = () => {
   const onCapture = vi.fn();
   render(
     <PhonePageHeader
       t={en as Strings}
-      page={page}
       openFolder={folder}
-      onChange={onChange}
       onCapture={onCapture}
     />,
   );
-  return { onChange, onCapture };
+  return { onCapture };
 };
 
 describe("the phone home's fixed top", () => {
-  it("names the library and keeps More and Settings in the row", () => {
+  it("names the library and keeps the bar's actions in the row", () => {
     renderHeader();
     expect(screen.getByRole("button", { name: /notes/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.todayCapture })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: en.phoneMoreActions }),
     ).toBeTruthy();
@@ -51,8 +49,8 @@ describe("the phone home's fixed top", () => {
     expect(emitToThisWindow).toHaveBeenCalledWith("menu-settings");
   });
 
-  it("asks the page in front for its More sheet", () => {
-    renderHeader("files");
+  it("asks the library for its More sheet", () => {
+    renderHeader();
     const heard = vi.fn();
     window.addEventListener(PHONE_PAGE_MORE_EVENT, heard);
     fireEvent.click(screen.getByRole("button", { name: en.phoneMoreActions }));
@@ -60,10 +58,8 @@ describe("the phone home's fixed top", () => {
     window.removeEventListener(PHONE_PAGE_MORE_EVENT, heard);
   });
 
-  it("switches pages from the segment and keeps the capture beside it", () => {
-    const { onChange, onCapture } = renderHeader();
-    fireEvent.click(screen.getByRole("tab", { name: /files/i }));
-    expect(onChange).toHaveBeenCalledWith("files");
+  it("keeps the capture in the bar", () => {
+    const { onCapture } = renderHeader();
     fireEvent.click(screen.getByRole("button", { name: en.todayCapture }));
     expect(onCapture).toHaveBeenCalledOnce();
   });

@@ -45,7 +45,7 @@ for (const device of DEVICES)
     }) => {
       await openApp(page, {
         settings: { language: "en", textusAi: true },
-        ready: device.name === "a phone" ? ".phone-today" : undefined,
+        ready: device.name === "a phone" ? ".phone-home" : undefined,
       });
       const naming = () =>
         page.evaluate(() =>
@@ -359,7 +359,7 @@ test.describe("a fold closed and opened again", () => {
     // Folded: a phone's layout takes over, and the desktop sidebar is not
     // rendered at all - put away, not merely hidden.
     await page.setViewportSize({ width: 390, height: 768 });
-    await expect(page.locator(".phone-today")).toBeVisible();
+    await expect(page.locator(".phone-home")).toBeVisible();
     await expect(sidebar).toHaveCount(0);
     await page.setViewportSize({ width: 1024, height: 768 });
     await expect(sidebar).not.toHaveClass(/sidebar-collapsed/);
@@ -547,27 +547,35 @@ test.describe("reordering tabs on a phone", () => {
 test.describe("a phone's tab row", () => {
   test.use(PHONE);
 
-  test("lists every tab by its whole name from the second on, how many, and the open tab's menu", async ({
+  test("lists every tab by its name, how many, and switches in its sheet", async ({
     page,
   }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __devFiles: Record<string, string> }).__devFiles =
-        { "/w/a.md": "A\n", "/w/b.md": "B\n" };
+      const w = window as unknown as {
+        __devFs: Record<string, string>;
+        __devFiles: Record<string, string>;
+      };
+      w.__devFs = { "/w/a.md": "A\n", "/w/b.md": "B\n" };
+      w.__devFiles = { "/w/a.md": "A\n", "/w/b.md": "B\n" };
     });
-    await openApp(page);
+    await openApp(page, { ready: ".phone-home" });
     await openPath(page, "/w/a.md");
-    await expect(page.locator(".tab-bar-list:visible")).toHaveCount(0);
-    await page.locator(".tab-bar-add").first().tap();
-    await openPath(page, "/w/b.md");
-    const list = page.locator(".tab-bar-list:visible");
-    await expect(list).toHaveCount(1);
-    await expect(list).toHaveText("2");
-    await list.tap();
-    await expect(page.getByRole("menuitemradio")).toHaveCount(2);
-    // The open tab's own menu under the list: a long press on a narrow
-    // row's tab is easy to miss.
+    // A phone's tabs live behind its switcher, not a tab row that scrolls.
+    await expect(page.locator(".tab-bar:visible")).toHaveCount(0);
+    await expect(page.locator(".tab-switcher-name")).toHaveText("a.md");
+    await page.locator(".tab-switcher-button").tap();
+    await page.locator(".tab-switcher-new").tap();
+    await expect(page.locator(".tab-switcher-name")).toHaveText("未命名");
+    await page.locator(".tab-switcher-button").tap();
+    const sheet = page.locator(".tab-switcher-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator(".tab-switcher-row")).toHaveCount(2);
+    await expect(page.locator(".tab-switcher-count")).toHaveText("2");
     await expect(
-      page.getByRole("menuitem", { name: "固定标签" }),
+      sheet.locator(".tab-switcher-tab", { hasText: "a.md" }),
+    ).toBeVisible();
+    await expect(
+      sheet.locator(".tab-switcher-tab", { hasText: "未命名" }),
     ).toBeVisible();
   });
 });

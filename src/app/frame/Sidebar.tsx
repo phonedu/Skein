@@ -14,7 +14,6 @@ import type { useSidebarWidth } from "./sidebar-width";
 import type { OpenFolder } from "../useOpenFolder";
 import { FILE_TABS, fileTab } from "./sidebar-tabs";
 import {
-  CalendarIcon,
   MoreIcon,
   PluginsTabIcon,
   PlusIcon,
@@ -22,7 +21,6 @@ import {
   TreeTabIcon,
 } from "../../engine/controls/icons";
 import { emitToThisWindow } from "../../platform/menu-events";
-import { TodayPanel } from "./TodayPanel";
 import type { FileOpenHow } from "../../files/tree-shared";
 import { fileActionEntries } from "../../files/file-actions";
 import { currentTreeSort } from "../../files/tree-view-events";
@@ -62,8 +60,8 @@ const PluginCatalog = lazyComponent(
 );
 
 /**
- * The left view column: the folder's name, Today, Files and Plugins, and
- * the Files view's own tabs. There is no activity rail: the column is the
+ * The left view column: the folder's name, Files and Plugins, and the
+ * Files view's own tabs. There is no activity rail: the column is the
  * navigation, the desktop's two-column default.
  */
 export function Sidebar({
@@ -77,7 +75,6 @@ export function Sidebar({
   onModeChange,
   width,
   openFolder,
-  activeTitle,
   activePath,
   activeContent,
   activeIsDocument,
@@ -101,7 +98,6 @@ export function Sidebar({
   onModeChange: (mode: SidebarTabId) => void;
   width: ReturnType<typeof useSidebarWidth>;
   openFolder: OpenFolder;
-  activeTitle: string;
   activePath: string | null;
   activeContent: string;
   activeIsDocument: boolean;
@@ -188,11 +184,6 @@ export function Sidebar({
                 value={view}
                 onChange={onViewChange}
                 options={[
-                  {
-                    id: "today",
-                    label: t.treeDayToday,
-                    icon: <CalendarIcon />,
-                  },
                   { id: "files", label: t.treeTab, icon: <TreeTabIcon /> },
                   {
                     id: "plugins",
@@ -255,16 +246,7 @@ export function Sidebar({
             ) : null}
           </div>
           <div className="sidebar-body" inert={closing || undefined}>
-            {view === "today" ? (
-              <TodayPanel
-                t={t}
-                activeTitle={activeTitle}
-                activePath={activePath}
-                openFolder={openFolder}
-                onOpenFile={(path) => onOpenFile(path)}
-                onCapture={onCapture}
-              />
-            ) : view === "files" ? (
+            {view === "files" ? (
               <shown.Panel
                 t={t}
                 openFolder={openFolder}

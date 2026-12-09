@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { PHONE, emit, settled } from "./helpers";
 import { hasPlugin, openWithPlugins } from "./plugin-helpers";
 
-// The phone's daily entry: Today carries the plugin's
-// status rows - the confirmations and the library - so neither is behind
-// More › Plugins. The plugin is the checkout's skein.collect copy.
+// The phone's plugin entry: the library's status line keeps the plugin's
+// headline, and ⋯ → Plugins carries every page and command. The plugin is
+// the checkout's skein.collect copy.
 test.use(PHONE);
 
 const card = (
@@ -31,7 +31,7 @@ ${extra}---
 body of ${title}
 `;
 
-test("today's plugin rows open the confirm center and the asset list", async ({
+test("the library's plugin entry opens the asset list and the confirm center", async ({
   page,
 }) => {
   test.skip(!hasPlugin("skein.collect"), "needs skein.collect in the checkout");
@@ -111,25 +111,28 @@ test("today's plugin rows open the confirm center and the asset list", async ({
   await emit(page, "menu-open-folder");
   await settled(page);
 
-  // Today: one group under the plugin's name, the two rows ready.
-  await expect(page.getByText("Skein 收集")).toBeVisible();
-  const pendingRow = page.getByRole("button", { name: /1 条待确认/ });
-  const assetsRow = page.getByRole("button", { name: /资产 · 4 张卡/ });
-  await expect(pendingRow).toBeVisible();
-  await expect(assetsRow).toBeVisible();
+  // The library's status line keeps the plugin's headline; its rows and
+  // pages live behind ⋯ → Plugins now that Today is gone.
+  const status = page.locator(".ph-sync").first();
+  await expect(status).toBeVisible();
+  await expect(status).toContainText(/资产 · 4 张卡|1 条待确认/);
 
-  // The launcher still lists every page and command, each once.
-  await page.getByRole("button", { name: "更多", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "插件", exact: true }).tap();
-  const launcherRows = page.locator(".quick-pick-item");
-  await expect(launcherRows.first()).toBeVisible();
+  const openLauncher = async () => {
+    await page.getByRole("button", { name: "更多", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "插件", exact: true }).tap();
+    const rows = page.locator(".quick-pick-item");
+    await expect(rows.first()).toBeVisible();
+    return rows;
+  };
+
+  // The launcher lists every page and command, each once.
+  let launcherRows = await openLauncher();
   await expect(launcherRows.filter({ hasText: "确认中心" })).toHaveCount(1);
+  await expect(launcherRows.filter({ hasText: "资产" })).toHaveCount(1);
   await expect(launcherRows.filter({ hasText: "月度复盘" })).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await settled(page);
 
-  // The library: one tap, no launcher.
-  await assetsRow.tap();
+  // The asset list: one tap from the launcher, no second panel.
+  await launcherRows.filter({ hasText: "资产" }).first().tap();
   await settled(page);
   await expect(
     page.locator(".plugin-list-row").filter({ hasText: "交付前的旧清单" }),
@@ -143,7 +146,7 @@ test("today's plugin rows open the confirm center and the asset list", async ({
   const detail = page.frameLocator("iframe").first();
   await expect(detail.locator("body")).toContainText("交付前的旧清单");
 
-  // Back: the list it was opened from, not Today.
+  // Back: the list it was opened from, not the library.
   await page.getByRole("button", { name: "回到文件库" }).tap();
   await settled(page);
   await expect(
@@ -165,13 +168,14 @@ test("today's plugin rows open the confirm center and the asset list", async ({
   await page.getByRole("button", { name: "取消" }).tap();
   await settled(page);
 
-  // Back from the list, opened over Today: Today.
+  // Back from the list, opened over the library: the library.
   await page.getByRole("button", { name: "回到文件库" }).tap();
   await settled(page);
-  await expect(assetsRow).toBeVisible();
+  await expect(page.locator(".phone-home")).toBeVisible();
 
   // Asked for again: the page the tab already holds comes to the front.
-  await assetsRow.tap();
+  launcherRows = await openLauncher();
+  await launcherRows.filter({ hasText: "资产" }).first().tap();
   await settled(page);
   await expect(
     page.locator(".plugin-list-row").filter({ hasText: "交付前的旧清单" }),
@@ -179,8 +183,9 @@ test("today's plugin rows open the confirm center and the asset list", async ({
   await page.getByRole("button", { name: "回到文件库" }).tap();
   await settled(page);
 
-  // The confirmation: one tap, the center in front.
-  await page.getByRole("button", { name: /1 条待确认/ }).tap();
+  // The confirmation: from the launcher too, the center in front.
+  launcherRows = await openLauncher();
+  await launcherRows.filter({ hasText: "确认中心" }).first().tap();
   await settled(page);
   const confirm = page.frameLocator("iframe").first();
   await expect(confirm.locator("body")).toContainText("交付前的旧清单");

@@ -26,7 +26,7 @@ test("the phone settings keep the fork's row, line and field contracts", async (
 }) => {
   await openApp(page, {
     settings: { language: "zh" },
-    ready: ".phone-today",
+    ready: ".phone-home",
   });
   await page.getByRole("button", { name: "设置", exact: true }).tap();
   await expect(page.locator(".settings-phone")).toBeVisible();

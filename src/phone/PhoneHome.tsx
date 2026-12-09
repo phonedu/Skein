@@ -16,7 +16,12 @@ import {
   ContextMenu,
   type ContextMenuEntry,
 } from "../engine/controls/ContextMenu";
-import { CloseIcon, FolderIcon, SearchIcon } from "../engine/controls/icons";
+import {
+  CloseIcon,
+  FolderIcon,
+  PluginsTabIcon,
+  SearchIcon,
+} from "../engine/controls/icons";
 import { Presence } from "../engine/motion/usePresence";
 import { PhonePluginStatus } from "./PhonePluginStatus";
 import { PhoneSyncStatus } from "./PhoneSyncStatus";
@@ -66,8 +71,8 @@ export function PhoneHome({
   };
 
   // The library's ⋯: the file page's actions (the tree's hidden toolbar),
-  // then the palette, which acts on the library in front. Plugins stay on
-  // Today's own ⋯: the launcher is a home-wide entry, not a file action.
+  // then the plugin launcher (the home-wide entry the old Today page's sheet
+  // carried), then the palette, which acts on the library in front.
   const moreItems: ContextMenuEntry[] = [
     ...(openFolder.treeRoot
       ? ([
@@ -83,6 +88,16 @@ export function PhoneHome({
           "separator",
         ] as ContextMenuEntry[])
       : []),
+    {
+      label: t.pluginsTitle,
+      Icon: PluginsTabIcon,
+      onSelect: () => {
+        void import("../plugins/views/plugin-launcher").then((m) =>
+          m.openPluginLauncher(),
+        );
+      },
+    },
+    "separator",
     {
       label: t.menuCommandPalette,
       Icon: SearchIcon,

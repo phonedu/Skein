@@ -117,12 +117,12 @@ for (const { name, device } of TOUCH_DEVICES)
       const phone = name === "a phone";
       await openApp(page, {
         settings: { language: "en" },
-        ...(phone ? { ready: ".phone-today" } : {}),
+        ...(phone ? { ready: ".phone-home" } : {}),
       });
       // The activity rail went with H0: nothing is permanent but the bar.
       await expect(page.locator(".activity-rail")).toHaveCount(0);
       if (phone) {
-        // Today's ⋯ has the two app-wide ways in, each once.
+        // The library's ⋯ has the two app-wide ways in, each once.
         await page.getByRole("button", { name: "More actions" }).tap();
         const sheet = page.locator(".action-sheet");
         await expect(sheet).toBeVisible();
@@ -168,7 +168,7 @@ for (const { name, device } of TOUCH_DEVICES)
       const phone = name === "a phone";
       await openApp(page, {
         settings: { language: "en" },
-        ...(phone ? { ready: ".phone-today" } : {}),
+        ...(phone ? { ready: ".phone-home" } : {}),
       });
       // 48 written draws about 44 at the phone's 10/11 (the editor bar's
       // buttons are the contract): a tap's reach is at least 43.
@@ -186,9 +186,8 @@ for (const { name, device } of TOUCH_DEVICES)
         }
       };
       if (phone) {
-        await big([".ptop-ic", ".pcard"]);
+        await big([".ptop-ic"]);
         await emit(page, "menu-new-file");
-        await page.locator(".pcard").tap();
         await expect(page.locator(".phone-editor-bar")).toBeVisible();
         await big([".pe-ic", ".pe-more", ".tab-switcher-button"]);
         await page.locator(".pe-more").tap();
@@ -216,7 +215,7 @@ test.describe("a phone's bar buttons", () => {
   test("keep no grey fill once a tap is over", async ({ page }) => {
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     const more = page.getByRole("button", { name: "More actions" });
     await more.tap();
@@ -232,7 +231,7 @@ test.describe("a phone's Extensions page", () => {
   test("keeps each section's buttons level", async ({ page }) => {
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await page.getByRole("button", { name: "Settings", exact: true }).tap();
     await expect(page.locator(".settings-phone")).toBeVisible();
@@ -278,10 +277,9 @@ test.describe("a phone's document menu", () => {
     // back.
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await emit(page, "menu-new-file");
-    await page.locator(".pcard").tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
     await page.waitForSelector('[data-active-tab="true"] .ProseMirror');
     await pasteMarkdown(page, "# One\n\n## Two\n");
@@ -298,10 +296,9 @@ test.describe("a phone's document menu", () => {
   }) => {
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await emit(page, "menu-new-file");
-    await page.locator(".pcard").tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
     await page.waitForSelector('[data-active-tab="true"] .ProseMirror');
     await pasteMarkdown(page, "# One\n\n## Two\n");
@@ -321,7 +318,7 @@ test.describe("a phone's menu from a page over the window", () => {
   test("shows over Settings, taking the tap", async ({ page }) => {
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await page.getByRole("button", { name: "Settings", exact: true }).tap();
     await expect(page.locator(".settings-phone")).toBeVisible();
@@ -351,10 +348,9 @@ test.describe("a phone's unsaved-changes prompt", () => {
   test("is the app's alert, its answers a fingertip tall", async ({ page }) => {
     await openApp(page, {
       settings: { language: "en" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     await emit(page, "menu-new-file");
-    await page.locator(".pcard").tap();
     await expect(page.locator(".phone-editor-bar")).toBeVisible();
     await page.waitForSelector('[data-active-tab="true"] .ProseMirror');
     await pasteMarkdown(page, "Hello");

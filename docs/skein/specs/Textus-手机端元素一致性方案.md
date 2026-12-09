@@ -9,6 +9,8 @@ tasks: [PH15]
 
 # Textus 手机端全局元素一致性方案
 
+> **2026-12-09（裁决 69）**：今天页与 Today | Files 分段已删除，手机首页 = 文件库；本文凡涉及今天页、两态切换或横滑的段落均以裁决 69 为准。
+>
 > **状态**：**已拍板（2026-11-18，用户裁 A/D/H 按建议）；A/B/G/I 已于 2026-11-23 核查（PH3+PH4）**。本文是「统一刷一遍」的施工单与验收标准；执行项 = §13 清单。C/D/E/F/H 在 `d3bdb2e2` 落地，A/B/G/I 在 PH3+PH4 收口（证据见 §13）。
 > **范围**：`data-window-chrome="mobile"` 下的全部界面（L0–L5 已逐屏过完日/夜两轮）。桌面沿用上游自己的规范，本方案不覆盖。
 > **真值来源**：token 表（`src/engine/tokens/`）与已验收的手机样式（`src/phone/`、`src/features/settings/settings-phone.css`、`src/mobile/styles/`）。本文只是把已落地的散点收拢成规则，不发明新值。

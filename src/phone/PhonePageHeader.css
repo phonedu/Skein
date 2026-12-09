@@ -1,0 +1,90 @@
+/* The phone home's fixed row: the library switcher and the bar's actions.
+   The page below it scrolls under it, so it takes the status bar's inset. */
+.ptop {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--phone-bar-row);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 0;
+}
+
+/* The vault switcher: the folder tile, the name, the chevron. It is a bar
+   action, not a field: no frame or fill of its own (the phone's chip was
+   never a box), only the pressed state. */
+.ptop-vault {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 66%;
+  min-height: 44px;
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  border-radius: var(--shape-s);
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 600;
+  text-align: left;
+}
+
+.ptop-vault:active {
+  background: var(--ui-pressed);
+}
+
+/* A bar action, not a field: no focus ring either (the bar's other icons
+   are its peers). A phone has no keyboard to bring one back. */
+.ptop-vault:focus-visible {
+  outline: none;
+}
+
+.ptop-vault-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* A bare line icon, about 22px: the tinted tile is gone. */
+  width: 22px;
+  height: 22px;
+  background: none;
+  color: var(--ui-muted);
+  /* 15px design at 1.6, the phone's 10/11 taken: about 21.8. */
+  --icon-scale: 1.6;
+}
+
+.ptop-vault-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ptop-vault-chev {
+  flex: none;
+  color: var(--ui-muted);
+}
+
+.ptop-spacer {
+  flex: 1;
+}
+
+.ptop-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: var(--shape-s);
+  /* The bar's icons read at the bar's size, not at a row's: the settings'
+     15px design draws about 21.8 and the ⋯'s 16px about 23.3. */
+  --icon-scale: 1.6;
+  background: none;
+  color: var(--ui-text);
+}
+
+.ptop-ic:active {
+  background: var(--ui-pressed);
+}

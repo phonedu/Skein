@@ -52,3 +52,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-11-29
+  - id: I-20261209-1
+    date: 2026-12-09
+    text: 以后重新规划左侧边栏样式（今天删除后；只留文件/插件的临时形态）
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-12-09

@@ -72,8 +72,6 @@ const phoneParts = lazyModule(
 );
 const DocumentList = lazyComponent(phoneParts, (m) => m.DocumentList);
 const PhoneHome = lazyComponent(phoneParts, (m) => m.PhoneHome);
-const PhoneToday = lazyComponent(phoneParts, (m) => m.PhoneToday);
-const PhonePager = lazyComponent(phoneParts, (m) => m.PhonePager);
 const PhonePageHeader = lazyComponent(phoneParts, (m) => m.PhonePageHeader);
 const PhoneEditorBar = lazyComponent(phoneParts, (m) => m.PhoneEditorBar);
 const TabSwitcher = lazyComponent(phoneParts, (m) => m.TabSwitcher);
@@ -105,21 +103,20 @@ function App() {
   const { draftsRestoredCount, setDraftsRestoredCount, wordImported } = shell;
   const {
     tabs,
-    setTabs,
     activeTabId,
     setActiveTabId,
     liveTabs,
     addBlankTab,
     addStartTab,
   } = shell.tabState;
-  // Closing a phone's last tab leaves no page to edit: back to Today, not a
-  // phantom document.
+  // Closing a phone's last tab leaves no page to edit: back to the library,
+  // not a phantom document.
   useEffect(() => {
     if (phone && phoneView === "doc" && tabs.length === 0)
-      setPhoneView("today");
+      setPhoneView("library");
   }, [phone, phoneView, tabs.length, setPhoneView]);
-  // A plugin page asked for from Today comes to the front: its tab may
-  // already be the active one, so no id changes for the pages to notice.
+  // A plugin page asked for from the library comes to the front: its tab
+  // may already be the active one, so no id changes for the pages to notice.
   useEffect(() => {
     if (!phone) return;
     const show = () => setPhoneView("doc");
@@ -155,16 +152,7 @@ function App() {
     shell.panels;
   const { sidebarPresence, sidebarClosing, agentPresence } = shell.panels;
   const { panelMode, setPanelMode, sidebarView, setSidebarView } = shell.panels;
-  // Today's "current" is a document, not a page: a plugin's page (the
-  // confirm center, an asset list) is what is in front, not what is being
-  // delivered.
-  const currentTitle = activeTab.view ? "" : activeTitle;
   const { openFolder, openFile, openFileDialog, handleChange } = docs;
-  // A folder opening answers where the files are: the view column shows
-  // its tree. Today stays a click away.
-  useEffect(() => {
-    if (openFolder.folder) setSidebarView("files");
-  }, [openFolder.folder, setSidebarView]);
   // The phone document page's folder line ("交付"): where the file stands
   // in its library, when it isn't at the root. A draft has no file yet, so
   // it says that instead - the page is still the one in front.
@@ -188,7 +176,7 @@ function App() {
     tabExists: (id) => tabs.some((tab) => tab.id === id),
     closeAgent: () => agentPanel.setOpen(false),
     activateTab: setActiveTabId,
-    toHome: () => setPhoneView("today"),
+    toHome: () => setPhoneView("library"),
   });
 
   const { searchFiles } = docs;
@@ -282,10 +270,10 @@ function App() {
                 } as React.CSSProperties)
           }
         >
-          {/* The phone's pages carry their own top rows - Today's
-             (PhoneToday's), the library's (PhoneHome's) and the document
-             page's (PhoneEditorBar) - so the window bar, whose menu and tabs
-             belong to the desktop, stays out of a phone entirely. */}
+          {/* The phone's pages carry their own top rows - the library's
+             (PhonePageHeader) and the document page's (PhoneEditorBar) - so
+             the window bar, whose menu and tabs belong to the desktop,
+             stays out of a phone entirely. */}
           {phone ? (
             phoneView === "doc" && (
               <PhoneEditorBar
@@ -357,7 +345,6 @@ function App() {
               }
               width={sidebarWidth}
               openFolder={openFolder}
-              activeTitle={currentTitle}
               activePath={activeTab.path}
               activeContent={activeTab.content}
               activeIsDocument={!activeTab.view && !activeTab.start}
@@ -391,61 +378,29 @@ function App() {
           )}
 
           {phone && phoneView !== "doc" ? (
-            <PhonePager
-              page={phoneView === "library" ? "files" : "today"}
-              onChange={(view) =>
-                setPhoneView(view === "files" ? "library" : "today")
-              }
-              header={
+            <div className="phone-home-shell">
+              <div className="phone-home-head">
                 <PhonePageHeader
                   t={t}
-                  page={phoneView === "library" ? "files" : "today"}
                   openFolder={openFolder}
-                  onChange={(view) =>
-                    setPhoneView(view === "files" ? "library" : "today")
-                  }
                   onCapture={captureOrBlank}
                 />
-              }
-              today={
-                <PhoneToday
-                  t={t}
-                  activeTitle={currentTitle}
-                  activePath={activeTab.path}
-                  openFolder={openFolder}
-                  onOpenFile={(path) => {
-                    void openFile(path);
-                    setPhoneView("doc");
-                  }}
-                  onOpenCurrent={() => {
-                    // The current delivery is the phantom page when no tab
-                    // exists: opening it makes it a real tab, so the phone's
-                    // tab sheet has it.
-                    if (tabs.length === 0) {
-                      setTabs([activeTab]);
-                      setActiveTabId(activeTab.id);
-                    }
-                    setPhoneView("doc");
-                  }}
-                />
-              }
-              files={
-                <PhoneHome
-                  t={t}
-                  openFolder={openFolder}
-                  activePath={activeTab.path}
-                  onOpenFile={(path) => {
-                    void openFile(path);
-                    setPhoneView("doc");
-                  }}
-                  onNewFile={() => {
-                    addBlankTab();
-                    setPhoneView("doc");
-                  }}
-                  onEntryMoved={entryMoved}
-                />
-              }
-            />
+              </div>
+              <PhoneHome
+                t={t}
+                openFolder={openFolder}
+                activePath={activeTab.path}
+                onOpenFile={(path) => {
+                  void openFile(path);
+                  setPhoneView("doc");
+                }}
+                onNewFile={() => {
+                  addBlankTab();
+                  setPhoneView("doc");
+                }}
+                onEntryMoved={entryMoved}
+              />
+            </div>
           ) : (
             <DocumentIslands
               tabs={tabs}

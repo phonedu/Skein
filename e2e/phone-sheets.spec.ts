@@ -39,12 +39,13 @@ async function pull(
 const sheet = (page: Page) => page.locator(".action-sheet");
 
 async function openSheet(page: Page) {
-  await page.locator(".ptop-ic").first().tap();
+  // The bar's first action is 记一句 now; the sheet is behind ⋯.
+  await page.getByRole("button", { name: "更多", exact: true }).tap();
   await expect(sheet(page)).toBeVisible();
 }
 
 test("a quick, short flick down closes the sheet", async ({ page }) => {
-  await openApp(page, { settings: { language: "zh" }, ready: ".phone-today" });
+  await openApp(page, { settings: { language: "zh" }, ready: ".phone-home" });
   await openSheet(page);
   // 60px in a few frames: short of the distance threshold, fast enough.
   await pull(page, 60, { steps: 3 });
@@ -54,7 +55,7 @@ test("a quick, short flick down closes the sheet", async ({ page }) => {
 test("a slow, short pull springs back and leaves the sheet open", async ({
   page,
 }) => {
-  await openApp(page, { settings: { language: "zh" }, ready: ".phone-today" });
+  await openApp(page, { settings: { language: "zh" }, ready: ".phone-home" });
   await openSheet(page);
   // 40px over about a fifth of a second: neither far nor fast enough.
   await pull(page, 40, { steps: 8, stepMs: 20 });

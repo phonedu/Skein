@@ -6,7 +6,7 @@ import { createSubscribers } from "../../utils/store";
  * second panel of its own. The request count moves on with every ask, so
  * asking for the view already showing still brings the column back.
  */
-export type RequestedSidebarView = "today" | "files" | "plugins";
+export type RequestedSidebarView = "files" | "plugins";
 
 export interface SidebarViewRequest {
   view: RequestedSidebarView | null;

@@ -34,9 +34,8 @@ const OWN_SIDEBAR_TABS = ["tree", "outline", "search"];
 /** A sidebar tab's id. */
 export type SidebarTabId = string;
 
-/** The view column's three views: today's work, the library, and the
- *  plugins' pages. */
-export type SidebarView = "today" | "files" | "plugins";
+/** The view column's two views: the library and the plugins' pages. */
+export type SidebarView = "files" | "plugins";
 
 function subscribeWindowResize(onChange: () => void) {
   window.addEventListener("resize", onChange);
@@ -284,11 +283,11 @@ export function useSidePanels(aiOn: boolean, activeTabId: string) {
   };
 }
 
-/** The view column's view, remembered; it opens on Today. */
+/** The view column's view, remembered; it opens on the library. */
 function useSidebarView() {
   const [view, setView] = useState<SidebarView>(() => {
     const stored = getUiState("sidebarView");
-    return stored === "files" || stored === "plugins" ? stored : "today";
+    return stored === "plugins" ? "plugins" : "files";
   });
   useEffect(() => {
     setUiState("sidebarView", view);

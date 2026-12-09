@@ -223,11 +223,11 @@ describe("the phone library home", () => {
       screen.getByRole("menuitem", { name: en.treeSortModified }),
     ).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: en.treeRefresh })).toBeTruthy();
-    // Plugins stay on Today's sheet: the library's ⋯ is file actions and
-    // the palette, which acts on the library in front.
+    // The launcher is the phone's plugin entry now that Today is gone; the
+    // palette acts on the library in front.
     expect(
-      screen.queryByRole("menuitem", { name: en.pluginsTitle }),
-    ).toBeNull();
+      screen.getByRole("menuitem", { name: en.pluginsTitle }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("menuitem", { name: en.menuCommandPalette }),
     ).toBeTruthy();
@@ -260,7 +260,7 @@ describe("the phone library home", () => {
     expect(folder?.seq).toBeGreaterThan(file?.seq ?? 0);
   });
 
-  it("offers no file actions on an empty library, and no plugins either", () => {
+  it("offers no file actions on an empty library, and keeps the plugins", () => {
     const empty = {
       ...openFolder,
       folder: null,
@@ -269,15 +269,16 @@ describe("the phone library home", () => {
     } as unknown as Parameters<typeof PhoneHome>[0]["openFolder"];
     renderHome({ openFolder: empty });
 
-    // No tree: no file actions; the palette stays, plugins do not.
+    // No tree: no file actions; the launcher and the palette stay - the
+    // library's ⋯ is the phone's only plugin entry after Today's removal.
     fireEvent(
       window,
       new CustomEvent("textus:phone-page-more", { detail: "files" }),
     );
     expect(screen.queryByRole("menuitem", { name: en.menuNewFile })).toBeNull();
     expect(
-      screen.queryByRole("menuitem", { name: en.pluginsTitle }),
-    ).toBeNull();
+      screen.getByRole("menuitem", { name: en.pluginsTitle }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("menuitem", { name: en.menuCommandPalette }),
     ).toBeTruthy();

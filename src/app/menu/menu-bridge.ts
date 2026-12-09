@@ -9,6 +9,7 @@ import {
 } from "../../ai/margin/track-changes-state";
 import {
   OPEN_AGENT_PANEL_EVENT,
+  SHOW_PHONE_DOC_EVENT,
   TRACK_CHANGES_EVENT,
   SHOW_SIDEBAR_TAB_EVENT,
   sendAppEvent,
@@ -151,8 +152,12 @@ export function useMenuBridge(handlers: MenuBridgeHandlers): void {
             )
           : runCommand(event.payload),
       ),
-      // File › New File (menu.rs).
-      listenToThisWindow("menu-new-file", () => h().addBlankTab()),
+      // File › New File (menu.rs). A phone has no tab strip on its library:
+      // the blank page it made is shown, or there would be no way to it.
+      listenToThisWindow("menu-new-file", () => {
+        h().addBlankTab();
+        sendAppEvent(SHOW_PHONE_DOC_EVENT);
+      }),
       listenToThisWindow("menu-open-file", () => void h().openFileDialog()),
       listenToThisWindow<string>(
         "menu-open-recent",

@@ -17,9 +17,8 @@ export interface UiState {
   sidebarOpen: boolean;
   /** The sidebar tab last shown: files, outline or clipboard. */
   sidebarTab: string;
-  /** The view column's view: today's work, the library, or the plugins'
-   *  pages. */
-  sidebarView: "today" | "files" | "plugins";
+  /** The view column's view: the library or the plugins' pages. */
+  sidebarView: "files" | "plugins";
   /** Rust's (commands/prefs.rs, recents.rs): the last editor window's
    *  inner size and place, in logical pixels, whether it was left
    *  maximized or full screen, and the recent files and folders of

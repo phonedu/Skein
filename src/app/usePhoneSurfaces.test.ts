@@ -25,31 +25,31 @@ it("a document opened from a plugin becomes the phone's page", () => {
       usePhoneSurfaces(view, path),
     { initialProps: initial },
   );
-  expect(result.current.surface).toBe("today");
+  expect(result.current.surface).toBe("library");
 
   // The launch restores the note it had in front: the phone still opens on
-  // Today, and the note stays behind it.
+  // the library, and the note stays behind it.
   rerender({ view: undefined, path: "inbox/restored.md" });
-  expect(result.current.surface).toBe("today");
+  expect(result.current.surface).toBe("library");
   act(() => keptTabsRestored());
   rerender({ view: undefined, path: "inbox/restored.md" });
-  expect(result.current.surface).toBe("today");
+  expect(result.current.surface).toBe("library");
 
   // Capture opens the note it just wrote: the new path comes to the front.
   rerender({ view: undefined, path: "inbox/N-1.md" });
   expect(result.current.surface).toBe("doc");
 
-  // Back to Today: the same document stays behind it.
-  act(() => result.current.setSurface("today"));
+  // Back to the library: the same document stays behind it.
+  act(() => result.current.setSurface("library"));
   rerender({ view: undefined, path: "inbox/N-1.md" });
-  expect(result.current.surface).toBe("today");
+  expect(result.current.surface).toBe("library");
 
   // A second capture, a second note: its path is new, so it shows.
   rerender({ view: undefined, path: "inbox/N-2.md" });
   expect(result.current.surface).toBe("doc");
 
   // A plugin page is also a page in front.
-  act(() => result.current.setSurface("today"));
+  act(() => result.current.setSurface("library"));
   rerender({ view: "skein.collect.confirm", path: null });
   expect(result.current.surface).toBe("doc");
 });

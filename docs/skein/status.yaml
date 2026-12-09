@@ -3,12 +3,12 @@
 baseline: v1.4.8
 commit: "20077e69"
 branch: base-ui-settings
-updated: 2026-11-29
+updated: 2026-12-09
 workstreams:
   - id: D1
     name: 资产闭环
-    state: doing
-    focus: D1f 月度复盘与淘汰周期完成（插件 0.7.0）；D1 线剩 D0.5 真实使用
+    state: paused
+    focus: 暂停（2026-12-09 用户定：skein.collect 资产收集插件暂停开发，用户实际很少使用）；D1f 月度复盘与淘汰周期已完成（插件 0.7.0），恢复时从 D0.5 真实使用起
     spec: specs/Textus-改造方案.md
   - id: UI
     name: 手机端 UI
@@ -109,13 +109,6 @@ tasks:
     acceptance: check-code-shape 全绿（App.tsx/useSidePanels/usePhoneSurfaces/useTreeView 钩子 ≤8；App.tsx、textus-hub server.rs、textus-sync s3.rs/webdav.rs ≤500 行；e2e/plugin-touch 第 98 行固定等待改为 settled/expect.poll；不新增 LINES_NOW 豁免）；check-design-values 全绿（src/mobile/TabSwitcher.css 的 6 处 4 点间距/px 圆角改 token，2026-11-29 发现，B10 前既有）。
     spec: specs/界面契约.md
     estimate: —
-  - id: D0.5
-    title: 理论小样本验证
-    workstream: D1
-    state: todo
-    acceptance: 4 周 10 个真实交付物；封装 ≥3 条资产并真实调用；复用率 ≥30%；≥3 条反例。
-    spec: specs/Textus-改造方案.md#8-实施计划
-    estimate: 4 周日历
   - id: UI-p3
     title: 完整属性表呈现
     workstream: UI
@@ -196,15 +189,41 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
+  - id: H1
+    title: 删除今天视图（手机与桌面）
+    workstream: UI
+    kind: chore
+    state: doing
+    acceptance: 桌面左栏只剩文件/插件、默认文件；手机打开即文件树，无 Today|Files 分段与横滑；返回终点为文件首页；记一句在桌面切换条 +、手机顶栏 +；插件入口在文件页 ⋯；相关单测与手机 e2e 更新并通过。
+    spec: specs/界面契约.md
+    estimate: 1-2 天
+    brief:
+      problem: 手机 Today|Files 两态切换不好用，用户实际只用文件；今天页的插件行/当前交付/今日变更很少使用，桌面今天视图也不是日常入口，却持续占用分段、横滑、返回栈与 e2e 维护。
+      expected: 手机首页=文件库，删除今天页、分段、双页横滑与 PhonePager；桌面左栏=文件/插件两态，默认文件，删除 TodayPanel；记一句保留（桌面 +、手机顶栏 +）；插件启动器移到文件页 ⋯；返回终点与启动面改为文件库。
+      standard: 先立裁决 0069 再改代码；复用现有标题栏/⋯/PhoneHome；不改主题与令牌；桌面与手机同一规则；e2e 随行为改写而非放宽断言。
+      not: 不重新设计左栏样式；不删 collect 插件或宿主通用接线；不碰上游 1.4.11；不改 share-card。
+      scope: 裁决 0069 与 status.yaml；src/app/frame/Sidebar/useSidePanels；src/app/usePhoneSurfaces、useBackStep、App；src/phone 的 Today/Seg/Pager 删除与 PhonePageHeader/PhoneHome；storage/ui-state；单测与手机 e2e。
+      evidence: vitest 相关套件通过；手机宽度 Playwright（phone-touch/ui-contracts/phone-plugin-entry/vault-switcher）通过；桌面 dev 走查截图；npm run check:quick 通过。
 later:
   - id: S5
     title: 同步硬化
     note: signed head、lastRevision、history/head 一致性、块自愈、密钥存储。
     spec: research/同步评审/05-安全与威胁模型评审.md
     estimate: 2–3 周
+  - id: H2
+    title: 重新规划左侧边栏样式
+    kind: chore
+    note: 2026-12-09 用户定（裁决 69）：今天视图删除后，桌面左栏只剩文件/插件是临时形态，之后重新规划。先出方向与对照，再改宿主；不与 H1 的删除混做。
+    spec: specs/界面契约.md
+    estimate: 按件估算
+  - id: D0.5
+    title: 理论小样本验证
+    note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。恢复条件：用户重新启用 collect。原验收：4 周 10 个真实交付物；封装 ≥3 条资产并真实调用；复用率 ≥30%；≥3 条反例。
+    spec: specs/Textus-改造方案.md#8-实施计划
+    estimate: 4 周日历
   - id: D2
     title: 受控写入下沉
-    note: Rust 资产服务；绕过界面无法写正式状态；Android 真机。
+    note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。Rust 资产服务；绕过界面无法写正式状态；Android 真机。
     spec: specs/Textus-改造方案.md
     estimate: 4–6 周
   - id: ED1

@@ -55,7 +55,7 @@ export function useBackStep({
       now.closeAgent();
       return true;
     }
-    if (now.surface === "today") return false;
+    if (now.surface === "library") return false;
     if (
       now.surface === "doc" &&
       now.openedFrom &&

@@ -1,3 +1,21 @@
+/* The phone's home and its fixed row: the library chip, the bar's actions
+   and 记一句 stay while the tree below them scrolls. */
+.phone-home-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: var(--ui-bg);
+}
+
+.phone-home-head {
+  flex: none;
+  padding-top: var(--safe-top, 0px);
+  background: var(--ui-bg);
+}
+
 /* The phone's home (the library tree) - its own styles, not overrides:
    this surface exists only on phones. Tokens carry the look. */
 .phone-home {

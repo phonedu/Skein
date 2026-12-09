@@ -120,7 +120,7 @@ test.describe("on a phone", () => {
     }, LIBRARIES);
     await openApp(page, {
       settings: { language: "zh" },
-      ready: ".phone-today",
+      ready: ".phone-home",
     });
     // The phone's picker is the native one, not the dev shim's: the two
     // libraries are seeded as if chosen before.
@@ -133,7 +133,7 @@ test.describe("on a phone", () => {
     await openPath(page, "/proj/work/note.md");
     await page.getByRole("button", { name: "回到文件库" }).tap();
 
-    await page.locator(".phone-today .ptop-vault").tap();
+    await page.locator(".phone-home-shell .ptop-vault").tap();
     const sheet = page.getByRole("dialog", { name: "切换库" });
     await expect(sheet).toBeVisible();
     await expect(sheet.locator(".vault-row[data-current]")).toContainText(
@@ -155,14 +155,13 @@ test.describe("on a phone", () => {
       .locator(".vault-row-main")
       .tap();
     await expect(sheet).toHaveCount(0);
-    await expect(page.locator(".phone-today .ptop-vault")).toContainText(
+    await expect(page.locator(".phone-home-shell .ptop-vault")).toContainText(
       "alpha",
     );
-    await page.locator(".phone-today").getByRole("tab", { name: "文件" }).tap();
     await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
 
     // Remove beta from the list on the library page too.
-    await page.locator(".phone-home .ph-vault").tap();
+    await page.locator(".phone-home-shell .ptop-vault").tap();
     await sheet.getByRole("button", { name: "从列表移除: beta" }).tap();
     await expect(sheet.locator(".vault-row", { hasText: "beta" })).toHaveCount(
       0,
