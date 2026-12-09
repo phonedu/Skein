@@ -189,21 +189,6 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
-  - id: H1
-    title: 删除今天视图（手机与桌面）
-    workstream: UI
-    kind: chore
-    state: doing
-    acceptance: 桌面左栏只剩文件/插件、默认文件；手机打开即文件树，无 Today|Files 分段与横滑；返回终点为文件首页；记一句在桌面切换条 +、手机顶栏 +；插件入口在文件页 ⋯；相关单测与手机 e2e 更新并通过。
-    spec: specs/界面契约.md
-    estimate: 1-2 天
-    brief:
-      problem: 手机 Today|Files 两态切换不好用，用户实际只用文件；今天页的插件行/当前交付/今日变更很少使用，桌面今天视图也不是日常入口，却持续占用分段、横滑、返回栈与 e2e 维护。
-      expected: 手机首页=文件库，删除今天页、分段、双页横滑与 PhonePager；桌面左栏=文件/插件两态，默认文件，删除 TodayPanel；记一句保留（桌面 +、手机顶栏 +）；插件启动器移到文件页 ⋯；返回终点与启动面改为文件库。
-      standard: 先立裁决 0069 再改代码；复用现有标题栏/⋯/PhoneHome；不改主题与令牌；桌面与手机同一规则；e2e 随行为改写而非放宽断言。
-      not: 不重新设计左栏样式；不删 collect 插件或宿主通用接线；不碰上游 1.4.11；不改 share-card。
-      scope: 裁决 0069 与 status.yaml；src/app/frame/Sidebar/useSidePanels；src/app/usePhoneSurfaces、useBackStep、App；src/phone 的 Today/Seg/Pager 删除与 PhonePageHeader/PhoneHome；storage/ui-state；单测与手机 e2e。
-      evidence: vitest 相关套件通过；手机宽度 Playwright（phone-touch/ui-contracts/phone-plugin-entry/vault-switcher）通过；桌面 dev 走查截图；npm run check:quick 通过。
 later:
   - id: S5
     title: 同步硬化
