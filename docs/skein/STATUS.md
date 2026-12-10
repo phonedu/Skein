@@ -2,14 +2,14 @@
 type: status
 status: active
 summary: 当前任务清单、工作线、阻塞与触发点
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # 状态
 
 > **自动生成，勿手改。** 源：[status.yaml](status.yaml)；生成：`npm run docs:status`。
 > 只写未完成 / 进行中；完成项由 `npm run docs:task -- done <id> --evidence "..."` 删除并归档。
-> 基线：上游稳定 tag **v1.4.8**（合并 `20077e69`）· 分支 `base-ui-settings`。
+> 基线：上游稳定 tag **v1.4.11**（合并 `5b8b2e94`）· 分支 `base-ui-settings`。
 
 ## 0. 承诺一览
 

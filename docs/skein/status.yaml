@@ -1,9 +1,9 @@
 # The source of STATUS.md. Run `npm run docs:status` after editing; the
 # generated page and this file are checked for drift by `npm run docs:check`.
-baseline: v1.4.8
-commit: "20077e69"
+baseline: v1.4.11
+commit: 5b8b2e94
 branch: base-ui-settings
-updated: 2026-12-10
+updated: 2026-12-11
 workstreams:
   - id: D1
     name: 资产闭环
