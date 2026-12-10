@@ -189,21 +189,6 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
-  - id: B12
-    title: 合并上游 v1.4.11
-    workstream: B
-    kind: chore
-    state: doing
-    acceptance: 按 R5 把上游稳定 tag v1.4.11 整体重放到 base-ui-settings；冲突按 patch 清单解决且不复活 fork-clean 路径；bindings/plugin-reference 重新生成；upstream:verify 通过（check + check:native + test:phone-shell + test:ui-contracts）；合并记录归档、status.yaml baseline 更新到 v1.4.11。
-    spec: specs/界面契约.md
-    estimate: 1-2 天
-    brief:
-      problem: fork 基线停在 v1.4.8；上游已发布 v1.4.11，中间 1.4.9–1.4.11 的界面、手机、设置与插件改动未并入，继续逐项择取会让每次冲突重复解，差距扩大。
-      expected: 按 R5 命令链整体合并 v1.4.11：fetch → plan → start（merge --no-ff）→ clean → verify → record → finish；上游新界面按界面契约与裁决 69（今天已删）适配；fork 补丁与 fork-clean 删除保留。
-      standard: 只跟稳定 tag，不追 rc/main；冲突按 patch 清单解，不改 CI、不放宽测试、不为变绿改断言；UI 差异同一界面只留一套实现；共享类型变化重跑 bindings 与插件参考。
-      not: 不夹带新功能；不给上游提 PR；不顺手做 SH2/S7/H2；不碰 share-card 与 skein.collect（已暂停）。
-      scope: scripts/upstream.mjs 流程、merge 冲突文件（src/src-tauri/e2e/docs/dev）、src/platform/bindings、docs/dev/plugins/reference.md、ui-contracts/phone-shell 断言、status.yaml 与 archive 合并记录。
-      evidence: upstream:status/plan 输出、合并 commit、upstream:verify 全绿、archive 合并记录、baseline v1.4.11、能跑的桌面与 Android smoke 记录。
 later:
   - id: S5
     title: 同步硬化
