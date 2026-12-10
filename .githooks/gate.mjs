@@ -303,8 +303,12 @@ function codewordHit(loweredLine) {
 function privacyFindings(line) {
   const hits = [];
   const email = line.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/);
+  // An icon's name (128x128@2x.png) is no address: a scale suffix, not a
+  // mailbox.
+  const assetName = /@\d+(?:\.\d+)?x\.[a-z0-9]+$/i;
   if (
     email &&
+    !assetName.test(email[0]) &&
     /[A-Za-z]/.test(email[0].split("@")[1]) &&
     !CONFIG.emailAllowDomains.some((domain) =>
       email[0].toLowerCase().endsWith(`@${domain}`),

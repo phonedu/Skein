@@ -189,6 +189,21 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
+  - id: H4
+    title: 发版闸门误报图标 @2x 文件名
+    workstream: B
+    kind: chore
+    state: doing
+    acceptance: gate 的邮箱扫描不再把 128x128@2x.png 之类的图标名报成邮箱；真实邮箱仍被拦；推送通过。
+    spec: specs/界面契约.md
+    estimate: —
+    brief:
+      problem: fork 闸门的邮箱正则把 Tauri 图标名 128x128@2x.png 当成邮箱，base-ui-settings 推送被拦。
+      expected: 图标资源名（@2x.png/@3x.png）不触发邮箱规则；真实邮箱与密钥仍拦。
+      standard: 只收窄邮箱判定的假阳性，不关闭隐私扫描。
+      not: 不关闸门、不放宽其他规则。
+      scope: .githooks/gate.mjs。
+      evidence: gate 自检通过；推送成功。
 later:
   - id: S5
     title: 同步硬化
