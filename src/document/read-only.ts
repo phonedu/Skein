@@ -22,15 +22,25 @@ export function keepReadOnly(path: string, on: boolean): void {
   keepInList("editablePaths", path, !on);
 }
 
+/** Leading front matter: a `---` line, its lines, and a closing `---`. */
+const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
+
+/** Whether the text has a body: front matter alone (a note just made, with
+ *  its textus_id) is not text yet. */
+function hasText(content: string): boolean {
+  return content.replace(FRONT_MATTER, "").trim() !== "";
+}
+
 /** Whether a document just read from disk opens in reading mode with
  *  Settings' openInReadingMode `byDefault`: as its file was left, else by
- *  default. A file with no text yet (a note just made) opens to be written. */
+ *  default. A file with no text yet (a note just made) opens to be written;
+ *  the front matter a save puts on it is not text. */
 export function opensReadOnly(
   path: string,
   content: string,
   byDefault: boolean,
 ): boolean {
   if (readOnlyPaths().includes(path)) return true;
-  if (!byDefault || content === "") return false;
+  if (!byDefault || !hasText(content)) return false;
   return !uiList("editablePaths").includes(path);
 }

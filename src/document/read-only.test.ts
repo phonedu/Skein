@@ -33,5 +33,29 @@ describe("a document opened from disk", () => {
 
   it("with no text yet opens to be written", () => {
     expect(opensReadOnly("/new.md", "", true)).toBe(false);
+    // A save stamps front matter (textus_id) on a new note; that alone is
+    // still no text, so the note opens to be written (#885).
+    expect(
+      opensReadOnly(
+        "/new.md",
+        "---\ntextus_id: 5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f\n---\n\n",
+        true,
+      ),
+    ).toBe(false);
+    expect(
+      opensReadOnly(
+        "/new.md",
+        "---\r\ntextus_id: 5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f\r\n---\r\n",
+        true,
+      ),
+    ).toBe(false);
+    // Text under the front matter is text: reading mode as asked.
+    expect(
+      opensReadOnly(
+        "/note.md",
+        "---\ntextus_id: 5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f\n---\n\n# Note\n",
+        true,
+      ),
+    ).toBe(true);
   });
 });
