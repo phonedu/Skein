@@ -11,7 +11,7 @@ import type { Trashing } from "./file-undo";
 import type { Strings } from "../i18n/strings";
 import { isInside, isWithin, parentDir } from "../utils/path";
 import { explainError } from "../utils/error-explain";
-import { errorCode } from "../utils/error-text";
+import { isError } from "../utils/error-text";
 import { fs } from "../platform/ipc";
 import { canTrashFiles } from "../platform/capabilities";
 import { farEntries } from "../platform/far-files";
@@ -43,6 +43,12 @@ export interface TreeShared {
   refreshed: number;
   /** Where each open folder says so, for the disk watch to follow. */
   openFolders: OpenFolders;
+  /** The folders open below the root, remembered while the tree is not
+   *  shown (tree-listings.ts). */
+  openMemory: Set<string>;
+  /** A new one each time the tree is shown or Refreshed: every listing is
+   *  read again, as nothing watched the folders meanwhile. */
+  session: string;
   /** A new one at each Collapse All, every folder below the root folding:
    *  the folders' `versions` then, below which a folder drawn later
    *  stays folded. */
@@ -177,15 +183,16 @@ export function dropDirAt(
  *  deleted for good. */
 export const trashable = (path: string) => canTrashFiles && !farEntries(path);
 
-/** `paths` to the Trash from the tree, in turn up to one that fails: their
- *  folders read again, their open tabs let go (useDocumentActions),
- *  plugins told. */
+/** `paths` to the Trash from the tree (`forGood`: deleted), in turn up to
+ *  one that fails: their folders read again, their open tabs let go
+ *  (useDocumentActions), plugins told. */
 export async function trashFromTree(
   paths: readonly string[],
   root: string,
   reload: (...dirs: string[]) => void,
+  forGood = false,
 ): Promise<Trashing> {
-  const done = await fs.trashEntries(paths, root);
+  const done = await fs.trashEntries(paths, root, forGood);
   const went = paths.slice(0, done.places.length);
   if (went.length) reload(...went.map((path) => parentDir(path) ?? root));
   for (const path of went) {
@@ -197,11 +204,17 @@ export async function trashFromTree(
 
 /** The backend's refusal in the user's words. */
 export function failureText(t: Strings, err: unknown, name: string): string {
-  const reason = err instanceof Error ? err.message : String(err);
-  if (errorCode(reason) === "exists") return fill(t.treeNameTaken, { name });
+  if (isError(err, "exists")) return fill(t.treeNameTaken, { name });
   return fill(t.treeActionFailed, { reason: explainError(err, t) });
 }
 
 /** How a file chosen in the sidebar opens: to look (a click, the preview
  *  tab), beside the one in front, or (none) in a tab of its own. */
 export type FileOpenHow = "preview" | "beside";
+
+/** Where a folder search's hit opens its document: its line, from 0, and
+ *  the words found there, to be marked. */
+export interface SearchHitPlace {
+  line: number;
+  found: string;
+}

@@ -6,7 +6,7 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorRunner } from "../../editor/useEditorRunner";
 import { revealPosition } from "../../editor/reveal-position";
 import { reviewNotesKey, type ReviewNote } from "./review-notes-plugin";
-import { blockAt, holdBlock } from "../../engine/controls/scroll-hold";
+import { ownerOf } from "../../engine/scroll/scroll-owner";
 import type { AgentConversation } from "../chat/conversation/conversation-types";
 import type { AgentPanelFrame } from "../chat/panel/agent-panel";
 import { type usePendingEdits } from "../revision/usePendingEdits";
@@ -97,6 +97,9 @@ export function useReviewNotes({
 
   function doneNote(id: string) {
     doneNotes.current.add(id);
+    // In the record too, so it stays off when the document opens again.
+    conversation.markNotesDone([id]);
+    quickConversation.markNotesDone([id]);
     setOpenNote(null);
     setNoteHot(null);
     run((ctx) => {
@@ -162,17 +165,9 @@ export function useReviewNotes({
           view.state.tr.setMeta(pendingEditKey, { type: "refocus" }),
         );
       };
-      // The text reflows: keep the first block wholly on screen still, not
-      // the one the top edge cuts, which may be the one reflowing.
-      const scroller = view.dom.closest<HTMLElement>(".editor-scroll");
-      const top = scroller?.getBoundingClientRect().top ?? 0;
-      const under = blockAt(view.dom, top);
-      const block =
-        under && under.getBoundingClientRect().top < top
-          ? (under.nextElementSibling ?? under)
-          : under;
-      if (scroller && block)
-        holdBlock(scroller, block, block.getBoundingClientRect().top, redraw);
+      // The text reflows: its scroll owner holds the reading place.
+      const owner = ownerOf(view.dom);
+      if (owner) owner.change("margin", redraw);
       else redraw();
     });
     if (!next) setOpenNote(null);

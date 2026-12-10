@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import "./size-grid.css";
+import { clamp } from "../../utils/clamp";
 
 export interface GridSize {
   rows: number;
@@ -21,24 +22,18 @@ interface SizeGridProps {
   onPick: (size: GridSize) => void;
 }
 
-const clamp = (n: number, low: number, high: number) =>
-  Math.min(high, Math.max(low, n));
-
 /** How far a press moves before it is a drag, in px. */
 const SLOP = 6;
 
-/** The mouse events a browser makes after a finger lifts land on what is
- *  under it then: the grid closed, that is the page. They are dropped. */
-function swallowTapThrough() {
-  const drop = (e: Event) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const kinds = ["mousedown", "mouseup", "click"] as const;
-  for (const kind of kinds) window.addEventListener(kind, drop, true);
-  setTimeout(() => {
-    for (const kind of kinds) window.removeEventListener(kind, drop, true);
-  }, 400);
+/** A finger's lift picks a size and the grid closes: the mouse events and
+ *  the click a browser makes after a touch would land on what is under it
+ *  then. A touch's end cancelled makes none. The listener stays with the
+ *  element, never taken off: the end comes after the grid has gone, and a
+ *  touch keeps its first target, detached or not. */
+function noTapThrough(el: HTMLElement | null) {
+  el?.addEventListener("touchend", (e) => e.preventDefault(), {
+    passive: false,
+  });
 }
 
 /** Cells of a table that a picked size would cut away and that have
@@ -142,6 +137,7 @@ export function SizeGrid(p: SizeGridProps) {
   return (
     <div className="tx-size-grid">
       <div
+        ref={noTapThrough}
         className="tx-size-grid-cells"
         role="group"
         aria-label={p.label}
@@ -163,7 +159,6 @@ export function SizeGrid(p: SizeGridProps) {
           if (!press) return;
           follow(e);
           pressed.current = null;
-          if (e.pointerType !== "mouse") swallowTapThrough();
           p.onPick(press.size);
         }}
         onPointerCancel={() => (pressed.current = null)}

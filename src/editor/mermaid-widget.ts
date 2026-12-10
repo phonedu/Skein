@@ -4,6 +4,7 @@ import { zoomButton } from "./diagram-zoom";
 import { addBlockFold } from "./fold/block-fold";
 import { currentStrings } from "../i18n/current";
 import { drawWhileNear } from "./lazy/draw-when-visible";
+import type { Scope } from "../utils/scope";
 import { keepReadable } from "./mermaid-blocks";
 
 /**
@@ -14,12 +15,15 @@ import { keepReadable } from "./mermaid-blocks";
 export function diagramWidget(
   view: EditorView,
   getPos: () => number | undefined,
+  scope: Scope,
   svg: string,
   at: {
     /** What its fold is kept under. */
     fold: string;
     /** The diagram's source: a strip keeps its scale, the rest fits. */
     source: string;
+    /** Told as it comes near the screen and goes far from it. */
+    near: (yes: boolean) => void;
   },
 ): HTMLElement {
   // The block, which folds to a line; the drawing's box inside it
@@ -34,18 +38,29 @@ export function diagramWidget(
   addBlockFold(block, currentStrings().diagramViewerLabel, at.fold);
   // A drawing is hundreds of elements: kept only within a few
   // screens, its box's size held when let go.
+  let zoom: HTMLButtonElement | undefined;
   // The box emptied is the one held: its margins and padding stay.
   drawWhileNear(
     container,
+    scope,
     view.dom,
     () => {
       container.innerHTML = svg;
       keepReadable(container, at.source);
-      container.append(zoomButton(container));
+      // On the block, not the box that scrolls: it stays at the corner
+      // while a wide drawing slides under it.
+      zoom = zoomButton(container);
+      block.append(zoom);
+      at.near(true);
     },
-    () => container.replaceChildren(),
+    () => {
+      container.replaceChildren();
+      zoom?.remove();
+      at.near(false);
+    },
     true,
   );
+  scope.add(() => at.near(false));
   container.addEventListener("mousedown", (event) => {
     event.preventDefault();
     // The widget's DOM outlives edits above it, so where its block starts is
@@ -61,6 +76,27 @@ export function diagramWidget(
     view.focus();
   });
   return block;
+}
+
+/** Where a diagram not drawn yet will stand, under its source: watched
+ *  as the drawn ones are, so a pass draws it once it comes near. */
+export function waitingWidget(
+  view: EditorView,
+  scope: Scope,
+  near: (yes: boolean) => void,
+): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "mermaid-waiting";
+  box.contentEditable = "false";
+  drawWhileNear(
+    box,
+    scope,
+    view.dom,
+    () => near(true),
+    () => near(false),
+  );
+  scope.add(() => near(false));
+  return box;
 }
 
 /** Under a diagram that couldn't be drawn, its source still showing: why,

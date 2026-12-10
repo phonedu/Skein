@@ -1,6 +1,6 @@
 import { tokenPx } from "../tokens/token-px";
 import { onAppearance } from "../tokens/appearance";
-import { tween } from "./tween";
+import { paintsOnCpu } from "../../platform/cpu-paint";
 /**
  * Timing for motion CSS can't express on its own (FLIP, the AI sheet under a
  * finger, smooth scrolling), from the same tokens and switches as motion.css.
@@ -119,7 +119,11 @@ let allowed: boolean | null = null;
  *  a FLIP asks for every element it moves. */
 export function motionAllowed(): boolean {
   if (allowed === null) {
-    allowed = !prefersReducedMotion() && !stylesheetDisablesAnimation();
+    // Painted through the CPU, a large movement would stutter: none at all.
+    allowed =
+      !prefersReducedMotion() &&
+      !stylesheetDisablesAnimation() &&
+      !paintsOnCpu();
     queueMicrotask(() => {
       allowed = null;
     });
@@ -149,15 +153,20 @@ export function duration(token: DurationToken): number {
   return raw.endsWith("ms") ? value : value * 1000;
 }
 
+/** The distances' defaults in motion.css. */
+const DISTANCES = {
+  "--motion-distance-sm": 4,
+  "--motion-distance-md": 8,
+  "--motion-distance-lg": 12,
+};
+
 /** A length token in pixels, as the stylesheet currently has it (reduced
- *  motion sets the distances to 0): --motion-distance-sm / -md. */
-export function length(
-  token: "--motion-distance-sm" | "--motion-distance-md",
-): number {
+ *  motion sets the distances to 0): --motion-distance-sm / -md / -lg. */
+export function length(token: keyof typeof DISTANCES): number {
   // Resolved by the page: calc() and the interface's scale included.
   const px = tokenPx(token);
   if (px > 0 || readToken(token) !== "") return px;
-  return token === "--motion-distance-sm" ? 4 : 8;
+  return DISTANCES[token];
 }
 
 /** An easing token's current value: the linear() spring where the engine
@@ -203,41 +212,6 @@ export function animate(
       return null;
     }
   }
-}
-
-const gliding = new WeakMap<Element, () => void>();
-
-/** Scrolls `el` by `delta` in one eased stroke of fixed length, however far,
- *  unlike native smooth scroll. A wheel or press on the way hands the scroll
- *  back; under reduced motion it jumps. */
-export function glideScroll(
-  el: HTMLElement,
-  delta: number,
-  token: DurationToken = "--dur-sheet",
-) {
-  gliding.get(el)?.();
-  if (!motionAllowed() || Math.abs(delta) < 2) {
-    el.scrollTop += delta;
-    return;
-  }
-  const from = el.scrollTop;
-  const stop = () => {
-    cancel();
-    el.removeEventListener("wheel", stop);
-    el.removeEventListener("pointerdown", stop);
-    gliding.delete(el);
-  };
-  const cancel = tween(
-    duration(token),
-    (t) => 1 - Math.pow(1 - t, 4),
-    (p) => {
-      el.scrollTop = from + delta * p;
-      if (p >= 1) stop();
-    },
-  );
-  el.addEventListener("wheel", stop, { passive: true });
-  el.addEventListener("pointerdown", stop);
-  gliding.set(el, stop);
 }
 
 /** "smooth" unless motion is reduced - for scrollIntoView and scrollTo. */

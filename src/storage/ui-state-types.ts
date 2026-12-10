@@ -48,12 +48,12 @@ export interface UiState {
    *  Folder may change it but leaves one the user chose alone. */
   agentRootFromFolder: string;
   /** Where each recent document was left (its caret, the place it was
-   *  read at), by path, least recent first, with the file's modified time
-   *  then. */
+   *  read at), by path, least recent first, with the file's version then
+   *  (an entry from before versions, with `mtime`, is dropped). */
   lastCarets: Record<
     string,
     {
-      mtime: number;
+      version: string;
       offset?: number;
       pos?: number;
       scroll?: { block: number; into: number };
@@ -63,10 +63,14 @@ export interface UiState {
   fileSearchScope: string;
   /** The file tree's order: "name" or "modified". */
   fileTreeSort: string;
-  /** "1" when the file tree shows hidden files. */
+  /** Before `showHiddenFiles` was a setting: "1" when the tree showed hidden
+   *  files. Read once by `migrateTreeHidden`, then left "0". */
   fileTreeHidden: string;
   /** The documents left read-only (View › Read Only), by path. */
   readOnlyPaths: string[];
+  /** The documents reading mode was turned off for, by path: they open
+   *  editable even with Settings' openInReadingMode on. */
+  editablePaths: string[];
   /** Documents pinned in their row, by path (document/pinned.ts). */
   pinnedPaths: string[];
   /** Files Textus AI left something in, by path: revisions waiting, a file
@@ -88,13 +92,14 @@ export interface UiState {
   /** The plugins whose first scheduled job brought up the notice about
    *  background mode, once each. */
   pluginsToldOfSchedule: string[];
-  /** Features that left the core for an official plugin, each offered to
-   *  those who used it once (plugins/store/moved-offer.ts). */
-  movedToPluginsOffered: string[];
   /** "plugin key" pairs whose manifest key was someone else's, told once. */
   pluginKeysTold: string[];
   /** Settings › Extensions: the kinds whose Available list is folded. */
   extensionsFolded: string[];
+  /** Settings › Shortcuts: the groups folded, and - for the one folded by
+   *  default (the fixed shortcuts) - opened. */
+  shortcutsFolded: string[];
+  shortcutsOpened: string[];
   /** The folder a document was last saved into with Save As, where the
    *  next untitled one is offered to go when no folder is open. */
   lastSaveFolder: string;

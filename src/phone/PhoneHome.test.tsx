@@ -139,6 +139,7 @@ const openFolder = {
   openFolderDialog: vi.fn(),
   closeFolder: vi.fn(),
 };
+// cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 const openFolderProp = openFolder as unknown as Parameters<
   typeof PhoneHome
 >[0]["openFolder"];
@@ -266,6 +267,7 @@ describe("the phone library home", () => {
       folder: null,
       treeRoot: null,
       openFolder: vi.fn(),
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     } as unknown as Parameters<typeof PhoneHome>[0]["openFolder"];
     renderHome({ openFolder: empty });
 
@@ -290,6 +292,7 @@ describe("the phone library home", () => {
       folder: null,
       treeRoot: null,
       openFolder: vi.fn(),
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     } as unknown as Parameters<typeof PhoneHome>[0]["openFolder"];
     renderHome({ openFolder: empty });
 

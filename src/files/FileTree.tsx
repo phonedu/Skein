@@ -34,6 +34,8 @@ import "./FileTree.css";
 import { isWithin } from "../utils/path";
 import type { FileOpenHow, TreeDraft, TreeShared } from "./tree-shared";
 import { useTreeView } from "./useTreeData";
+import { SEARCH_SCOPES, type SearchScope } from "./file-search";
+import type { Strings } from "../i18n/strings";
 import { useRowMenu } from "./useRowMenu";
 import { collapseAllItem } from "./useTreeCommands";
 import { useTreeEdits } from "./useTreeEdits";
@@ -85,6 +87,13 @@ interface FileTreeProps {
   recentFiles?: readonly string[];
 }
 
+/** Each filter's name in the tree's menu. */
+const SCOPE_LABELS = {
+  all: "treeSearchScopeAll",
+  documents: "treeSearchScopeDocuments",
+  markdown: "treeSearchScopeMarkdown",
+} as const satisfies Record<SearchScope, keyof Strings>;
+
 /** A value that changes whenever a folder of the tree is read again. */
 const rereadOf = (view: {
   versions: object;
@@ -112,23 +121,23 @@ export function FileTree({
   draftRequest = null,
   recentFiles,
 }: FileTreeProps) {
-  const { t } = useSettings();
+  const { t, setSettings } = useSettings();
   // The notes view's foot (the board's bottom strip): the folder's note
   // count beside what the view is, and the count told to the view column,
   // which draws the foot itself.
   const base = folder ?? root;
   const { select, noteCount } = useTreePanel(base, onFileSelect, onNoteCount);
-  const view = useTreeView(base);
+  const { treeRef, onTreeKey, selection, picking, onRowPick } =
+    useTreeSelection(root, activePath);
+  const view = useTreeView(root, treeRef);
   const { generation, setGeneration } = view;
   const { sort, setSort, scope, setScope, versions, reload } = view;
-  const { showHidden, setShowHidden } = view;
+  const { showHidden } = view;
   // Not on a phone: above Documents is the app's private container, and above
   // a picked folder is outside what the user granted. Not above an
   // opened folder either: that is the edge of what the user opened.
   const parent = isMobileApp || root === folder ? null : parentDir(root);
   const desktop = !isMobileApp && canOpenFolder;
-  const { treeRef, onTreeKey, selection, picking, onRowPick } =
-    useTreeSelection(root, activePath);
   const edits = useTreeEdits({
     treeRef,
     folder: folder ?? root,
@@ -175,6 +184,8 @@ export function FileTree({
     stale: view.stale,
     refreshed: view.refreshed,
     openFolders: view.openFolders,
+    openMemory: view.openMemory,
+    session: view.session,
     collapsed: view.collapsed,
     dropInto: into,
     desktop,
@@ -228,24 +239,18 @@ export function FileTree({
           onSelect: pick("modified"),
         },
         "separator",
-        // What the tree lists: every file, or documents and folders.
-        ...(["all", "documents"] as const).map((next) => ({
-          label:
-            next === "all" ? t.treeSearchScopeAll : t.treeSearchScopeDocuments,
+        // What the tree and the file search list: every file, documents
+        // or Markdown, and folders.
+        ...SEARCH_SCOPES.map((next) => ({
+          label: t[SCOPE_LABELS[next]],
           checked: scope === next,
-          onSelect: () => {
-            setScope(next);
-            setUiState("fileSearchScope", next);
-          },
+          onSelect: () => setScope(next),
         })),
         "separator",
         {
           label: t.treeShowHidden,
           checked: showHidden,
-          onSelect: () => {
-            setShowHidden(!showHidden);
-            setUiState("fileTreeHidden", showHidden ? "0" : "1");
-          },
+          onSelect: () => setSettings({ showHiddenFiles: !showHidden }),
         },
         "separator",
         collapseAllItem(t, view.collapseAll),
@@ -312,27 +317,6 @@ export function FileTree({
                       </Tooltip>
                     </>
                   )}
-                  {/* The tree following the document's folder: one button opens
-                it as the folder, its tip saying whose folder it is. */}
-                  {!folder && onOpenAsFolder && (
-                    <Tooltip
-                      text={t.treeOpenAsFolder}
-                      description={
-                        activePath && isWithin(activePath, root)
-                          ? t.treeDocumentFolder
-                          : null
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="tx-icon-button tree-tool tree-tool-kept"
-                        aria-label={t.treeOpenAsFolder}
-                        onClick={() => onOpenAsFolder(root)}
-                      >
-                        <ProjectIcon />
-                      </button>
-                    </Tooltip>
-                  )}
                   <Tooltip text={t.treeSort}>
                     <button
                       type="button"
@@ -366,6 +350,29 @@ export function FileTree({
                       <RefreshIcon />
                     </button>
                   </Tooltip>
+                  {/* The tree following the document's folder: one button opens
+                it as the folder, its tip saying whose folder it is. Last, so
+                the tools coming on hover come in before it and it stays where
+                it is under the pointer. */}
+                  {!folder && onOpenAsFolder && (
+                    <Tooltip
+                      text={t.treeOpenAsFolder}
+                      description={
+                        activePath && isWithin(activePath, root)
+                          ? t.treeDocumentFolder
+                          : null
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="tx-icon-button tree-tool tree-tool-kept"
+                        aria-label={t.treeOpenAsFolder}
+                        onClick={() => onOpenAsFolder(root)}
+                      >
+                        <ProjectIcon />
+                      </button>
+                    </Tooltip>
+                  )}
                 </div>
                 <RecentSection
                   t={t}

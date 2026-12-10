@@ -13,6 +13,7 @@ const LIBRARIES = {
 
 const pick = (page: Page, path: string) =>
   page.evaluate((next) => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (window as unknown as { __devPickFolder: string }).__devPickFolder = next;
   }, path);
 
@@ -23,6 +24,7 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await page.addInitScript((files) => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       w.__devFs = files;
       w.__devFiles = files;
@@ -83,6 +85,7 @@ test.describe("on a desktop", () => {
     );
     const kept = await page.evaluate(
       () =>
+        // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
         (window as unknown as { __devFs: Record<string, string> }).__devFs[
           "/beta/b.md"
         ],
@@ -90,6 +93,7 @@ test.describe("on a desktop", () => {
     expect(kept).toBe("# B\n");
     const stored = await page.evaluate(
       () =>
+        // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
         (window as unknown as { __devRecents: { folders: string[] } })
           .__devRecents.folders,
     );
@@ -114,6 +118,7 @@ test.describe("on a phone", () => {
     page,
   }) => {
     await page.addInitScript((files) => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       w.__devFs = files;
       w.__devFiles = files;
@@ -125,6 +130,7 @@ test.describe("on a phone", () => {
     // The phone's picker is the native one, not the dev shim's: the two
     // libraries are seeded as if chosen before.
     await page.evaluate(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as { __devRecents: { folders: string[] } };
       w.__devRecents.folders.push("/alpha", "/beta");
     });
@@ -168,6 +174,7 @@ test.describe("on a phone", () => {
     );
     const kept = await page.evaluate(
       () =>
+        // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
         (window as unknown as { __devFs: Record<string, string> }).__devFs[
           "/beta/b.md"
         ],

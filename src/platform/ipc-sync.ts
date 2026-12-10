@@ -238,7 +238,7 @@ export const syncRestore = (
     .sync_restore(root, path, hash, openPaths)
     .then((json) => parse<{ path: string }>(json));
 
-export interface HubDevice {
+interface HubDevice {
   id: string;
   name: string;
   readOnly: boolean;
@@ -253,7 +253,7 @@ export interface HubPairing {
   expiresAt: string;
 }
 
-export interface HubStatus {
+interface HubStatus {
   repoId: string;
   bind: string;
   port: number;

@@ -1,9 +1,10 @@
-import { androidBridge } from "../platform/android-bridge";
+import { columnContainerFor } from "./column-container";
 import { nativeFiles } from "../platform/native-files";
 import { useEffect, useLayoutEffect } from "react";
 import { useLatest } from "../utils/hooks/useLatest";
 import { windowBarIpc } from "../platform/ipc";
 import {
+  commitLookChangesWith,
   useSettings,
   type Settings,
   DOC_LINE_HEIGHTS,
@@ -12,12 +13,14 @@ import {
 import { BUILTIN_CONTENT_THEMES } from "../prefs/builtin-themes";
 import { UI_SIZE_NAMES, UI_TEXT_SCALES } from "../prefs/settings-values";
 import { clearThemeChrome } from "../engine/tokens/palette";
-import { isIOSApp } from "../platform/capabilities";
+import { isMobileApp } from "../platform/capabilities";
 import { lazyModule } from "../lazy/lazy-module";
 import { holdTransitionsOnThemeChange } from "./restyle-hold";
 import { useSystemUiScale } from "./system-text-size";
 import { tokenPx } from "../engine/tokens/token-px";
 import { writeThemeStyle } from "../engine/tokens/appearance";
+import { fadeLook, lookCanFade } from "../engine/motion/look-fade";
+import { flushSync } from "react-dom";
 import { useFileIconThemeChoice } from "../plugins/contributions/file-icon-themes";
 import {
   CUSTOM_CSS_STYLE_ID,
@@ -77,6 +80,15 @@ function usePageAttributes(settings: Settings): void {
     );
   }, [settings.plainFrame]);
 
+  // The sidebar's text at the interface's own size (ui-sizes.css); the
+  // boot script sets the same before the first paint.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (settings.sidebarText === "smaller")
+      root.removeAttribute("data-sidebar-text");
+    else root.setAttribute("data-sidebar-text", settings.sidebarText);
+  }, [settings.sidebarText]);
+
   useEffect(() => {
     const root = document.documentElement;
     if (settings.contentWidth === "auto")
@@ -114,10 +126,9 @@ function usePageAttributes(settings: Settings): void {
       root.setAttribute("data-doc-leading", "");
     }
     if (settings.docFont) {
-      // The theme's stack after it covers what the chosen font lacks.
       root.style.setProperty(
         "--doc-chosen-font",
-        `${JSON.stringify(settings.docFont)}, var(--doc-font)`,
+        JSON.stringify(settings.docFont),
       );
       root.setAttribute("data-doc-font", "");
     } else {
@@ -162,10 +173,9 @@ function useApplyAppearance(
     } else {
       root.setAttribute("data-theme", settings.theme);
     }
-    // Android's bar icons go light on a dark page (MainActivity).
-    androidBridge()?.setAppearance(settings.theme);
-    // iOS's keyboard takes the window's dark or light.
-    if (isIOSApp) nativeFiles.appearance(settings.theme);
+    // iOS's keyboard takes the window's dark or light; Android's bar icons
+    // go light on a dark page (MainActivity).
+    if (isMobileApp) nativeFiles.appearance(settings.theme);
   }, [settings.theme]);
 
   usePageAttributes(settings);
@@ -192,6 +202,7 @@ function useApplyAppearance(
     let styleEl = document.getElementById(
       CUSTOM_CSS_STYLE_ID,
     ) as HTMLStyleElement | null;
+    columnContainerFor("custom", settings.customCss);
     if (!settings.customCss.trim()) {
       styleEl?.remove();
       return;
@@ -237,6 +248,7 @@ function useApplyAppearance(
       document.getElementById(STYLE_ID)?.remove();
       root.removeAttribute("data-user-theme");
       root.removeAttribute("data-light-page");
+      columnContainerFor("theme", null);
       clearThemeChrome();
     }
 
@@ -271,12 +283,21 @@ function useApplyAppearance(
   }, [settings.themeId, settings.theme, settings.userThemes, setSettingsRef]);
 }
 
+/** A new theme, or light or dark, committed inside the window's cross-fade
+ *  (look-fade.ts) and at once there - effects and all - so the page is
+ *  already the new look when the browser pictures it. */
+function commitInFade(change: () => void): void {
+  if (lookCanFade()) fadeLook(() => flushSync(change));
+  else change();
+}
+
 /** Applies the settings' look to the window: rendered once, inside the
  *  settings provider. */
 export function AppearanceSync(): null {
   const { settings, setSettings } = useSettings();
   useApplyAppearance(settings, setSettings);
   useEffect(() => holdTransitionsOnThemeChange(), []);
+  useEffect(() => commitLookChangesWith(commitInFade), []);
   useFileIconThemeChoice(settings.fileIconTheme);
   return null;
 }

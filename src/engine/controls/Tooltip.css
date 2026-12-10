@@ -2,7 +2,6 @@
    nothing to take away, and never takes the pointer. */
 .tooltip {
   position: fixed;
-  z-index: var(--z-select);
   max-width: min(308px, calc(100vw - 18px));
   padding: var(--space-1) var(--space-2);
   border-radius: var(--shape-s);
@@ -15,6 +14,11 @@
   pointer-events: none;
   user-select: none;
   animation: motion-fade-in var(--dur-fast) var(--ease-out);
+}
+
+/* The shortcut beside the words. */
+.tooltip .tx-kbd {
+  margin-inline-start: var(--space-2);
 }
 
 .tooltip[data-state="closing"] {

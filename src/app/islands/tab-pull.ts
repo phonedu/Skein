@@ -1,6 +1,6 @@
 import { trackDrag } from "../../engine/drag/pointer-drag";
 import { dragGhost } from "../../engine/drag/ghost";
-import { dropIntent } from "../../engine/drag/drop-intent";
+import { dropIntent, dwellAgain } from "../../engine/drag/drop-intent";
 import { scaledPx } from "../../engine/tokens/chrome-scale";
 import {
   barDropAt,
@@ -24,7 +24,11 @@ import {
   windowLayout,
 } from "../../engine/layout/store";
 import { paneById } from "../../engine/layout/tree";
-import { frameLayout, type NoRoom } from "../../engine/frame/frame-store";
+import {
+  frameLayout,
+  onFrameLayout,
+  type NoRoom,
+} from "../../engine/frame/frame-store";
 import { setDragging } from "../../engine/controls/document-drop";
 import { commitDrop, dropPlan, roomMarks } from "./split-drop";
 import { sayNoRoom } from "../menu/split-here";
@@ -76,13 +80,18 @@ export function pullTab(
   const from = tabRectOf(paneOf(base, tabId), tabId);
   if (from) ghost.gather(from);
   setDragging(true);
-  const geometry = dropGeometry();
+  // Read again as the islands are placed anew - the sidebar opening, the
+  // window resized - always for the layout the drag began over.
+  let geometry = dropGeometry(base.root);
+  const unwatch = onFrameLayout(() => {
+    geometry = dropGeometry(base.root);
+  });
   const marks = placeMarks(tabId);
   const intent = dropIntent();
   let start: { x: number; y: number } | null = null;
   let left = false;
   let lift: { id: string; piece: IslandLift } | null = null;
-  let timer = 0;
+  let cancelAgain = () => {};
   let last = { x: 0, y: 0, alt: false };
 
   const wholeIsland = (alt: boolean) =>
@@ -210,8 +219,8 @@ export function pullTab(
       x,
       y,
     );
-    window.clearTimeout(timer);
-    if (again !== undefined) timer = window.setTimeout(aim, again);
+    cancelAgain();
+    if (again !== undefined) cancelAgain = dwellAgain(aim, again);
     // The same place keeps the layout it was given: a fresh one per move
     // would redraw the islands on every move.
     if (shown === (place?.key ?? null) && place?.key !== current?.key)
@@ -223,10 +232,11 @@ export function pullTab(
     x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight;
 
   function stop(landing = false) {
-    window.clearTimeout(timer);
+    cancelAgain();
     if (!landing) ghost.remove();
     lift?.piece.remove();
     marks.remove();
+    unwatch();
     setDragging(false);
     previewSplit(null);
   }

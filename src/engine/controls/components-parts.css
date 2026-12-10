@@ -179,14 +179,17 @@
   background: var(--doc-code-bg, var(--ui-subtle));
   color: var(--ui-muted);
   font-size: var(--text-secondary);
+  /* One line as tall as an icon (icon-masks.css), the icons on its top:
+     the name, centred in the line by its leading, centres on them in any
+     font. Middle aligns to the Latin x-height, which a CJK name ("页面")
+     sits above by a font's worth. */
+  line-height: calc(18px * var(--icon-scale, 1));
   font-weight: 500;
   word-break: keep-all;
 }
-/* Centred on the head's name, which is smaller than the icon: on the
-   baseline rule a CJK name ("页面") sat below its icon. */
 .tx-table th .tx-icon {
   margin-right: var(--space-1);
-  vertical-align: middle;
+  vertical-align: top;
 }
 @media (any-hover: hover) {
   .tx-table tbody tr:hover > td {
@@ -208,7 +211,6 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: var(--z-popover);
   max-width: 242px;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--ui-border);
@@ -257,7 +259,6 @@
    the place the item will land, kept as an empty outline. */
 .tx-drag-ghost {
   position: fixed;
-  z-index: var(--z-select);
   margin: 0;
   pointer-events: none;
 }
@@ -271,16 +272,28 @@
 }
 
 /* A table row's or column's grip, a pill on the table's edge, in the
-   editor and on plugin pages: pressed, it picks; pulled, it moves. */
+   editor and on plugin pages: pressed, it picks; pulled, it moves. Its
+   edge and fill are the muted text over the page, not the table's own
+   line: on a dark page a hairline's grey all but vanished into the
+   border it sits on; this stays as quiet on a light one, in any theme. */
 .tx-table-grip {
   /* Placed by its centre, at the middle of its row's or column's edge. */
   position: absolute;
   translate: -50% -50%;
   padding: 0;
-  border: 1px solid var(--doc-border, var(--ui-border));
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--doc-muted, var(--ui-muted)) 60%,
+      var(--doc-bg, var(--ui-bg))
+    );
   border-radius: var(--shape-pill);
   corner-shape: round;
-  background: var(--doc-bg, var(--ui-bg));
+  background: color-mix(
+    in srgb,
+    var(--doc-muted, var(--ui-muted)) 20%,
+    var(--doc-bg, var(--ui-bg))
+  );
   cursor: grab;
   touch-action: none;
 }
@@ -365,4 +378,57 @@ th > .tx-table-grip-col {
 
 .tx-step-nav-back {
   transform: rotate(180deg);
+}
+
+/* A key in a hint (a tooltip, a menu row, the quick pick): a small cap. */
+.tx-kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--shape-xs);
+  color: var(--ui-muted);
+  font: inherit;
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+/* A number with its unit, stepped by − and + (NumberField.tsx): one box,
+   − value unit +, the box taking the focus. The unit's slot keeps its width
+   when there is no unit, so the value sits at the same place in every row. */
+.tx-number {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--shape-s);
+  background: var(--ui-bg);
+  /* In a row too narrow for it (a phone at the largest text size, beside a
+     select) the value gives way; the steppers and the unit keep their size. */
+  min-width: 0;
+}
+.tx-number:focus-within {
+  border-color: var(--ui-accent);
+}
+.tx-number .tx-number-input {
+  flex: 0 1 4em;
+  width: 4em;
+  min-width: 2em;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tx-number-unit {
+  flex: none;
+  box-sizing: border-box;
+  width: 2.5em;
+  padding-inline-start: var(--space-1);
+  color: var(--ui-muted);
+  font-size: var(--text-footnote);
+}
+.tx-number-step {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: var(--shape-xs);
 }

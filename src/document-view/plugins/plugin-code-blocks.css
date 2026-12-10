@@ -64,13 +64,48 @@
   border: 0;
 }
 
+/* The page's last height with no limit on it (--frame-h, 120px until it
+   says), measured with the document at --frame-zoom (frame-heights.tsx):
+   grown with the zoom in the same style pass as the text round it, so a
+   zoom moves what is below once - the page's own answer at the new zoom
+   is then the same height. Never past the block's limit
+   (--code-block-max, the screen's px, block-height-limit.ts): a page
+   longer than it scrolls inside. */
+.plugin-code-block :is(.plugin-webview, .plugin-frame-room) {
+  --frame-tall: min(
+    calc(var(--frame-h, 120px) * var(--content-zoom, 1) / var(--frame-zoom, 1)),
+    var(--code-block-max, 100000px)
+  );
+}
+
+/* Out of the document's zoom: the page is told it and draws at it, sharp
+   and at the column's width (frame-input.ts). */
 .plugin-code-block .plugin-webview-frame,
 .plugin-code-block .plugin-frame-room {
-  /* Until the page says how tall it is. */
-  height: 120px;
-  /* Out of the document's zoom: the page is told it and draws at it, sharp
-     and at the column's width (frame-zoom.ts). */
+  height: var(--frame-tall);
   zoom: calc(1 / var(--content-zoom, 1));
+}
+
+/* A page is told a new zoom by a message, and draws at it a frame or two
+   after the document does. Till it answers (--frame-zoom is the zoom its
+   last answer was measured at), its frame is the old zoom's - as wide and
+   tall in its own px as the new one will be in the page's - drawn grown
+   to the new: the same page, laid out the same, and the answer swaps the
+   picture for the page's own drawing with nothing moved. Sized for the
+   new zoom at once, the page showed a frame at its old size in the new
+   box, and its bar fitted itself twice. The box keeps the room. */
+.plugin-code-block .plugin-webview {
+  --frame-lag: calc(
+    var(--content-zoom, 1) / var(--frame-zoom, var(--content-zoom, 1))
+  );
+  height: calc(var(--frame-tall) / var(--content-zoom, 1));
+}
+
+.plugin-code-block .plugin-webview-frame {
+  width: calc(100% / var(--frame-lag));
+  height: calc(var(--frame-tall) / var(--frame-lag));
+  transform: scale(var(--frame-lag));
+  transform-origin: 0 0;
 }
 
 .plugin-code-edit {
@@ -85,8 +120,8 @@
   color: var(--text-muted);
   font: 12px var(--font-mono);
   cursor: pointer;
-  /* Interface-sized, as the block's page is: the page keeps its
-     --block-source-room clear for it at any zoom. */
+  /* Out of the document's zoom: the page keeps its --block-source-room
+     clear for it, given in its own px at its zoom (page-view.ts). */
   zoom: calc(1 / var(--content-zoom, 1));
 }
 
@@ -127,4 +162,22 @@
 .plugin-code-block[data-wide] {
   --wide: calc(var(--wide-width, 100%) / var(--content-zoom, 1));
   width: max(100%, calc((100% + var(--wide)) / 2));
+}
+
+/* As wide as its page's content asks (`setContentWidth`, --frame-want in
+   the document's px, plugin-code-blocks.ts), from the text's left edge,
+   narrower than the text or on to the page's right edge, as a Markdown
+   table is (--page-room, editor-lists-tables.css): what sits at the
+   block's right end (its source button) is at its content's. A block in a
+   list or a quote keeps to its column. With review notes beside the text,
+   the margin is theirs. */
+.milkdown .ProseMirror > .plugin-code-block[data-want-width]:not([data-wide]) {
+  width: min(var(--page-room), calc(var(--frame-want) + 2px));
+}
+
+.review-notes-on
+  .milkdown
+  .ProseMirror
+  > .plugin-code-block[data-want-width]:not([data-wide]) {
+  width: auto;
 }

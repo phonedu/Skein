@@ -18,7 +18,7 @@ import {
   type SearchEntry,
   type SearchMatch,
 } from "./settings-search";
-import { isImeKeydown } from "../utils/ime";
+import { isImeKey } from "../utils/ime";
 import { settingsPages } from "./settings-pages";
 import "./settings-search.css";
 
@@ -142,7 +142,7 @@ export function SettingsSearchField({
         onBlur={onBlur}
         onChange={(e) => onQueryChange(e.target.value)}
         onKeyDown={(e) => {
-          if (isImeKeydown(e)) return;
+          if (isImeKey(e)) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             onMove(e.key);
@@ -266,9 +266,15 @@ const FOCUSABLE =
 
 /** Takes the user to a found row: unfolds what hides it, scrolls it to the
  *  middle, focuses it and tints it for a moment. */
-function revealEntry(el: HTMLElement) {
-  const details = el.closest("details");
-  if (details && !details.open) details.open = true;
+export function revealEntry(el: HTMLElement) {
+  // Every fold around it, not only the nearest: a row in a fold must never
+  // be found and then stay hidden.
+  for (
+    let fold = el.closest("details");
+    fold;
+    fold = fold.parentElement?.closest("details") ?? null
+  )
+    fold.open = true;
   el.scrollIntoView({ block: "center", behavior: scrollBehavior() });
   const target = el.matches(FOCUSABLE)
     ? el

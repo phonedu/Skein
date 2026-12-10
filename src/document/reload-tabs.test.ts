@@ -11,6 +11,12 @@ const process = vi.hoisted(() => {
 vi.mock("../platform/ipc", () => ({
   drafts: { keepPageTabs: process.keep, keptPageTabs: process.kept },
 }));
+const android = vi.hoisted(() => ({ on: false }));
+vi.mock("../platform/capabilities", () => ({
+  get pageRemadeInPlace() {
+    return android.on;
+  },
+}));
 
 import { keptTabs, readKeptTabs, writeKeptTabs } from "./reload-tabs";
 import type { DocTab } from "./doc-tabs";
@@ -20,7 +26,7 @@ const tab = (over: Partial<DocTab>): DocTab => ({
   path: "/n/a.md",
   content: "same",
   savedContent: "same",
-  diskMtime: 1,
+  disk: { version: "v1", crlf: false, bom: false },
   sourceMode: false,
   reloadKey: 0,
   ...over,
@@ -87,23 +93,50 @@ describe("the kept tabs in sessionStorage", () => {
     expect([back.id, back.text]).toEqual([undefined, undefined]);
   });
 
+  it("after a pause in typing, write the text of the document typed in, not every unsaved one's", async () => {
+    const big = "x".repeat(1000);
+    const write = (a: string) =>
+      writeKeptTabs(
+        keptTabs(
+          [
+            tab({ id: "t1", content: a }),
+            tab({ id: "t2", path: "/n/b.md", content: `${big}b` }),
+          ],
+          "t1",
+          true,
+        ),
+      );
+    write(`${big}a`);
+    const set = vi.spyOn(Storage.prototype, "setItem");
+    write(`${big}a2`);
+    const keys = set.mock.calls.map(([key]) => key);
+    set.mockRestore();
+    expect(keys).toEqual([
+      "textus-reload-tabs:text:t1",
+      "textus-reload-tabs",
+      "textus-tab-order",
+    ]);
+    const back = (await readKeptTabs())!.tabs;
+    expect(back.map((t) => t.text?.content)).toEqual([`${big}a2`, `${big}b`]);
+    // A tab closed takes its text with it.
+    writeKeptTabs(keptTabs([tab({ id: "t1", content: "c" })], "t1", true));
+    expect(sessionStorage.getItem("textus-reload-tabs:text:t2")).toBeNull();
+  });
+
   it("are none in a new window", async () => {
     expect(await readKeptTabs()).toBeNull();
   });
 
-  it("on Android are kept by the app's process, through its own commands and nothing a web page can reach", async () => {
-    // The bridge every frame sees has no way to read or write them.
-    const bridge = { top: () => 0 };
-    (window as unknown as Record<string, unknown>).TextusAndroid = bridge;
+  it("on Android are kept by the app's process, through its own commands", async () => {
+    android.on = true;
     try {
       const kept = keptTabs([tab({ content: "edited" })], "a", true);
       writeKeptTabs(kept);
       expect(process.keep).toHaveBeenCalledWith(JSON.stringify(kept));
       expect(sessionStorage.getItem("textus-reload-tabs")).toBeNull();
       expect(await readKeptTabs()).toEqual(kept);
-      expect(Object.keys(bridge)).toEqual(["top"]);
     } finally {
-      delete (window as unknown as Record<string, unknown>).TextusAndroid;
+      android.on = false;
     }
   });
 });

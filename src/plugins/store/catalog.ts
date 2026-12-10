@@ -2,10 +2,8 @@ import { fill } from "../../i18n/fill";
 import { plugins as pluginsIpc } from "../../platform/ipc";
 import type { CatalogEntry_Serialize as PluginCatalogEntry } from "../../platform/bindings/plugins";
 import type { SkillEntry_Serialize as SkillEntry } from "../../platform/bindings/plugins";
-import { parseManifest } from "./manifest";
 import { type PluginManifest } from "./manifest-types";
-import { compareVersions, engineSatisfied } from "./versions";
-import { version as APP_VERSION } from "../../../package.json";
+import { compareVersions } from "./versions";
 import { currentStrings } from "../../i18n/current";
 import { loadPlugins } from "../manager";
 import { pluginName, pluginRecord } from "./plugin-records";
@@ -40,6 +38,9 @@ export interface CatalogItem {
   updated?: string;
   /** Not offered to install any more (merged into another); updated still. */
   unlisted?: boolean;
+  /** The Textus it needs, when not this one: the backend reads its engine
+   *  range (catalog/fitting.rs). */
+  needsTextus: string | null;
 }
 
 export type { SkillEntry };
@@ -78,26 +79,25 @@ export function catalogSnapshot(): CatalogState {
   return state;
 }
 
-/** A catalog entry whose manifest can't be read is left out. */
+/** A catalog entry whose manifest can't be read is left out (Rust leaves
+ *  it out first). */
 function item(entry: PluginCatalogEntry): CatalogItem | null {
-  try {
-    return {
-      id: entry.id,
-      version: entry.version,
-      official: entry.official,
-      manifest: parseManifest(entry.manifest),
-      size: entry.size,
-      screenshots: entry.screenshots,
-      hasReadme: Object.keys(entry.readme).length > 0,
-      icon: entry.icon ?? undefined,
-      installs: entry.installs ?? undefined,
-      installs30: entry.installs30 ?? undefined,
-      updated: entry.updated ?? undefined,
-      unlisted: entry.unlisted || undefined,
-    };
-  } catch {
-    return null;
-  }
+  if (!entry.manifest) return null;
+  return {
+    id: entry.id,
+    version: entry.version,
+    official: entry.official,
+    manifest: entry.manifest as PluginManifest,
+    size: entry.size,
+    screenshots: entry.screenshots,
+    hasReadme: Object.keys(entry.readme).length > 0,
+    icon: entry.icon ?? undefined,
+    installs: entry.installs ?? undefined,
+    installs30: entry.installs30 ?? undefined,
+    updated: entry.updated ?? undefined,
+    unlisted: entry.unlisted || undefined,
+    needsTextus: entry.needsTextus ?? null,
+  };
 }
 
 /** The catalog's plugins that run on this system and do something there. */
@@ -145,13 +145,31 @@ export function loadCatalog(force = false): Promise<void> {
   return fetching;
 }
 
+/** Resolves once a list can be read: last time's at once when one is
+ *  kept, else the fresh one (or its failure). For a lookup on the way to
+ *  something else, such as which plugin opens a file: the fresh catalog is
+ *  over a megabyte from the network, and waiting for it held the first
+ *  script file opened by seconds. */
+export function catalogAtHand(): Promise<void> {
+  const loading = loadCatalog().catch(() => {});
+  if (state.status === "ready") return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = subscribeCatalog(() => {
+      if (state.status === "loading") return;
+      stop();
+      resolve();
+    });
+    void loading.then(() => {
+      stop();
+      resolve();
+    });
+  });
+}
+
 /** The Textus version the catalog's `item` needs, when it is newer than
  *  this one; null when it runs here. */
-export function neededTextus(item: CatalogItem): string | null {
-  const range = item.manifest.engine;
-  if (engineSatisfied(range, APP_VERSION)) return null;
-  return range.replace(/^(>=|\^)/, "").trim();
-}
+export const neededTextus = (item: CatalogItem): string | null =>
+  item.needsTextus;
 
 /** The catalog's item `id`, once the catalog is read. */
 export function catalogItem(

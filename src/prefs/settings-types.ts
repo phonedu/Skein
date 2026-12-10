@@ -17,6 +17,7 @@ import {
   type ProxyType,
   type FormatBarSide,
   type UiTextScale,
+  type SidebarTextSize,
   type DocTextSize,
   type DocLineSpacing,
   type DocLetterSpacing,
@@ -126,8 +127,16 @@ export interface Settings {
   /// straight in - the open document and the folder's other files alike.
   /// Other agents (Claude Code, Codex) go their own way.
   aiChangeMode: AiChangeMode;
-  /// The image service ("" for none, the default: a picture costs money), its
-  /// model ("" for its default) and, for an OpenAI-compatible endpoint, its address.
+  /** The AI's one-click buttons: the presets hidden (by id), and the
+   *  skills added after them, in the order they were added. */
+  aiButtonsHidden: string[];
+  aiButtonsAdded: string[];
+  /** The Translate button's language (a UI language's code); "" until
+   *  one is picked. */
+  aiTranslateTo: string;
+  /// The image service: "chat" (the default) follows the chat provider's own,
+  /// "" is none, else a service's id. Its model ("" for its default) and, for
+  /// an OpenAI-compatible endpoint, its address.
   imageModelProvider: string;
   imageModel: string;
   /** At most this many pictures per request. */
@@ -251,6 +260,9 @@ export interface Settings {
    *  Android's font size) instead of uiTextScale; where there is none to
    *  follow (a desktop), uiTextScale. */
   uiSizeFollowsSystem: boolean;
+  /** The sidebar's lists a step smaller than the interface's text, or the
+   *  same size (data-sidebar-text on <html>, ui-sizes.css). */
+  sidebarText: SidebarTextSize;
   /** The reader's own document text size and line spacing, over the
    *  theme's; "auto" keeps the theme's. */
   docTextSize: DocTextSize;
@@ -282,6 +294,9 @@ export interface Settings {
   /** The tab row's + opens the start page, which New File there then
    *  turns into the document, instead of a blank document at once. */
   addTabShowsStartPage: boolean;
+  /** A document opened from disk starts in reading mode, unless reading
+   *  mode was turned off for that file (document/read-only.ts). */
+  openInReadingMode: boolean;
   /** Suggest an H1 or first content line as a draft's Save As filename. */
   autoSuggestFilename: boolean;
   /** Write a document that has a file back to it once typing rests. */
@@ -293,6 +308,9 @@ export interface Settings {
   /** The tree asks before moving rows to the Trash (the question's Don't
    *  Ask Again turns it off). */
   confirmTreeTrash: boolean;
+  /** The file tree lists names starting with a dot (and, on Windows, files
+   *  marked hidden), drawn muted. Search and the link index never read them. */
+  showHiddenFiles: boolean;
   /** Export as PDF numbers each page in its bottom margin. */
   pdfPageNumbers: boolean;
   /** The paper, margins and text size a PDF export prints with. */
@@ -371,6 +389,9 @@ export const DEFAULT_SETTINGS: Settings = {
   completionSource: "textus",
   writingConventions: "automatic",
   aiChangeMode: "revision",
+  aiButtonsHidden: [],
+  aiButtonsAdded: [],
+  aiTranslateTo: "",
   imageModelProvider: "chat",
   imageModel: "",
   imagesPerRequest: 2,
@@ -418,6 +439,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
   uiTextScale: 1,
   uiSizeFollowsSystem: true,
+  sidebarText: "smaller",
   docTextSize: "auto",
   docLineSpacing: "auto",
   docFont: "",
@@ -431,10 +453,12 @@ export const DEFAULT_SETTINGS: Settings = {
   startPageOnLaunch: false,
   closeLastToStartPage: false,
   addTabShowsStartPage: false,
+  openInReadingMode: false,
   autoSuggestFilename: true,
   autosave: false,
   confirmTreeCopy: true,
   confirmTreeTrash: true,
+  showHiddenFiles: false,
   pdfPageNumbers: false,
   pdfPaper: "a4",
   pdfMargin: "normal",

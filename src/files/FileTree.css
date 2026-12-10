@@ -1,6 +1,10 @@
 /* The whole height of the sidebar, so a right-click or drop on the empty
    space below the tree goes to its root. */
 .file-tree {
+  /* What its rows' fading copies are placed in (flip.ts): clipped with it
+     by the box it scrolls in. Placed in the sidebar past that box, the
+     copies of rows scrolled up past its top showed over the sidebar's head. */
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -123,6 +127,14 @@
   top: calc(var(--tree-top, 0px) + (var(--depth) - 1) * var(--tree-row-h));
   z-index: calc(10 - var(--depth));
   background: var(--ui-frame-fill) fixed;
+}
+
+/* Sliding by transform (flip.ts marks it), where fixed is drawn as scroll
+   and the frame's whole gradient was squeezed into the row: sized to the
+   window, the slide placing it against the window's corner as it goes. */
+:root:not([data-window-chrome="mobile"]) .tree-head-sticky[data-gliding] {
+  background-attachment: scroll;
+  background-size: 100vw 100vh;
 }
 
 /* Shown by the keyboard or a reveal: below the tools and the folders'
@@ -410,6 +422,16 @@
   opacity: 0.5;
 }
 
+/* A dot name shown because Settings says so: muted the way a file manager
+   draws a hidden item, in the muted text colour, not dimmed like ignored. */
+.tree-row-hidden:not(.tree-row-active, .tree-row-picked) .tree-label {
+  color: var(--ui-muted);
+}
+
+.tree-row-hidden .tree-icon {
+  opacity: 0.7;
+}
+
 /* A row dragged with ⌥ (Ctrl elsewhere) held is copied: the cursor and
    the copy under the pointer say so. */
 body.document-dragging.tree-drag-copy,
@@ -561,4 +583,19 @@ body.tree-drag-copy .tree-drag-ghost::before {
   .recent-row:hover {
     background: var(--ui-hover);
   }
+}
+
+/* A folder that can't be read: why, plainly, and a way to try again, in
+   place of its rows. */
+.tree-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--shape-s);
+  color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger) 8%, transparent);
+  line-height: 1.45;
 }

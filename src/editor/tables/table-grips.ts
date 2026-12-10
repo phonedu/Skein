@@ -1,12 +1,7 @@
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { trackDrag } from "../../engine/drag/pointer-drag";
 import { holdToDrag } from "../../engine/drag/hold-drag";
-import {
-  MAKE_ROOM,
-  passedCount,
-  shiftBy,
-  shiftsOf,
-} from "../../engine/drag/row";
+import { MAKE_ROOM, passedCount, shiftsOf } from "../../engine/drag/row";
 import {
   CellSelection,
   moveTableColumn,
@@ -14,6 +9,10 @@ import {
   TableMap,
 } from "@milkdown/kit/prose/tables";
 import { flip, play, stopFlips } from "../../engine/motion/flip";
+import { edgeScroll } from "../../engine/drag/edge-scroll";
+
+/** How far the pulled row or column is drawn off its place. */
+const LIFT = "--table-lift";
 
 type Axis = "row" | "col";
 
@@ -65,6 +64,8 @@ export function attachGrips(options: {
     return { x, y, w: el.offsetWidth, h: el.offsetHeight };
   };
 
+  /** Whether the grips are on show at a cell now. */
+  let showing = false;
   /** The grips at `cell`'s row and column; hidden with none. */
   function place(cell: HTMLElement | null) {
     last = cell;
@@ -81,7 +82,15 @@ export function attachGrips(options: {
       tr && col === tr.children.length - 1 && "right",
     ].filter(Boolean);
     wrapper.dataset.near = near.join(" ");
-    if (!cell || !tr || row < 0) return;
+    if (!cell || !tr || row < 0) {
+      showing = false;
+      return;
+    }
+    // Already shown somewhere, they glide here (CSS); coming in, they are
+    // placed at once as they fade in.
+    for (const grip of [grips.row, grips.col])
+      grip.toggleAttribute("data-shown", showing);
+    showing = true;
     const t = box(table);
     const r = box(tr as HTMLElement);
     const c = box(cell);
@@ -97,10 +106,15 @@ export function attachGrips(options: {
   // Placed again as the table changes size (zoom, the window, a row
   // growing as it is typed in), not only as the pointer moves.
   let last: HTMLElement | null = null;
-  const resized = new ResizeObserver(() => {
+  const replace = () => {
     if (last?.isConnected && !dragging) place(last);
-  });
+  };
+  const resized = new ResizeObserver(replace);
   resized.observe(table);
+  // The column's grip stands outside the scroller, placed from its scroll:
+  // placed again in the scroll's own frame, so it never trails its column.
+  const scroller = wrapper.querySelector(".table-scroll");
+  scroller?.addEventListener("scroll", replace, { passive: true });
 
   const cellAt = (target: EventTarget | null) => {
     const cell = (target as Element | null)?.closest?.("td, th");
@@ -117,6 +131,7 @@ export function attachGrips(options: {
   };
   const onLeave = () => {
     mouseOver = false;
+    showing = false;
     delete wrapper.dataset.near;
   };
   wrapper.addEventListener("pointermove", onMove);
@@ -148,7 +163,11 @@ export function attachGrips(options: {
 
   let dragging: Axis | null = null;
   // The lift and the slides are rules here, not styles on the rows and
-  // cells: ProseMirror redraws a row whose attributes change.
+  // cells: ProseMirror redraws a row whose attributes change. The rules
+  // change only as the others make room; where the lifted one follows the
+  // pointer is a property on the wrapper (LIFT), each frame of a pull: a
+  // sheet written again restyles the whole window, a frame's work in
+  // WebKit.
   const sheet = wrapper.appendChild(document.createElement("style"));
   const id = `t${Math.random().toString(36).slice(2, 8)}`;
   wrapper.dataset.dragId = id;
@@ -184,58 +203,138 @@ export function attachGrips(options: {
         ? { start: b.y, size: b.h, mid: b.y + b.h / 2 }
         : { start: b.x, size: b.w, mid: b.x + b.w / 2 };
     };
-    const centers = items
-      .filter((_, i) => i !== from)
-      .map((el) => along(el).mid);
-    const mine = along(items[from]!);
+    const spans = items.map(along);
+    const centers = spans.filter((_, i) => i !== from).map((b) => b.mid);
+    const mine = spans[from]!;
     // It stays within the others: never over the head row, or past the end.
-    const first = along(items[0]!);
-    const last = along(items[items.length - 1]!);
+    const first = spans[0]!;
+    const last = spans[spans.length - 1]!;
     const least = first.start - (mine.mid - mine.size / 2);
     const most = last.start + last.size - (mine.mid + mine.size / 2);
     const start = axis === "row" ? e.clientY : e.clientX;
+    // A row pulled near the page's top or bottom scrolls it on, a column
+    // near a wide table's sides the table: what scrolled counts as pulled.
+    const scroller =
+      axis === "row"
+        ? wrapper.closest<HTMLElement>(".editor-scroll")
+        : wrapper.querySelector<HTMLElement>(".table-scroll");
+    const key = axis === "row" ? "scrollTop" : "scrollLeft";
+    const scrolledFrom = scroller?.[key] ?? 0;
+    /** How far it scrolled since the press, in the table's own units. */
+    const scrolledIn = () => (scroller?.[key] ?? 0) - scrolledFrom;
+    // The page scrolls outside the document's zoom, the table inside it.
+    const scrolled = () => scrolledIn() * (axis === "row" ? 1 : zoom);
+    // Where it will land: the others' dashed room, as a pulled block's.
+    const room = document.createElement("div");
+    room.className = "table-drop-room";
+    const across = box(axis === "row" ? rows()[0]! : table);
+    const acrossFrom = Math.max(axis === "row" ? across.x : across.y, 0);
+    const acrossTo =
+      axis === "row"
+        ? Math.min(across.x + across.w, wrapper.clientWidth)
+        : across.y + across.h;
+    room.style[axis === "row" ? "width" : "height"] =
+      `${acrossTo - acrossFrom}px`;
+    room.style[axis === "row" ? "height" : "width"] = `${mine.size}px`;
+    /** The room's start along the axis with it landing at `i`: the others
+     *  between moved aside by its size. */
+    const slot = (i: number) =>
+      i === from
+        ? mine.start
+        : i > from
+          ? spans[i]!.start + spans[i]!.size - mine.size
+          : spans[i]!.start;
+    // A column's room goes with the table's sideways scroll; it stands
+    // outside the scroller.
+    const placeRoom = (i: number) => {
+      room.style.transform =
+        axis === "row"
+          ? `translate(${acrossFrom}px, ${slot(i)}px)`
+          : `translate(${slot(i) - scrolledIn()}px, ${acrossFrom}px)`;
+    };
+    let roomAt = from;
+    // A lifted column's head cell keeps the head row's shade over the
+    // backing that hides what it passes.
+    const head = axis === "col" ? rows()[0]?.children[from] : null;
+    const shade = head ? getComputedStyle(head).backgroundColor : "";
+    const headShade = /^rgba\(.*,\s*0\)$|^transparent$/.test(shade)
+      ? ""
+      : shade;
+    let pointer = { x: e.clientX, y: e.clientY };
     const scope = `.table-wrapper[data-drag-id="${id}"] tbody`;
     const place = (i: number) =>
       axis === "row"
         ? `${scope} > tr:nth-child(${i + 2})`
         : `${scope} > tr > :nth-child(${i + 1})`;
     const translate = axis === "row" ? "translateY" : "translateX";
-    const way = axis === "row" ? "y" : "x";
     const slid = (i: number) => [
       ...document.querySelectorAll<HTMLElement>(place(i)),
     ];
     let to = from;
     // The others' shifts as drawn: a change glides by FLIP, as the rail's.
     let shown = items.map(() => 0);
+    /** Each one's slide (`shiftOf`) and the lifted one's (LIFT) as
+     *  properties the rules read: written once, the frames only set them. */
+    const shiftOf = (i: number) => `--table-shift-${i}`;
+    const rules = () => {
+      const lifted = axis === "row" ? `${place(from)} > *` : place(from);
+      const all = [
+        `${place(from)} { transform: ${translate}(var(${LIFT})); position: relative; z-index: 2; transition: none; }`,
+        `${lifted} { background: var(--doc-bg, var(--ui-bg)); box-shadow: var(--shadow-popover); }`,
+        ...items.flatMap((_, i) =>
+          i === from
+            ? []
+            : [
+                `${place(i)} { transform: ${translate}(var(${shiftOf(i)}, 0px)); }`,
+              ],
+        ),
+      ];
+      if (headShade)
+        all.push(
+          `${scope} > tr:first-child > :nth-child(${from + 1}) { background: linear-gradient(${headShade}, ${headShade}), var(--doc-bg, var(--ui-bg)); }`,
+        );
+      return all.join("\n");
+    };
+    /** The lifted one where the pointer has it (and the page scrolled),
+     *  the others aside, the room where it lands. */
+    const aim = (x: number, y: number) => {
+      // Where it lands goes by the pointer; where it is drawn stays inside.
+      const pulled = ((axis === "row" ? y : x) - start + scrolled()) / zoom;
+      to = passedCount(centers, mine.mid + pulled);
+      const shift = Math.min(most, Math.max(least, pulled));
+      const others = shiftsOf(items.length - 1, from, to, mine.size);
+      const shifts = items.map((_, i) =>
+        i === from ? 0 : others[i < from ? i : i - 1]!,
+      );
+      const moving = shifts.flatMap((by, i) =>
+        by === shown[i] ? [] : slid(i),
+      );
+      const was = shown;
+      shown = shifts;
+      if (to !== roomAt) moving.push(room);
+      const write = () => {
+        if (!sheet.textContent) sheet.textContent = rules();
+        wrapper.style.setProperty(LIFT, `${shift}px`);
+        shifts.forEach((by, i) => {
+          if (by !== was[i]) wrapper.style.setProperty(shiftOf(i), `${by}px`);
+        });
+        if (to !== roomAt) placeRoom((roomAt = to));
+      };
+      if (moving.length) flip(moving, write, MAKE_ROOM);
+      else write();
+      if (axis === "col") placeRoom(roomAt);
+    };
     const handlers = {
       start: () => {
         dragging = axis;
         wrapper.setAttribute("data-dragging", axis);
+        placeRoom(from);
+        wrapper.append(room);
       },
       move: (x: number, y: number) => {
-        // Where it lands goes by the pointer; where it is drawn stays inside.
-        const pulled = ((axis === "row" ? y : x) - start) / zoom;
-        to = passedCount(centers, mine.mid + pulled);
-        const shift = Math.min(most, Math.max(least, pulled));
-        const lifted = axis === "row" ? `${place(from)} > *` : place(from);
-        const rules = [
-          `${place(from)} { transform: ${translate}(${shift}px); position: relative; z-index: 2; transition: none; }`,
-          `${lifted} { background: var(--doc-bg, var(--ui-bg)); box-shadow: var(--shadow-popover); }`,
-        ];
-        const others = shiftsOf(items.length - 1, from, to, mine.size);
-        const shifts = items.map((_, i) =>
-          i === from ? 0 : others[i < from ? i : i - 1]!,
-        );
-        shifts.forEach((by, i) => {
-          if (by) rules.push(`${place(i)} { transform: ${shiftBy(by, way)}; }`);
-        });
-        const moving = shifts.flatMap((by, i) =>
-          by === shown[i] ? [] : slid(i),
-        );
-        shown = shifts;
-        const write = () => (sheet.textContent = rules.join("\n"));
-        if (moving.length) flip(moving, write, MAKE_ROOM);
-        else write();
+        pointer = { x, y };
+        edge.at(axis === "row" ? y : x);
+        aim(x, y);
       },
       end: (_x: number, _y: number, dropped: boolean) => {
         // Where the lifted cells are drawn as the hand lets go.
@@ -245,8 +344,12 @@ export function attachGrips(options: {
           ),
         ];
         const held = cells(from).map((el) => el.getBoundingClientRect());
-        stopFlips(items.flatMap((_, i) => slid(i)));
+        edge.stop();
+        stopFlips([room, ...items.flatMap((_, i) => slid(i))]);
+        room.remove();
         sheet.textContent = "";
+        wrapper.style.removeProperty(LIFT);
+        items.forEach((_, i) => wrapper.style.removeProperty(shiftOf(i)));
         wrapper.removeAttribute("data-dragging");
         dragging = null;
         const table = tableNow();
@@ -275,6 +378,11 @@ export function attachGrips(options: {
         view.focus();
       },
     };
+    const edge = edgeScroll(
+      () => scroller,
+      () => aim(pointer.x, pointer.y),
+      { axis: axis === "row" ? "y" : "x" },
+    );
     if (touch) holdToDrag(e, { lift: handlers.start, ...handlers });
     else trackDrag(e, handlers);
   }
@@ -295,6 +403,7 @@ export function attachGrips(options: {
       wrapper.removeEventListener("pointermove", onMove);
       wrapper.removeEventListener("pointerleave", onLeave);
       resized.disconnect();
+      scroller?.removeEventListener("scroll", replace);
     },
   };
 }

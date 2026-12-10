@@ -3,6 +3,7 @@ import type { Strings } from "../i18n/strings";
 import {
   canExportPdf,
   canExportWithPandoc,
+  canRunExternalAgents,
   hasTextusAi,
   isMobileApp,
 } from "../platform/capabilities";
@@ -46,7 +47,7 @@ export interface SettingsPageDef {
   Page?: ComponentType<SettingsPageProps>;
 }
 
-export type SettingsGroupId = "edit" | "ai";
+export type SettingsGroupId = "look" | "edit" | "ai";
 
 /** The groups pages are listed under: a name and an icon, folded until
  *  opened. */
@@ -54,6 +55,7 @@ export const SETTINGS_GROUPS: Record<
   SettingsGroupId,
   { label: (t: Strings) => string; Icon: ComponentType<{ className?: string }> }
 > = {
+  look: { label: (t) => t.navAppearance, Icon: lucide(Palette, NAV_ICON) },
   edit: { label: (t) => t.navEditing, Icon: lucide(PenLine, NAV_ICON) },
   ai: { label: (t) => t.navAi, Icon: lucide(Sparkles, NAV_ICON) },
 };
@@ -68,8 +70,14 @@ const BUILT_IN: SettingsPageDef[] = [
   },
   {
     id: "look-basic",
-    label: (t) => t.navAppearance,
-    Icon: lucide(Palette, NAV_ICON),
+    group: "look",
+    // The word General's own first group uses: one name for it everywhere.
+    label: (t) => t.generalBasicsLabel,
+  },
+  {
+    id: "look-themes",
+    group: "look",
+    label: (t) => t.extensionsTabThemes,
   },
   // Plugins, themes and skills, then sync: what the app can do and how it
   // reaches the library, ahead of the pages that tune how it writes.
@@ -84,7 +92,7 @@ const BUILT_IN: SettingsPageDef[] = [
     Icon: lucide(Cloud, NAV_ICON),
   },
   {
-    id: "providers",
+    id: "models",
     group: "ai",
     available: ai,
     label: (t) => t.navProvidersModels,
@@ -101,14 +109,21 @@ const BUILT_IN: SettingsPageDef[] = [
     id: "memory",
     group: "ai",
     available: ai,
-    label: (t) => t.navMemorySkills,
+    label: (t) => t.navMemoryProjects,
     Icon: lucide(Brain, NAV_ICON),
+  },
+  {
+    id: "skills",
+    group: "ai",
+    available: ai,
+    label: (t) => t.navSkills,
+    Icon: lucide(Sparkles, NAV_ICON),
   },
   // MCP servers and external agents run on the desktop only.
   {
     id: "mcp",
     group: "ai",
-    available: () => hasTextusAi && !isMobileApp,
+    available: () => hasTextusAi && !isMobileApp && canRunExternalAgents,
     label: (t) => t.navExternalTools,
     Icon: lucide(Wrench, NAV_ICON),
   },
@@ -169,6 +184,30 @@ export function settingsPages(): SettingsPageDef[] {
   return [...BUILT_IN, ...added].filter((p) => p.available?.() ?? true);
 }
 
+/** Where a page is, as a result in the search names it: its group, then
+ *  its own name ("Appearance › Basics"). */
+export function pageTrail(page: SettingsPageDef, t: Strings): string {
+  const group = page.group && SETTINGS_GROUPS[page.group].label(t);
+  return group ? `${group} › ${page.label(t)}` : page.label(t);
+}
+
 export function settingsPage(id: string): SettingsPageDef | undefined {
   return settingsPages().find((p) => p.id === id);
+}
+
+/** Pages in runs, as a phone lists them: a group's pages together under
+ *  its name, and the pages around them in runs of their own. */
+export interface SettingsSection {
+  group?: SettingsGroupId;
+  pages: SettingsPageDef[];
+}
+
+export function settingsSections(pages: SettingsPageDef[]): SettingsSection[] {
+  const sections: SettingsSection[] = [];
+  for (const page of pages) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === page.group) last.pages.push(page);
+    else sections.push({ group: page.group, pages: [page] });
+  }
+  return sections;
 }

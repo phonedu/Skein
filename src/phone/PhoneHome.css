@@ -484,6 +484,7 @@
 .phone-home .tree-empty-title {
   /* The empty state's title is its own size (drawn 20), over a row's 17,
      and follows Interface Text Size like the rest. */
+  /* design: allow — the empty state's 20 drawn title, over a row's 17 */
   font-size: calc(20px * var(--ui-text-scale, 1));
   font-weight: 650;
   color: var(--phone-ink);
@@ -568,6 +569,7 @@
 
 .ph-empty-title {
   /* As the trees' and Today's: one size and weight for every empty state. */
+  /* design: allow — the empty state's 20 drawn title, over a row's 17 */
   font-size: calc(20px * var(--ui-text-scale, 1));
   font-weight: 650;
   color: var(--phone-ink);

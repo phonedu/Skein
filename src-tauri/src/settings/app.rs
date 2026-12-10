@@ -187,7 +187,7 @@ pub fn read_setting(app: &AppHandle, key: &str) -> Option<Value> {
 
 /// Changes settings fields on Rust's own initiative and tells every window,
 /// as settings_patch does (`from` names no window, so every one applies it).
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 pub fn patch_from_backend(app: &AppHandle, patch: Map<String, Value>) -> Option<u64> {
     let stores = app.try_state::<Stores>()?;
     let rev = stores.patch_settings(&patch);
@@ -238,6 +238,8 @@ pub fn boot_script(app: &AppHandle, label: &str) -> (String, Option<tauri::windo
         "label": label,
         // Built without its shadow (editor_windows.rs): the page draws the edge.
         "windows10": windows_10(),
+        // Linux's older renderer: the page skips its large movements.
+        "cpuPaint": crate::linux_renderer::cpu_paint(),
         // Something to open as it starts: its first frame is held back (startup-restore.ts).
         "restoring": crate::launch::window_restores(app, label),
         "detachedTab": detached_tab(app, label),

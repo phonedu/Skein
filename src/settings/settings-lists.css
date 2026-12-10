@@ -90,6 +90,22 @@
   margin-left: 8px;
 }
 
+/* "Show as a button" and its switch, as one control at the line's end. */
+.settings-skill-button {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-secondary);
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+
+.settings-builtin-skill .settings-skill-button input[type="checkbox"] {
+  margin-left: 0;
+}
+
 /* The skills list continues its header row - no hairline between them. */
 .settings-group-body > .settings-skill-list {
   border-top: none;
@@ -305,37 +321,7 @@
   tab-size: 2;
 }
 
-/* Settings › About: the app on its own, centred. */
-.settings-about {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 36px 0 28px;
-  text-align: center;
-}
-
-.settings-about-icon {
-  width: 96px;
-  height: 96px;
-  margin-bottom: 8px;
-}
-
-.settings-about-name {
-  font-size: var(--text-large-title);
-  font-weight: 600;
-  color: var(--ui-text);
-}
-
-.settings-about-version {
-  font-size: var(--text-body);
-  color: var(--ui-muted);
-  cursor: default;
-  user-select: none;
-  -webkit-user-select: none;
-  font-variant-numeric: tabular-nums;
-}
-
+/* About: the links under the card. */
 .settings-about-links {
   display: flex;
   flex-wrap: wrap;
@@ -344,31 +330,10 @@
   margin-top: 16px;
 }
 
-.settings-about .settings-about-link {
-  padding-inline: 16px;
-}
-
 /* Update channel: an ordinary settings row, under the update button. */
 .settings-about-channel {
   width: 100%;
   max-width: 462px;
   margin-top: 8px;
   text-align: start;
-}
-
-/* "Like Textus?" and its share button, under the links. */
-.settings-about-share {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 16px;
-  color: var(--ui-muted);
-}
-
-.settings-about-credit {
-  margin-top: 4px;
-  font-size: var(--text-footnote);
-  color: var(--ui-muted);
 }

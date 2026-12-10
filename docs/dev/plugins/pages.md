@@ -49,6 +49,34 @@ textus.views.registerWebview("jane.board.view", {
   goes out of sight, the moment to `setState` what it should come back to
   (a scroll, a zoom, a filter not yet applied). Writing to the plugin's
   storage belongs there too, not on a timer the page may not live to run.
+- A page told how it is drawn (1.13): `api.view` holds its `zoom`, its
+  text's `scale` and `ratio`, the screen pixels per page pixel to back a
+  canvas at; `api.onDidChangeView(view => …)` runs as they change, before
+  Textus measures the page's height - draw again there, at once, and the
+  block changes size once instead of after a debounced resize. Check for
+  it first (`if (api.onDidChangeView)`) and keep the old way beside it.
+  `api.onWillClose(() => …)` runs as the page goes away: what it sends
+  its plugin there (a save the page was waiting to make) still arrives.
+  A code block's page sized by its content (a table, wide or narrow)
+  says how wide with `api.setContentWidth(px)` (1.13), in its own px,
+  measured on the content: the block is then that wide from the text's
+  left edge - narrower than the text, or on to the page's right edge, as
+  a Markdown table is - and scrolls inside only past that. `null` asks for the text's width
+  again; older Textus ignores it, so check for it first. Two rules keep
+  it still: the width comes from the content alone (a table's columns),
+  never from the frame's width, the page's zoom or how a bar fitted
+  itself - the frame follows the width, so a width that follows the
+  frame changes again with every answer; and the block is never wider
+  than the page's room, so a page with a bar over its content scrolls an
+  element of its own under the bar, never the page itself sideways.
+- A code block's page is told the most its frame is drawn tall, in its
+  own px, as `--block-max-height` on its root (1.13): a page
+  whose content runs longer (a long table) caps itself there with CSS and
+  scrolls inside, so its bar and a table's head stay in sight. Without
+  it the page itself scrolls in its frame. Mark the element that scrolls
+  `data-block-scroll`: Textus then knows how tall the page would be with
+  no limit, and sizes the block at once when the document is zoomed,
+  rather than a frame later, after the page has measured itself again.
 - From 1.3.13 a page may go full screen (`element.requestFullscreen()`);
   Esc leaves it.
 - The theme's colours and sizes are CSS variables that follow the theme
@@ -108,13 +136,13 @@ resolves with the value chosen, or null.
 
 HTML drag and drop doesn't work in a page: the Textus window takes it for
 dropping files, so the cursor shows a copy sign and nothing lands. Drag
-with pointer events instead - `pointerdown`, then `pointermove` and
-`pointerup` on `window` - and swallow the click the release sends.
-Textus's own official plugins share one small helper for this
-(`shared/drag.js` in textus-plugins): `drag.reorder` slides an item along
-its own row (tabs, columns) while the others make way, and `drag.sortable`
-moves it between lists with a lifted copy under the pointer
-(`tx-drag-ghost`; `tx-drag-source` marks where it will land).
+with pointer events instead, or with the page's own `textus.drag`: from
+API 1.12, `drag.track(event, { start, move, end })` follows any press by
+the app's rules (a mouse after 5 px, a finger once held still, Esc puts it
+back, the release's click swallowed); `drag.reorder` (1.7) slides an item
+along its own row (tabs, columns) while the others make way, and
+`drag.sortable` (1.12) moves it between lists with a lifted copy under the
+pointer (`tx-drag-ghost`; `tx-drag-source` marks where it will land).
 A table's row or column takes the editor tables' look: `tx-table-grip` with
 `tx-table-grip-row` or `tx-table-grip-col` is the pill to pull it by, `tx-cell-lifted`
 marks the pulled cells, and `tx-making-room` on the table lets the others

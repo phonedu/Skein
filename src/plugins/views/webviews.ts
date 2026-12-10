@@ -1,6 +1,9 @@
+import { forgetWithTab } from "../../utils/tab-scope";
 import type { Endpoint } from "../host/rpc";
 import { createSubscribers } from "../../utils/store";
-import { keepFresh } from "../../utils/keep-fresh";
+import { BoundedCache } from "../../utils/bounded-cache";
+import { DEADLINES } from "../deadlines";
+import { holdsMemory, mapSize } from "../../utils/memory-table";
 
 /**
  * The webviews plugins have open, by id. A webview's state is kept by its
@@ -21,16 +24,28 @@ export interface WebviewRecord {
   resource?: string;
   /** The frame's channel, while one is connected. */
   endpoint: Endpoint | null;
-  /** Messages posted before the frame connected. */
-  outbox: unknown[];
+  /** The messages posted to the page, each sent once it is connected, in
+   *  the order posted. */
+  posted: Promise<void>;
+  /** Let go by what showed it, its page still closing (`closingWebview`). */
+  gone?: boolean;
 }
 
 const records = new Map<string, WebviewRecord>();
 const states = new Map<string, unknown>();
 /** Code blocks' states apart, the latest few: a key per block ever drawn,
  *  none of which a tab's closing forgets. */
-const blockStates = new Map<string, unknown>();
-const BLOCK_STATES_KEPT = 500;
+const blockStates = new BoundedCache<string, unknown>({
+  name: "plugin views: block states",
+  // Each small: the count bounds it first.
+  maxEntries: 500,
+  maxBytes: 512 * 1024,
+  weigh: (key, state) =>
+    key.length * 2 + (typeof state === "string" ? state.length * 2 : 256),
+  release: "never",
+});
+holdsMemory("plugin views: records", () => mapSize(records, () => 0));
+holdsMemory("plugin views: states", () => mapSize(states, () => 0));
 const subscribers = createSubscribers();
 
 function changed() {
@@ -61,7 +76,7 @@ export function createWebview(
     html: null,
     resource,
     endpoint: null,
-    outbox: [],
+    posted: Promise.resolve(),
   };
   records.set(record.id, record);
   changed();
@@ -74,11 +89,11 @@ export function webview(id: string): WebviewRecord | undefined {
 
 /** The webview shown under `key` (a tab's id, a view's), if any. */
 export function webviewForKey(key: string): WebviewRecord | undefined {
-  return [...records.values()].find((r) => r.key === key);
+  return [...records.values()].find((r) => r.key === key && !r.gone);
 }
 
 export function webviewsOf(plugin: string): WebviewRecord[] {
-  return [...records.values()].filter((r) => r.plugin === plugin);
+  return [...records.values()].filter((r) => r.plugin === plugin && !r.gone);
 }
 
 export function setWebviewHtml(id: string, html: string): void {
@@ -95,26 +110,34 @@ export function setWebviewTitle(id: string, title: string): void {
   changed();
 }
 
-/** Posts to the frame, or keeps it for when the frame connects. */
+/** Posts to the page once its frame is connected. */
 export function postToWebview(id: string, message: unknown): void {
   const record = records.get(id);
   if (!record) return;
-  if (record.endpoint) record.endpoint.notify("message", { message });
-  else record.outbox.push(message);
+  record.posted = record.posted
+    .then(() => whenConnected(id))
+    .then((endpoint) => endpoint?.notify("message", { message }));
 }
 
-/** The webview's frame once it is connected; null when it isn't within
- *  `ms`, or the webview goes. */
-function whenConnected(id: string, ms: number): Promise<Endpoint | null> {
-  const now = records.get(id)?.endpoint;
-  if (now) return Promise.resolve(now);
+/** The webview's frame once it is connected; null when the webview goes,
+ *  or `deadline` (as Date.now() counts) passes first. */
+function whenConnected(
+  id: string,
+  deadline = Infinity,
+): Promise<Endpoint | null> {
+  const record = records.get(id);
+  if (!record || record.endpoint)
+    return Promise.resolve(record?.endpoint ?? null);
   return new Promise((resolve) => {
     const done = (endpoint: Endpoint | null) => {
       clearTimeout(timer);
       stop();
       resolve(endpoint);
     };
-    const timer = setTimeout(() => done(null), ms);
+    const timer =
+      deadline === Infinity
+        ? undefined
+        : setTimeout(() => done(null), deadline - Date.now());
     const stop = subscribeWebviews(() => {
       const record = records.get(id);
       if (!record) done(null);
@@ -128,16 +151,14 @@ function whenConnected(id: string, ms: number): Promise<Endpoint | null> {
 export async function webviewPicture(
   id: string,
   theme: "light" | "dark",
-  ms = 10_000,
+  ms = DEADLINES.picture,
 ): Promise<string | null> {
-  const started = Date.now();
-  const endpoint = await whenConnected(id, ms);
+  const deadline = Date.now() + ms;
+  const endpoint = await whenConnected(id, deadline);
   if (!endpoint) return null;
-  const left = ms - (Date.now() - started);
-  const answer = await Promise.race([
-    endpoint.call("export", { theme }).catch(() => null),
-    new Promise((resolve) => setTimeout(() => resolve(null), left)),
-  ]);
+  const answer = await endpoint
+    .call("export", { theme }, { deadline })
+    .catch(() => null);
   return typeof answer === "string" ? answer : null;
 }
 
@@ -145,9 +166,6 @@ export function webviewConnected(id: string, endpoint: Endpoint | null): void {
   const record = records.get(id);
   if (!record) return;
   record.endpoint = endpoint;
-  if (endpoint)
-    for (const message of record.outbox.splice(0))
-      endpoint.notify("message", { message });
   changed();
 }
 
@@ -159,13 +177,50 @@ export function setWebviewState(key: string, state: unknown): void {
   const block = [...records.values()].some(
     (r) => r.key === key && r.kind === "codeBlock",
   );
-  if (block) keepFresh(blockStates, key, state, BLOCK_STATES_KEPT);
-  else states.set(key, state);
+  if (block) blockStates.set(key, state);
+  else {
+    // A tab's page closed for good: its state goes with it.
+    const tabId = key.startsWith(TAB) ? key.slice(TAB.length) : null;
+    if (tabId && !forgetWithTab(tabId, "webview", () => states.delete(key)))
+      return;
+    states.set(key, state);
+  }
 }
 
-/** A tab's page closed for good: its state goes with it. */
-export function forgetTabWebviewState(tabId: string): void {
-  states.delete(`tab:${tabId}`);
+/** The key a tab's own page keeps its state by. */
+const TAB = "tab:";
+
+/** The pages whose frames are closing, by webview: done once what each
+ *  said as it went has reached its plugin. */
+const closing = new Map<string, Promise<unknown>>();
+
+/** Webview `id`'s page is closing until `done`: the webview is let go
+ *  only then, so a last save the page sends on its way out still finds
+ *  it, at the plugin too. */
+export function closingWebview(id: string, done: Promise<unknown>): void {
+  const settled = done.catch(() => {});
+  closing.set(id, settled);
+  void settled.then(() => {
+    if (closing.get(id) === settled) closing.delete(id);
+  });
+}
+
+/** Let go of webview `id` once its page has closed: `release` at once if
+ *  none is closing. The record is gone from lookups meanwhile. */
+export function releaseWebview(
+  id: string,
+  release: (record: WebviewRecord) => void,
+): void {
+  const record = records.get(id);
+  if (!record) return;
+  record.gone = true;
+  const done = closing.get(id);
+  const remove = () => {
+    const removed = removeWebview(id);
+    if (removed) release(removed);
+  };
+  if (done) void done.then(remove);
+  else remove();
 }
 
 /** Forgets a webview; its state stays with its key. */

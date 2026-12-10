@@ -16,7 +16,7 @@ import type {
 } from "./ipc-ai-types";
 export { IpcError } from "./ipc-call";
 export * from "./ipc-plugins";
-export type { InstalledPlugin } from "./bindings/plugins";
+export type { InstalledPlugin_Serialize as InstalledPlugin } from "./bindings/plugins";
 export type { UpdateChannel } from "./update-channel";
 export {
   fs,
@@ -48,17 +48,11 @@ export {
   windowBarIpc,
 } from "./ipc-app";
 export {
-  type WindowBounds,
   BACKGROUND_STATUS,
   type CliStatus,
   type DefaultEditorStatus,
 } from "./bindings/app";
-export {
-  type CustomEndpointConfig,
-  type CustomEndpointEdit,
-  auth,
-  imageHostAuth,
-} from "./ipc-auth";
+export { type CustomEndpointConfig, auth, imageHostAuth } from "./ipc-auth";
 export {
   AI_CANCELLED,
   type GeneratedImageData,

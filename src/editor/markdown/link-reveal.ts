@@ -17,10 +17,11 @@ import {
   type RevealState,
 } from "../reveal-state";
 import { showDocImage } from "../images/image-plugin";
-import { isImeKeyEvent } from "../keys/ime";
+import { isImeKey } from "../../utils/ime";
 import { stateWithLiveSelection } from "../live-selection";
 import { labelParts, type LabelPart } from "./link-label";
 import { LINK } from "./link-source";
+import { writesInto } from "../changed-ranges";
 import {
   destRange,
   encodedRuns,
@@ -69,25 +70,14 @@ function labelsOf(sources: readonly string[]): Set<string> {
   );
 }
 
-/** Whether `tr` changed a definition's line, before or after its steps. */
-function touchesDefinition(tr: Transaction): boolean {
-  const inRange = (doc: ProseNode, from: number, to: number) => {
-    let hit = false;
-    doc.nodesBetween(from, Math.min(to, doc.content.size), (node) => {
-      hit ||= node.isTextblock && node.firstChild?.type.name === DEFINITION;
-      return !hit && !node.isTextblock;
-    });
-    return hit;
-  };
-  return tr.steps.some((step, i) => {
-    let hit = false;
-    step.getMap().forEach((oldFrom, oldTo, newFrom, newTo) => {
-      hit ||=
-        inRange(tr.docs[i], oldFrom, oldTo) ||
-        inRange(tr.docs[i + 1] ?? tr.doc, newFrom, newTo);
-    });
-    return hit;
-  });
+/** A textblock that is a `[ref]: url` definition's line. */
+const isDefinitionLine = (node: ProseNode) =>
+  node.isTextblock && node.firstChild?.type.name === DEFINITION;
+
+/** Whether `tr` changed a definition's line, before or after its steps:
+ *  what it wrote, worked out once per transaction (doc-index.ts). */
+export function touchesDefinition(tr: Transaction): boolean {
+  return writesInto(tr, isDefinitionLine);
 }
 
 /** Each label's parts, kept while it is drawn: labels repeat and rarely
@@ -414,7 +404,7 @@ export function createLinkRevealPlugin(docPath: () => string | null) {
             typeBesideDecodedLink(view, event as InputEvent),
         },
         handleKeyDown(view, event) {
-          if (isImeKeyEvent(view, event)) return false;
+          if (isImeKey(event, view)) return false;
           if (event.key === "Enter") {
             enterInLink(view);
             return false;

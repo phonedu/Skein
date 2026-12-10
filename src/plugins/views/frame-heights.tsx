@@ -1,42 +1,69 @@
-import { keepFresh } from "../../utils/keep-fresh";
+import type { CSSProperties } from "react";
+import { BoundedCache } from "../../utils/bounded-cache";
 // How tall each plugin block's page last said it was, by the block's widget
-// key: the block made again (its tab reopened, scrolled back to) starts at
-// that height instead of growing from nothing, then 120px, to it.
+// key, and at which zoom of the document: the block made again (its tab
+// reopened, scrolled back to) starts at that height instead of growing from
+// nothing, then 120px, to it - at the zoom it is drawn at now.
 
-/** How many blocks' heights are kept. */
-const HEIGHTS_KEPT = 500;
-
-const heights = new Map<string, number>();
-
-export function rememberFrameHeight(key: string, height: number): void {
-  keepFresh(heights, key, height, HEIGHTS_KEPT);
+/** A page's height in screen px with no limit on it, measured with the
+ *  document at `zoom`. */
+export interface FrameRoom {
+  height: number;
+  zoom: number;
 }
 
-/** The height `key`'s page last reported, if it has. */
-export function frameHeight(key: string): number | undefined {
-  return heights.get(key);
+const rooms = new BoundedCache<string, FrameRoom>({
+  name: "plugin frames: heights",
+  // Each small: the count bounds it first.
+  maxEntries: 500,
+  maxBytes: 64 * 1024,
+  weigh: (key) => 80 + key.length * 2,
+  release: "never",
+});
+
+export function rememberFrameRoom(key: string, room: FrameRoom): void {
+  rooms.set(key, room);
+}
+
+/** The room `key`'s page last reported, if it has. */
+export function frameRoom(key: string): FrameRoom | undefined {
+  return rooms.get(key);
+}
+
+/** `room` as it is with the document at `zoom`: a frame made now is told
+ *  that zoom, and is drawn out of the zoom its room names. */
+export function roomAt(room: FrameRoom, zoom: number): FrameRoom {
+  return { height: (room.height * zoom) / (room.zoom || 1), zoom };
+}
+
+/** The variables a block's frame, and its room while it has none, are
+ *  sized by (plugin-code-blocks.css): its height grows with the document's
+ *  zoom from the one it was measured at, in the same style pass as the
+ *  text around it, until the page measures itself again. */
+export function roomStyle(room: FrameRoom | undefined): Record<string, string> {
+  return room
+    ? { "--frame-h": `${room.height}px`, "--frame-zoom": String(room.zoom) }
+    : {};
 }
 
 /** Sized as the frame it stands for (plugin-code-blocks.css). */
 const FRAME_ROOM_CLASS = "plugin-frame-room";
 
-/** The frame's room while it is made: what its page last reported, else
- *  the stylesheet's first height. */
+/** The frame's room while it is made, before React draws the block. */
 export function framePlaceholder(key: string): HTMLElement {
   const room = document.createElement("div");
   room.className = FRAME_ROOM_CLASS;
-  const height = frameHeight(key);
-  if (height !== undefined) room.style.height = `${height}px`;
+  for (const [name, value] of Object.entries(roomStyle(frameRoom(key))))
+    room.style.setProperty(name, value);
   return room;
 }
 
 /** `framePlaceholder`, drawn by React (while the block's page is loaded). */
 export function FramePlaceholder({ heightKey }: { heightKey: string }) {
-  const height = frameHeight(heightKey);
   return (
     <div
       className={FRAME_ROOM_CLASS}
-      style={height === undefined ? undefined : { height }}
+      style={roomStyle(frameRoom(heightKey)) as CSSProperties}
     />
   );
 }

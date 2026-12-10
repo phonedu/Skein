@@ -10,6 +10,12 @@ body {
   background: var(--ui-bg);
 }
 
+/* What stacks inside the app stays inside it: the window's layers
+   (engine/tokens/layers.ts) are over all of it, in their own order. */
+#root {
+  isolation: isolate;
+}
+
 /* The window never scrolls as a whole. `clip`, not `hidden`: a hidden box
    still scrolls to focused content. No rubber band either. */
 html,
@@ -58,7 +64,9 @@ body {
 }
 
 :root:not([data-window-chrome="mobile"]) .app-shell[data-sidebar="open"] {
-  --sidebar-column: var(--sidebar-width, 260px);
+  grid-template-columns:
+    var(--sidebar-width, 260px) minmax(0, 1fr)
+    var(--right-column);
 }
 
 /* A tablet or an unfolded fold (600dp and over) is the desktop's shape:

@@ -23,13 +23,13 @@ import {
 import {
   canAutoUpdate,
   canExportPdf,
-  canLinkSponsor,
   canToggleFullscreen,
   canUseWindows,
   hasDocumentsList,
   hasTextusAi,
   isDesktopApp,
   isMobileApp,
+  isPlayground,
 } from "../../platform/capabilities";
 /**
  * The app-drawn menu, as data, for windows with no native menu bar. Entries
@@ -59,6 +59,7 @@ export type NativeMenuId =
   | "find-next"
   | "insert-link"
   | "copy-as-plain-text"
+  | "copy-as-html"
   | "paste-as-plain-text"
   | "toggle-source-mode"
   | "view-mode-default"
@@ -88,7 +89,6 @@ export type NativeMenuId =
   | `toggle-mark:${string}`
   | `help-doc:${string}`
   | "help-community"
-  | "help-sponsor"
   | "help-report"
   | "help-tutorials"
   | "manage-plugins"
@@ -200,23 +200,26 @@ export interface RecentLists {
 
 export const NO_RECENTS: RecentLists = { files: [], folders: [] };
 
-/** Entries this platform leaves out: the sponsor link on iOS, whose store
- *  rules keep payment outside the app from being linked to, and on an
- *  iPad what it can't do (windows, quitting, updating itself, Textus AI)
- *  and what About leaves to the desktop (the welcome, a problem report). */
+/** Entries this platform leaves out: on an iPad what it can't do
+ *  (windows, quitting, updating itself, Textus AI) and what About leaves
+ *  to the desktop (the welcome, a problem report). */
 const LEFT_OUT: Record<string, boolean> = {
   "toggle-agent-panel": !hasTextusAi,
   "help-doc:agent": !hasTextusAi,
   "help-doc:welcome": !isDesktopApp,
   "help-report": !isDesktopApp,
-  "help-sponsor": !canLinkSponsor,
   "new-window": !canUseWindows,
   "close-window": !canUseWindows,
   quit: !canUseWindows,
   "check-updates": !canAutoUpdate,
   "export-pdf": !canExportPdf,
   fullscreen: !canToggleFullscreen,
+  // The playground's one folder is always open: closing it left nothing to open.
+  "close-folder": isPlayground,
 };
+
+/** Whether the item `id` is left out of this platform's menu. */
+export const leftOutOfMenu = (id: string): boolean => !!LEFT_OUT[id];
 
 /** Entries that stay off unless something is open or on. */
 const DISABLED: Record<string, (checks: MenuChecks) => boolean> = {

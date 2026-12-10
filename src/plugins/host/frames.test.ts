@@ -57,9 +57,45 @@ describe("a webview's page", () => {
     );
   });
 
+  it("is drawn at its zoom from its first paint, ahead of a style of its own", () => {
+    const zoomed = (html: string) =>
+      webviewDocument(html, {
+        themeCss: "",
+        dark: false,
+        frameHosts: [],
+        language: "en",
+        l10n: {},
+        zoom: 1.5,
+      });
+    expect(zoomed("<p>x</p>")).toMatch(/<html[^>]* style="zoom: 1.5;"/);
+    expect(
+      zoomed('<html style="color: red"><head></head><body>x</body></html>'),
+    ).toMatch(/<html style="zoom: 1.5; color: red"/);
+    expect(page("<p>x</p>")).toMatch(/<html lang="de" data-theme="light">/);
+  });
+
   it("keeps a language the page names itself", () => {
     expect(page('<html lang="ja"><body>x</body></html>')).toMatch(
       /<html lang="ja"/,
     );
+  });
+});
+
+describe("a webview page's scroll bars", () => {
+  it("show while it scrolls by the window's own rule, not a copy of it", async () => {
+    const pageKit = (await import("./runtime/page-kit.js?raw")).default;
+    expect(pageKit).not.toMatch(/is-scrolling/);
+    const page = webviewDocument("<p>x</p>", {
+      themeCss: "",
+      dark: false,
+      frameHosts: [],
+      language: "en",
+      l10n: {},
+    });
+    const script = /\(function revealScrollBars[\s\S]*?\)\("\*"\);/.exec(page);
+    expect(script).not.toBeNull();
+    new Function(script![0])();
+    document.dispatchEvent(new Event("scroll"));
+    expect(document.documentElement.classList).toContain("is-scrolling");
   });
 });

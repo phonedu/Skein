@@ -27,22 +27,16 @@ window.__textusBoot = function (boot, themeCss) {
   // The settings' values as the frontend has them (prefs/appearance-tables.json).
   var tables = boot.tables || {};
 
-  // The system's text size and the bounds of its steps: Android's font
-  // scale, iOS's body text; null on a desktop.
-  function systemSize(root) {
+  // The system's text size, as a factor, and the bounds of its steps; null
+  // on a desktop. The iOS and Android apps set it before this script
+  // (src/platform/native-viewport.ts).
+  function systemSize() {
     var sizes = tables.uiSystemSizes || {};
-    if (window.TextusAndroid && window.TextusAndroid.fontScale)
-      return { size: window.TextusAndroid.fontScale(), bounds: sizes.android };
-    var ios =
-      /^(iPhone|iPad|iPod)/.test(navigator.platform) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (!ios || !sizes.ios) return null;
-    var probe = document.createElement("span");
-    probe.style.font = "-apple-system-body";
-    root.appendChild(probe);
-    var size = parseFloat(window.getComputedStyle(probe).fontSize);
-    root.removeChild(probe);
-    return size > 0 ? { size: size, bounds: sizes.ios } : null;
+    var told = window.__textusNative;
+    if (!told || !told.fontScale) return null;
+    var android = /android/i.test(navigator.userAgent);
+    var bounds = android ? sizes.android : sizes.ios;
+    return bounds ? { size: told.fontScale, bounds: bounds } : null;
   }
 
   function apply(root) {
@@ -83,7 +77,7 @@ window.__textusBoot = function (boot, themeCss) {
       settings.uiSizeFollowsSystem === true ||
       (settings.uiSizeFollowsSystem === undefined &&
         (settings.uiTextScale === undefined || settings.uiTextScale === 1));
-    var system = follows ? systemSize(root) : null;
+    var system = follows ? systemSize() : null;
     if (system !== null) {
       var bounds = system.bounds;
       var at = 0;
@@ -95,6 +89,10 @@ window.__textusBoot = function (boot, themeCss) {
       root.style.setProperty("--ui-text-scale", String(scale));
       root.setAttribute("data-ui-size", tables.uiSizeNames[step]);
     }
+    // The sidebar's text at the interface's size (ui-sizes.css;
+    // apply-appearance.ts sets the same).
+    if (settings.sidebarText === "same")
+      root.setAttribute("data-sidebar-text", "same");
     // The reader's document size and spacing (DOC_TEXT_SIZES and
     // DOC_LINE_HEIGHTS in prefs/settings-types.ts; apply-appearance.ts).
     if (typeof settings.docTextSize === "number") {

@@ -6,12 +6,15 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import { focusLost, focusQuietly } from "./focus-return";
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useCloseOnOutsideClick } from "../../utils/hooks/useCloseOnOutsideClick";
 import { usePlacement } from "./usePlacement";
 import { ActionSheet } from "./ActionSheet";
 import { usePhoneLayout } from "./usePhoneLayout";
 import { usePresenceProps, usePresenceState } from "../motion/usePresence";
+import { endListExits } from "./SelectMenu";
 import { isMenuGroup, menuHost, MenuPanel } from "./menu-panel";
 import "./ContextMenu.css";
 
@@ -137,9 +140,7 @@ function PointerMenu({
   const [typing] = useState(() => (inline && !keyboard ? typingIn() : null));
   const close = useCallback(() => {
     onClose();
-    const at = document.activeElement;
-    if (typing?.isConnected && (!at || at === document.body))
-      typing.focus({ preventScroll: true });
+    if (typing?.isConnected && focusLost()) focusQuietly(typing);
   }, [onClose, typing]);
   const ref = useCloseOnOutsideClick<HTMLDivElement>(
     close,
@@ -159,6 +160,7 @@ function PointerMenu({
   } as CSSProperties;
 
   useFocusReturn(ref, keyboard, open);
+  useOpening(inline, keyboard);
 
   // Out of its opener: an ancestor's clip (a tab row's) would cut it.
   return createPortal(
@@ -172,17 +174,22 @@ function PointerMenu({
       style={{ ...pos, ...origin }}
       label={heading}
       heading={heading && <div className="context-menu-heading">{heading}</div>}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        // Closed here: the document's listener is re-armed a tick after
-        // each render, and an Escape in that gap was lost.
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      }}
     />,
     menuHost(anchor),
   );
+}
+
+/** As it opens: a menu or list still on its way out goes now, as this one
+ *  replaces it; and on a phone the menu takes the focus from a field, so
+ *  the keyboard goes down and nothing typed lands behind the menu. */
+function useOpening(
+  inline: boolean | undefined,
+  keyboard: boolean | undefined,
+) {
+  useLayoutEffect(() => {
+    endListExits();
+    if (inline && !keyboard) (document.activeElement as HTMLElement)?.blur?.();
+  }, [inline, keyboard]);
 }
 
 /** Opened from the keyboard, the first item takes the focus, and closing
@@ -198,11 +205,8 @@ function useFocusReturn(
   );
   const giveBack = useCallback(() => {
     const at = document.activeElement;
-    if (
-      opener?.isConnected &&
-      (!at || at === document.body || ref.current?.contains(at))
-    )
-      opener.focus({ preventScroll: true });
+    if (opener?.isConnected && (focusLost() || ref.current?.contains(at)))
+      focusQuietly(opener);
   }, [opener, ref]);
   useEffect(() => {
     if (!opener) return;

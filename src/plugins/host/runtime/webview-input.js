@@ -27,7 +27,7 @@ window.addEventListener(
       return;
     }
     event.preventDefault();
-    send("zoomWheel", {
+    input("zoomWheel", {
       deltaY: event.deltaY,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
@@ -53,7 +53,7 @@ window.addEventListener("contextmenu", function (event) {
     return;
   }
   if (!event.defaultPrevented && !field)
-    send("contextMenu", { x: event.clientX, y: event.clientY });
+    input("contextMenu", { x: event.clientX, y: event.clientY });
   event.preventDefault();
 });
 function selectedIn(field) {
@@ -111,7 +111,7 @@ function editText(field, action) {
 // for a pinch. A page that zooms itself (a PDF, a canvas) keeps the whole
 // pinch; else it zooms the document.
 function gesture(type, event, scale) {
-  send("zoomGesture", {
+  input("zoomGesture", {
     type: type,
     scale: scale,
     x: event.clientX,
@@ -163,7 +163,6 @@ window.addEventListener("gestureend", function (event) {
   if (pinch.owner === "window") gesture("gestureend", event, event.scale);
   pinch = null;
 });
-
 // Android's web view turns two fingers' pinch into neither gesture events
 // nor a ctrl+wheel: their spread is offered to the page as the same steps.
 // A page that doesn't zoom itself is left the touch. WebKit, with gesture

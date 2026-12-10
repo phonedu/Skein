@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import en from "../../i18n/locales/en";
 import zh from "../../i18n/locales/zh";
 import {
-  COOLDOWN_MS,
   MAX_CHOICES,
   answer,
   choicesFor,
@@ -14,9 +13,10 @@ import {
   suggestion,
   type ChoiceLog,
 } from "./revision-learning";
+import { LEARNING_COOLDOWN_MS } from "../../utils/timing";
 
 const QUOTES = "swap\t「」\t“”";
-const DAY = COOLDOWN_MS;
+const DAY = LEARNING_COOLDOWN_MS;
 
 /** A log of `kind` decisions: [taken, proposal] each, a minute apart. */
 function logOf(decisions: [boolean, string][], kind = QUOTES): ChoiceLog {
@@ -188,7 +188,7 @@ describe("describeKind", () => {
       zh.learnSuggestion
         .replace("{what}", zhText.what)
         .replace("{rule}", zhText.rule),
-    ).toBe("你多次拒绝了把「」改成“”的修改。要记住吗：保留「」，不要改成“”。");
+    ).toBe("你多次拒绝了把「」改成“”的修订。要记住吗：保留「」，不要改成“”。");
     expect(
       describeKind({ type: "swap", from: "utilize", to: "use" }, en),
     ).toEqual({

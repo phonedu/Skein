@@ -51,8 +51,10 @@
   white-space: nowrap;
 }
 
-.agent-asset-card-badge:hover {
-  background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+@media (any-hover: hover) {
+  .agent-asset-card-badge:hover {
+    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  }
 }
 
 .agent-asset-card-result {

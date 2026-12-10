@@ -11,6 +11,7 @@ import {
 } from "./table-edits";
 import { runTableAction, tableLayoutItems } from "../editor-menu-tables";
 import type { Strings } from "../../i18n/strings";
+import { standIn } from "../../utils/stand-in";
 
 afterEach(closeViews);
 
@@ -125,8 +126,7 @@ describe("the table's keys and pastes", () => {
 
   it("iOS's own new line at a line's end before a table is refused, leaving prosemirror's Enter", async () => {
     const t = await openView(`line\n\n${ROWS}`);
-    const input = (t.view as unknown as { input: { lastIOSEnter: number } })
-      .input;
+    const input = standIn<{ input: { lastIOSEnter: number } }>(t.view).input;
     const enter = () => {
       input.lastIOSEnter = Date.now();
       const event = new InputEvent("beforeinput", {
@@ -157,6 +157,24 @@ describe("the table's keys and pastes", () => {
     );
     t.press("Backspace");
     expect(body(t)).toEqual(["| 2 | y |"]);
+  });
+
+  it("Shift and an arrow at the table's edge keep the picked cells", async () => {
+    const t = await openView(ROWS);
+    const { CellSelection } = await import("@milkdown/kit/prose/tables");
+    const cell = (text: string) => {
+      const $at = t.view.state.doc.resolve(t.caretAt(text));
+      return $at.before($at.depth - 1);
+    };
+    const picked = CellSelection.create(t.view.state.doc, cell("1"), cell("y"));
+    t.view.dispatch(t.view.state.tr.setSelection(picked));
+    // The browser's own Shift+arrow would make it a line of text in a cell.
+    for (const key of ["Shift+ArrowRight", "Shift+ArrowDown"])
+      expect(t.press(key)).toBe(true);
+    expect(t.view.state.selection.eq(picked)).toBe(true);
+    t.press("Shift+ArrowLeft");
+    expect(t.view.state.selection).toBeInstanceOf(CellSelection);
+    expect(t.view.dom.querySelectorAll(".selectedCell")).toHaveLength(2);
   });
 
   it("a copied row pastes in as a new row under the caret's", async () => {

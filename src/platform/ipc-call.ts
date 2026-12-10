@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isDesktopApp } from "./capabilities";
+import { errorText } from "../utils/error-text";
 import { aiRequestsAllowed } from "./ai-gate";
 import { TEXTUS_AI_OFF as AI_OFF } from "./bindings/ai";
 import { commands as aiCommands } from "./bindings/ai";
@@ -24,9 +25,7 @@ export class IpcError extends Error {
   readonly command: string;
   readonly cause: unknown;
   constructor(command: string, cause: unknown) {
-    super(
-      `${command}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
+    super(`${command}: ${errorText(cause)}`);
     this.name = "IpcError";
     this.command = command;
     this.cause = cause;
@@ -107,11 +106,16 @@ export function desktopActionCommand<K extends Command>(
       );
 }
 
-export async function call<T>(command: string, args?: object): Promise<T> {
+export async function call<T>(
+  command: string,
+  args?: object | Uint8Array | string,
+  options?: { headers: Record<string, string> },
+): Promise<T> {
   try {
     return await invoke<T>(
       command,
       args as Record<string, unknown> | undefined,
+      options,
     );
   } catch (err) {
     throw new IpcError(command, err);

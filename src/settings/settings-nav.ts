@@ -1,5 +1,6 @@
 import type { SearchEntry } from "./settings-search";
 import { createSubscribers } from "../utils/store";
+import { askProviders } from "./provider-target";
 
 /**
  * Settings on the desktop: one dialog floating over the window (the board
@@ -63,10 +64,32 @@ export interface SettingsPageRequest {
   jump?: SearchEntry;
 }
 
+/** Page ids that are a place on another page now: the deep link `providers`
+ *  opens Models, scrolled to its Providers group. */
+const MOVED: Record<string, { page: string; ask: () => void }> = {
+  providers: { page: "models", ask: askProviders },
+};
+
+/** The page a request for `page` shows, asking for the place on it if the id
+ *  moved. The window calls it for each request, so every sender of the event
+ *  (code, tests) gets the same. */
+export function resolveSettingsPage(page: string): string {
+  const moved = MOVED[page];
+  moved?.ask();
+  return moved?.page ?? page;
+}
+
 export function openSettingsPage(page: string, jump?: SearchEntry): void {
   window.dispatchEvent(
     new CustomEvent<SettingsPageRequest>(OPEN_SETTINGS_PAGE_EVENT, {
       detail: { page, jump },
     }),
   );
+}
+
+/** "Connect…" on a model row: Models, at the Providers group, with
+ *  `provider` selected. */
+export function showProvider(provider: string): void {
+  askProviders(provider);
+  openSettingsPage("providers");
 }

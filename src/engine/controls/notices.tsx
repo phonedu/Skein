@@ -1,6 +1,11 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { Overlay } from "./Overlay";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ListMotion } from "../motion/flip";
 import "./notices.css";
 import { createSubscribers } from "../../utils/store";
+import { NOTICE_MS } from "../../utils/timing";
+import { ACTION_NOTICE_MS } from "../../utils/timing";
+import { NOTICE_AFTER_HOLD_MS } from "../../utils/timing";
 
 /** Short notes at the bottom of the window that go by themselves, and
  *  progress bars for slow work: what a plugin says without stopping the user.
@@ -22,9 +27,6 @@ interface Notice {
   onGone?: () => void;
 }
 
-/** How long a note stays: long enough to read a line, or to act on one. */
-const NOTICE_MS = 4500;
-const ACTION_NOTICE_MS = 12000;
 /** At most this many at once; an older one gives way. */
 const MAX_SHOWN = 3;
 
@@ -61,9 +63,6 @@ function hold(id: number) {
   clearTimeout(timers.get(id));
   timers.delete(id);
 }
-
-/** What a note has left once the pointer moves off it. */
-const AFTER_HOLD_MS = 1500;
 
 function add(notice: Omit<Notice, "id">): number {
   // Said again while showing: the one note stays, its time starts over.
@@ -163,108 +162,93 @@ export function endProgress(id: number): void {
   remove(id, false);
 }
 
-/** Mounted once per window, by App. A note that goes plays its exit out
- *  first: it is kept for the animation's length after the store dropped
- *  it (`--dur-base`, motion-moves.css motion-sink-out). */
-const EXIT_MS = 200;
-
 export function NoticeHost() {
   const [shown, setShown] = useState<Notice[]>(notices);
-  const [retiring, setRetiring] = useState<Notice[]>([]);
-  useEffect(() => {
-    let seen = notices;
-    return shownNow.subscribe((next, instant) => {
-      const gone = seen.filter((n) => !next.some((m) => m.id === n.id));
-      seen = next;
-      // A note culled for room is not one that went by itself: it is gone
-      // on this frame, not kept to fade.
-      const leaving = gone.filter((n) => !instant.includes(n.id));
-      if (leaving.length) {
-        setRetiring((current) => [
-          ...current.filter((n) => !leaving.some((g) => g.id === n.id)),
-          ...leaving,
-        ]);
-        const ids = new Set(leaving.map((n) => n.id));
-        setTimeout(
-          () => setRetiring((current) => current.filter((n) => !ids.has(n.id))),
-          EXIT_MS,
-        );
-      }
-      setShown(next);
-    });
-  }, []);
-  const rows = [...shown, ...retiring];
-  if (!rows.length) return null;
-  const leaving = new Set(retiring.map((n) => n.id));
+  const stack = useRef<HTMLDivElement>(null);
+  useEffect(() => shownNow.subscribe(setShown), []);
+  // Kept while empty: the last note to go plays its exit in it. A live
+  // status only while it holds notes: a copy on its way out (aria-hidden,
+  // inert) is never one, so exactly one status shows with a note, none
+  // without.
+  const live = shown.length > 0;
   return (
-    <div className="notice-stack" role="status" aria-live="polite">
-      {rows.map((notice) => (
-        <div
-          key={notice.id}
-          className="notice floating-surface"
-          data-tone={notice.tone}
-          data-state={leaving.has(notice.id) ? "closing" : undefined}
-          aria-hidden={leaving.has(notice.id) || undefined}
-          onMouseEnter={
-            notice.progress || leaving.has(notice.id)
-              ? undefined
-              : () => hold(notice.id)
-          }
-          onMouseLeave={
-            notice.progress || leaving.has(notice.id)
-              ? undefined
-              : () => arm(notice.id, AFTER_HOLD_MS)
-          }
-        >
-          <div className="notice-text">
-            {notice.source && (
-              <span className="notice-source">{notice.source}</span>
+    <Overlay layer="toast">
+      <div
+        ref={stack}
+        className="notice-stack"
+        role={live ? "status" : undefined}
+        aria-live={live ? "polite" : undefined}
+        aria-hidden={live ? undefined : true}
+      >
+        {/* A note gone sinks out where it was while the others close up. */}
+        <ListMotion
+          ids={shown.map((notice) => String(notice.id))}
+          container={stack}
+          ghostClass="notice-leaving"
+        />
+        {shown.map((notice) => (
+          <div
+            key={notice.id}
+            data-flip-id={notice.id}
+            className="notice floating-surface"
+            data-tone={notice.tone}
+            onMouseEnter={notice.progress ? undefined : () => hold(notice.id)}
+            onMouseLeave={
+              notice.progress
+                ? undefined
+                : () => arm(notice.id, NOTICE_AFTER_HOLD_MS)
+            }
+          >
+            <div className="notice-text">
+              {notice.source && (
+                <span className="notice-source">{notice.source}</span>
+              )}
+              <span>{notice.text}</span>
+              {notice.progress?.message && (
+                <span className="notice-detail">{notice.progress.message}</span>
+              )}
+            </div>
+            {notice.action && (
+              <button
+                type="button"
+                className="notice-cancel"
+                onClick={notice.action.run}
+              >
+                {notice.action.label}
+              </button>
             )}
-            <span>{notice.text}</span>
-            {notice.progress?.message && (
-              <span className="notice-detail">{notice.progress.message}</span>
+            {notice.onCancel && notice.cancelLabel && (
+              <button
+                type="button"
+                className="notice-cancel"
+                onClick={() => notice.onCancel?.()}
+              >
+                {notice.cancelLabel}
+              </button>
+            )}
+            {/* Under the words and their buttons, the bar across. */}
+            {notice.progress && (
+              <div
+                className={`tx-progress notice-bar${notice.progress.fraction === null ? " is-indeterminate" : ""}`}
+                style={
+                  notice.progress.fraction === null
+                    ? undefined
+                    : ({ "--value": notice.progress.fraction } as CSSProperties)
+                }
+                role="progressbar"
+                aria-label={notice.text}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  notice.progress.fraction === null
+                    ? undefined
+                    : Math.round(notice.progress.fraction * 100)
+                }
+              />
             )}
           </div>
-          {notice.action && (
-            <button
-              type="button"
-              className="notice-cancel"
-              onClick={notice.action.run}
-            >
-              {notice.action.label}
-            </button>
-          )}
-          {notice.onCancel && notice.cancelLabel && (
-            <button
-              type="button"
-              className="notice-cancel"
-              onClick={() => notice.onCancel?.()}
-            >
-              {notice.cancelLabel}
-            </button>
-          )}
-          {/* Under the words and their buttons, the bar across. */}
-          {notice.progress && (
-            <div
-              className={`tx-progress notice-bar${notice.progress.fraction === null ? " is-indeterminate" : ""}`}
-              style={
-                notice.progress.fraction === null
-                  ? undefined
-                  : ({ "--value": notice.progress.fraction } as CSSProperties)
-              }
-              role="progressbar"
-              aria-label={notice.text}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={
-                notice.progress.fraction === null
-                  ? undefined
-                  : Math.round(notice.progress.fraction * 100)
-              }
-            />
-          )}
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </Overlay>
   );
 }

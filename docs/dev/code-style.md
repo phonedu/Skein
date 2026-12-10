@@ -2,7 +2,11 @@
 
 The rules the code keeps, each with what checks it. `npm run check` runs
 every script named here; a rule marked _review_ has no script, and a
-maintainer looks for it in the pull request. Formatting is Prettier,
+maintainer looks for it in the pull request. The interface's rules are one
+table in `scripts/check-design.mjs`, with one allow-list format (`path`,
+`folder/` or `path:name`, each with why); rules that read the source's text
+and are written as tests are in `scripts/rules/` (`npx vitest run
+scripts/rules`), part of `npm test`. Formatting is Prettier,
 rustfmt and `.editorconfig`, so it is never worth discussing.
 
 ## Where code goes
@@ -23,6 +27,9 @@ menus, motion) are in
 | At most 500 lines a file                      | `check-code-shape.mjs`                |
 | At most 8 hooks a component or custom hook    | `check-code-shape.mjs`                |
 | No provider id compared outside its adapter   | `check-code-shape.mjs`                |
+| No `any`; a double cast says why              | ESLint, `check-code-shape.mjs`        |
+| Product timings in one table                  | `check-code-shape.mjs`                |
+| Engine quirks registered by file and symbol   | `check-quirks.mjs`                    |
 | No import cycles                              | `check-cycles.mjs`                    |
 | No copied run of code instead of a shared one | `check-duplicates.mjs`                |
 | No unused file, export or dependency          | `knip`                                |
@@ -40,6 +47,21 @@ beside the module once they would push it past the limit; inline tests
 count towards the module's lines. The line limit has no exceptions. The
 hook list holds the custom hooks that were over 8 when the check began to
 count them; it only shrinks, and nothing is added to it.
+
+**No `any`; a double cast says why.** A value whose shape is not known is
+`unknown`, narrowed where it is read. `as unknown as` is for what the
+compiler can't be told - a library's private field, a half-built value -
+with the reason after `// cast:` on its line or just above. What a dev or
+test build puts on `window` is typed once in `src/dev/dev-window.d.ts`
+(a spec's own scratch values in `e2e/window.d.ts`), so tests read
+`window.__devFs` with no cast; a unit test's partial fake goes through
+`standIn<T>()` (`src/utils/stand-in.ts`).
+
+**Product timings in one table.** How long a hold, a rest before work, a
+notice or a wait lasts is a decision about the product: it is a constant
+in `src/utils/timing.ts` with a comment on why it is that long, shared by
+everything that means the same thing. A timer that only waits for
+something else to happen first is not a timing: wait for that event.
 
 **8 hooks a component.** A component reads its feature's state and draws
 it. Past 8 hooks it is doing several things: each concern becomes a hook
@@ -68,11 +90,12 @@ model; a second copy kept in sync by hand is a bug waiting to happen
 
 | Rule                                                                      | Checked by                                    |
 | ------------------------------------------------------------------------- | --------------------------------------------- |
-| Colours, shadows, radii from tokens; spacing on the 4-point grid          | `check-design-values.mjs`                     |
-| Text sizes from the type scale (`--text-*`)                               | `check-text-sizes.mjs`                        |
-| Sizes set from script follow the interface size                           | `check-sizes.mjs`                             |
-| The window frame is laid out by the engine, never read back from the page | `check-layout-reads.mjs`                      |
-| Text fields are rounded rectangles, not capsules                          | `check-field-shapes.mjs`                      |
+| Colours, shadows, radii from tokens; spacing on the 4-point grid          | `check-design.mjs` (design values)            |
+| Text sizes from the type scale (`--text-*`)                               | `check-design.mjs` (text sizes)               |
+| Sizes set from script follow the interface size                           | `check-design.mjs` (sizes)                    |
+| The window frame is laid out by the engine, never read back from the page | `check-design.mjs` (layout reads)             |
+| Text fields are rounded rectangles, not capsules                          | `check-design.mjs` (field shapes)             |
+| A hover tint only on devices that hover; a press tints with a token       | `check-design.mjs` (hover)                    |
 | Nothing new in the startup chunk                                          | the build (`vite.startup-budget.ts`, 1.25 MB) |
 | Every control has a name; keyboard works                                  | `e2e/a11y.spec.ts`, _review_                  |
 

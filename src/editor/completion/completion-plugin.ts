@@ -6,7 +6,7 @@ import {
 } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { isImeKeydown } from "../../utils/ime";
+import { afterComposition, isImeKey } from "../../utils/ime";
 import { wikilinksIn } from "../markdown/wikilink";
 import { LINK } from "../markdown/link-source";
 import {
@@ -74,9 +74,7 @@ export function pickedText(
   return tr.setSelection(TextSelection.create(tr.doc, end)).scrollIntoView();
 }
 
-export function createCompletionPlugin(
-  docPath: () => string | null = () => null,
-) {
+export function createCompletionPlugin(docPath: () => string | null) {
   return $prose(
     () =>
       new Plugin({
@@ -111,7 +109,7 @@ export function createCompletionPlugin(
         props: {
           handleKeyDown(view, event) {
             if (
-              isImeKeydown(event) ||
+              isImeKey(event) ||
               event.metaKey ||
               event.ctrlKey ||
               event.altKey
@@ -128,10 +126,9 @@ export function createCompletionPlugin(
             },
             // What an input method committed is matched once it is in.
             compositionend(view) {
-              setTimeout(() => {
-                if (!view.isDestroyed && !view.composing)
-                  completionViews.get(view)?.refresh();
-              }, 0);
+              afterComposition(() => {
+                if (!view.isDestroyed) completionViews.get(view)?.refresh();
+              });
               return false;
             },
           },

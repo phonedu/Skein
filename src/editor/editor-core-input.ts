@@ -34,6 +34,7 @@ import { createTypewriterPlugin } from "./modes/typewriter-plugin";
 import { zenFocusPlugin } from "./modes/zen-focus-plugin";
 import { createPlaceholderPlugin } from "./placeholder-plugin";
 import { findReplacePlugin } from "./find/find-replace-plugin";
+import { searchLandingPlugin } from "./find/search-landing";
 import { lazyBlocksPlugin } from "./lazy/lazy-blocks-editor";
 import { readOnlyPlugin } from "./read-only-plugin";
 import { resolveStrings } from "../i18n/strings";
@@ -77,7 +78,7 @@ export function withEditorInput(editor: Editor, env: CoreEnv): Editor {
       .use(listener)
       // The block keys: after the inline ones above (enclosures, autopairs,
       // headings, callouts), ahead of the preset keymaps, which Milkdown adds
-      // last. The order is pinned in editor-extensions.test.ts.
+      // last. The order is pinned in scripts/rules/editor-extensions.test.ts.
       .use(
         editing(
           blockKeysPlugin({
@@ -94,6 +95,7 @@ export function withEditorInput(editor: Editor, env: CoreEnv): Editor {
       .use(editing(blockJoinPlugin))
       .use(editing(inlineSourcePlugin))
       .use(editing(findReplacePlugin))
+      .use(searchLandingPlugin)
       // A long document's blocks out of sight are placeholders.
       .use(lazyBlocksPlugin)
       .use(readOnlyPlugin)

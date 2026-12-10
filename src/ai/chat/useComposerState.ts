@@ -26,6 +26,8 @@ import { explainError } from "../../utils/error-explain";
 import { blobToBase64 } from "../../utils/blob-base64";
 import { clipboardFiles } from "../../editor/images/pasted-files";
 import { basename } from "../../utils/path";
+import { growComposer } from "./composer-grow";
+import type { AiPreset } from "./quick-ask/ai-presets";
 
 /** The composer's state, one hook per concern. */
 
@@ -38,9 +40,12 @@ export function useComposerInput(handle?: Ref<ChatComposerHandle | null>) {
   // Escape closes a picker for the input as it stands; typing reopens it.
   const [dismissedInput, setDismissedInput] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // A one-click action handed in, sent once the skills are known.
+  const [askedPreset, setAskedPreset] = useState<AiPreset | null>(null);
   useImperativeHandle(
     handle,
     () => ({
+      sendPreset: setAskedPreset,
       restore: (text: string) => {
         setInput((now) => (now.trim() ? `${text}\n\n${now}` : text));
         inputRef.current?.focus();
@@ -53,11 +58,19 @@ export function useComposerInput(handle?: Ref<ChatComposerHandle | null>) {
     [],
   );
 
+  // Fitted at once the first time; after that it grows line by line.
+  const fitted = useRef(false);
   useLayoutEffect(() => {
-    if (inputRef.current) fitComposer(inputRef.current);
+    const el = inputRef.current;
+    if (!el) return;
+    if (fitted.current) growComposer(el, fitComposer);
+    else fitComposer(el);
+    fitted.current = true;
   }, [input]);
 
   return {
+    askedPreset,
+    setAskedPreset,
     input,
     setInput,
     pickerIndex,
@@ -262,21 +275,12 @@ export function useProjectFiles(
   return projectFiles;
 }
 
-/** The composer's box as tall as its text, within its least and most
- *  (its CSS, or the height its top edge was dragged to). */
-export function fitComposer(el: HTMLTextAreaElement) {
-  el.style.height = "auto";
-  let needed = el.scrollHeight;
-  el.style.height = `${needed}px`;
-  // scrollHeight is an integer, so the height can land a hair short of the
-  // line box and WebKit then clips the caret (worst with CJK). One
-  // correction pass fits whatever the font does.
-  if (el.scrollHeight > el.clientHeight) {
-    needed += el.scrollHeight - el.clientHeight;
-    el.style.height = `${needed}px`;
-  }
-  // Scrolling only once the content outgrows the box, or an empty input
-  // draws scrollbars.
-  const max = parseFloat(getComputedStyle(el).maxHeight);
-  el.style.overflowY = needed > max ? "auto" : "hidden";
+/** The composer's box as tall as its text, within its least and most:
+ *  its hidden copy (chat-composer.css) takes the text, or the hint while
+ *  there is none, and CSS sizes the box from it. */
+function fitComposer(el: HTMLTextAreaElement) {
+  const wrap = el.parentElement;
+  if (!wrap) return;
+  wrap.dataset.value = el.value;
+  wrap.toggleAttribute("data-empty", !el.value);
 }

@@ -1,12 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
-import { absoluteIn, isInside, parentDir } from "../utils/path";
-import { FILE_CREATED_EVENT, FILE_WRITTEN_EVENT } from "../utils/events";
-import { type SearchScope } from "./file-search";
+import { useRevealAsked } from "./tree-reveal";
+import {
+  searchScope,
+  setSearchScope,
+  subscribeSearchScope,
+} from "./file-search";
+import { useSettings } from "../prefs/SettingsContext";
+import { migrateTreeHidden } from "../prefs/tree-hidden-migration";
 import { getUiState } from "../storage/ui-state";
 import { type TreeSort } from "./tree-shared";
 import { TREE_REFRESH_EVENT, TREE_SORT_EVENT } from "./tree-view-events";
 import { OpenFolders, useDiskWatch } from "./useDiskWatch";
+import { treeListings } from "./tree-listings";
 
 /** What the file tree shows - its order, its filter, the folders' contents -
  *  and keeping it fresh as files change on disk, from plugins or elsewhere. */
@@ -15,11 +28,8 @@ function savedSort(): TreeSort {
   return getUiState("fileTreeSort") === "modified" ? "modified" : "name";
 }
 
-function savedScope(): SearchScope {
-  return getUiState("fileSearchScope") === "documents" ? "documents" : "all";
-}
-
-/** What the tree shows: its sort, its scope (every file or documents), and
+/** What the tree shows: its sort, its scope (every file, documents or
+ *  Markdown, shared with the file search), and
  *  `generation`, bumped by Refresh to remount every node and re-index.
  *  `reload` re-reads only the folders named and opens them; `refresh`
  *  re-reads them as they are. */
@@ -32,13 +42,25 @@ function useFolderCounts() {
   return [counts, bumpAll] as const;
 }
 
-export function useTreeView(base: string) {
+/** Whether the tree lists dot names: a setting, so Settings and the tree's
+ *  menu change the same value; a view state older builds kept comes along. */
+function useShowHidden(): boolean {
+  const { settings } = useSettings();
+  useEffect(() => {
+    void migrateTreeHidden();
+  }, []);
+  return settings.showHiddenFiles;
+}
+
+export function useTreeView(
+  root: string,
+  treeRef: RefObject<HTMLElement | null>,
+) {
   const [generation, setGeneration] = useState(0);
+  const memory = useTreeMemory(root, generation, treeRef);
   const [sort, setSort] = useState<TreeSort>(savedSort);
-  const [scope, setScope] = useState<SearchScope>(savedScope);
-  const [showHidden, setShowHidden] = useState(
-    () => getUiState("fileTreeHidden") === "1",
-  );
+  const scope = useSyncExternalStore(subscribeSearchScope, searchScope);
+  const showHidden = useShowHidden();
   const [versions, reload] = useFolderCounts();
   // The file page's header asks from outside the tree (the ⋯ menu); the
   // choice is already kept in ui-state by the caller.
@@ -55,36 +77,40 @@ export function useTreeView(base: string) {
       window.removeEventListener(TREE_REFRESH_EVENT, onRefresh);
     };
   }, []);
-  const changes = useFolderChanges(base);
-  // Collapse All: every folder below the root folds, as `versions` stood.
-  const [collapsed, setCollapsed] = useState<Record<string, number>>({});
-  const collapseAll = useCallback(
-    () => setCollapsed({ ...versions }),
-    [versions],
-  );
+  const changes = useFolderChanges();
+  const { collapsed, collapseAll } = useCollapseAll(versions);
   return {
     generation,
     setGeneration,
     sort,
     setSort,
     scope,
-    setScope,
+    setScope: setSearchScope,
     showHidden,
-    setShowHidden,
     versions,
     reload,
     ...changes,
     collapsed,
     collapseAll,
+    ...memory,
   };
 }
 
+/** Collapse All: every folder below the root folds, as `versions` stood. */
+function useCollapseAll(versions: Record<string, number>) {
+  const [collapsed, setCollapsed] = useState<Record<string, number>>({});
+  const collapseAll = useCallback(
+    () => setCollapsed({ ...versions }),
+    [versions],
+  );
+  return { collapsed, collapseAll };
+}
+
 /** What changed the folders apart from the tree's own doing - another
- *  app on disk, a plugin - and the folders open, which the disk watch
- *  follows. */
-function useFolderChanges(base: string) {
+ *  app on disk, a plugin, another window - and the folders open, which
+ *  the backend follows (useDiskWatch). */
+function useFolderChanges() {
   const [stale, refresh] = useFolderCounts();
-  usePluginWrites(base, refresh);
   const [openFolders] = useState(() => new OpenFolders());
   const refreshed = useDiskWatch(openFolders, refresh);
   return { stale, refresh, refreshed, openFolders };
@@ -96,36 +122,30 @@ function bump(counts: Record<string, number>, dirs: string[]) {
   return next;
 }
 
-/** What a plugin wrote, moved or trashed, and a picture the app saved,
- *  shows in the folders it touched,
- *  read again together a moment later. `base` is the opened folder, which a
- *  plugin's relative paths are in. */
-function usePluginWrites(base: string, refresh: (...dirs: string[]) => void) {
-  useEffect(() => {
-    const dirs = new Set<string>();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onWritten = (e: Event) => {
-      const path = (e as CustomEvent<unknown>).detail;
-      if (typeof path !== "string") return;
-      const full = absoluteIn(base, path);
-      for (
-        let dir = parentDir(full);
-        dir && (dir === base || isInside(dir, base));
-        dir = parentDir(dir)
-      )
-        dirs.add(dir);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        refresh(...dirs);
-        dirs.clear();
-      }, 150);
-    };
-    window.addEventListener(FILE_WRITTEN_EVENT, onWritten);
-    window.addEventListener(FILE_CREATED_EVENT, onWritten);
-    return () => {
-      window.removeEventListener(FILE_WRITTEN_EVENT, onWritten);
-      window.removeEventListener(FILE_CREATED_EVENT, onWritten);
-      clearTimeout(timer);
-    };
-  }, [base, refresh]);
+/** Numbers each tree shown, for `session`. */
+let shown = 0;
+
+/** What the tree of `root` keeps while it is not shown: its open folders
+ *  and where it was scrolled to, put back as it shows again. `session`
+ *  changes each time it is shown or Refreshed (`generation`). */
+function useTreeMemory(
+  root: string,
+  generation: number,
+  treeRef: RefObject<HTMLElement | null>,
+) {
+  const [mount] = useState(() => ++shown);
+  useLayoutEffect(() => {
+    const scroller = treeRef.current?.closest<HTMLElement>(".sidebar-body");
+    if (!scroller) return;
+    scroller.scrollTop = treeListings.scrollOf(root);
+    const keep = () => treeListings.keepScroll(root, scroller.scrollTop);
+    scroller.addEventListener("scroll", keep, { passive: true });
+    return () => scroller.removeEventListener("scroll", keep);
+  }, [root, treeRef]);
+  // Then a row asked for from outside (a tab's Reveal in File Tree).
+  useRevealAsked(treeRef);
+  return {
+    session: `${mount}.${generation}`,
+    openMemory: treeListings.openIn(root),
+  };
 }

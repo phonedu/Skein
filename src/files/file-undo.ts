@@ -1,10 +1,7 @@
 import { fs } from "../platform/ipc";
+import { isError } from "../utils/error-text";
 import type { CopyNaming } from "../platform/bindings/files";
-import {
-  announceFileCreated,
-  FILE_WRITTEN_EVENT,
-  sendAppEvent,
-} from "../utils/events";
+import { announceFileCreated } from "../utils/events";
 import { farEntries } from "../platform/far-files";
 import { unsavedAtOrUnder } from "../registry/open-documents";
 import type { TextEdit } from "./move-links";
@@ -58,7 +55,7 @@ type UndoOutcome =
   | { done: false; reason: UndoRefusal; paths: string[] };
 
 /** What a stamp reads from the disk. */
-export type StampFiles = Pick<typeof fs, "fileMtimeMs" | "listDir">;
+export type StampFiles = Pick<typeof fs, "diskState" | "listDir">;
 
 /** What undoing reaches: the disk, the Trash, the open tabs. */
 interface UndoContext {
@@ -87,8 +84,9 @@ export async function stampOf(
   files: StampFiles = fs,
 ): Promise<string | null> {
   if (!isDir) {
-    const ms = await files.fileMtimeMs(path);
-    return ms === null ? null : `${ms}`;
+    // Its version: the same file, unwritten since.
+    const state = await files.diskState(path);
+    return state.kind === "present" ? state.version : null;
   }
   const lines: string[] = [];
   const walk = async (dir: string, rel: string) => {
@@ -109,7 +107,7 @@ export async function stampOf(
 
 /** Whether something is at `path`. */
 export const exists = async (path: string, files: StampFiles = fs) =>
-  (await files.fileMtimeMs(path).catch(() => null)) !== null;
+  (await files.diskState(path).catch(() => null))?.kind === "present";
 
 /** What sending paths to the Trash did: where the Trash keeps each that
  *  went (null when it doesn't say), and why the next one didn't go. */
@@ -146,6 +144,40 @@ export async function trashEach(
   };
 }
 
+/** `rows` to the Trash; a drive with no Trash refusing one, `ask` (given
+ *  the rows from it on) whether to delete for good, once. Only rows that
+ *  refused go for good: the rest still go to the Trash, as a batch can
+ *  span a share and a disk that has one. */
+export async function trashOrDeleteRefused(
+  rows: readonly { path: string; isDir: boolean }[],
+  trash: (paths: readonly string[], forGood: boolean) => Promise<Trashing>,
+  ask: (rest: readonly { path: string; isDir: boolean }[]) => Promise<boolean>,
+): Promise<Awaited<ReturnType<typeof trashEach>>> {
+  let { trashed, known, failed } = await trashEach(rows, (paths) =>
+    trash(paths, false),
+  );
+  let rest = rows;
+  let asked = false;
+  while (failed && isError(failed.error, "noTrash")) {
+    const refused = failed.path;
+    rest = rest.slice(rest.findIndex((r) => r.path === refused));
+    if (!asked && !(await ask(rest))) return { trashed, known, failed: null };
+    asked = true;
+    const done = await trash([refused], true);
+    if (!done.places.length)
+      return { trashed, known, failed: { path: refused, error: done.error } };
+    rest = rest.slice(1);
+    // Gone for good, as asked: no refusal left to tell.
+    failed = null;
+    if (!rest.length) break;
+    const next = await trashEach(rest, (paths) => trash(paths, false));
+    trashed = [...trashed, ...next.trashed];
+    known &&= next.known;
+    failed = next.failed;
+  }
+  return { trashed, known, failed };
+}
+
 /** `path` copied into the folder `into`, named as `naming` says: the
  *  folder read again, the tree and search told (a folder as one moved in,
  *  a file as one made), and the copy as a made entry to undo, when its
@@ -159,8 +191,7 @@ export async function copyIn(
 ): Promise<{ copy: string; made: MadeEntry | null }> {
   const copy = await fs.copyEntry(path, into, naming);
   reload(into);
-  if (isDir) sendAppEvent(FILE_WRITTEN_EVENT, copy);
-  else announceFileCreated(copy);
+  if (!isDir) announceFileCreated(copy);
   const stamp = await stampOf(copy, isDir).catch(() => null);
   return { copy, made: stamp === null ? null : { path: copy, isDir, stamp } };
 }

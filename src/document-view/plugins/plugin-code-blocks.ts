@@ -23,10 +23,9 @@ import {
 import { $prose } from "@milkdown/kit/utils";
 import { cachedDocument } from "../../editor/markdown/doc-markdown";
 import { touchesNode } from "../../editor/changed-ranges";
-import {
-  drawWhileNear,
-  stopDrawing,
-} from "../../editor/lazy/draw-when-visible";
+import { scopedWidget } from "../../editor/scoped-view";
+import type { Scope } from "../../utils/scope";
+import { drawWhileNear } from "../../editor/lazy/draw-when-visible";
 import { currentStrings } from "../../i18n/current";
 import {
   codeBlockFrameless,
@@ -38,7 +37,7 @@ import {
 import type { CodeBlockSeen } from "../../plugins/manager";
 import { PluginCodeBlock } from "../../plugins/views/plugin-views";
 import { framePlaceholder } from "../../plugins/views/frame-heights";
-import { holdOnResize } from "../../engine/controls/scroll-hold";
+import { watchSize } from "../../engine/scroll/scroll-owner";
 import { setDrawnBlocks } from "../../export/drawn-blocks";
 import "./plugin-code-blocks.css";
 import { markChangeSource } from "../../editor/change-source";
@@ -55,6 +54,7 @@ import {
   pluginName,
   pluginsSnapshot,
 } from "../../plugins/store/plugin-records";
+import { PLUGIN_CODE_REST_MS } from "../../utils/timing";
 
 /** What a folded block says it is: its plugin's name. */
 function blockName(plugin: string): string {
@@ -77,8 +77,6 @@ const HIDDEN_SOURCE_CLASS = "plugin-code-source-hidden";
 const OPEN_SOURCE_CLASS = "plugin-code-source-open";
 /** Narrower than this, a plugin's block (a database's table) is crowded. */
 const NARROW_COLUMN = 480;
-/** How long typing pauses before a drawn block is told its new source. */
-const TELL_MS = 300;
 
 /** A drawn block's widget, while it is in the document. */
 interface Drawn {
@@ -128,14 +126,14 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
         // its own state (the view a database block shows) and fold.
         const widget = `${docPath.current ?? ""}\n${plugin}:${language}:${n}`;
         out.push(
-          Decoration.widget(
+          scopedWidget(
             end,
-            (view, getPos) => draw(view, getPos, plugin, language, widget),
+            (view, getPos, scope) =>
+              draw(view, getPos, scope, plugin, language, widget),
             {
               side: 1,
               key: widget,
               destroy: (node) => {
-                stopDrawing(node);
                 resizeHolds.get(node)?.();
                 resizeHolds.delete(node);
                 const gone = drawn.get(widget);
@@ -155,6 +153,7 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
     function draw(
       view: EditorView,
       getPos: () => number | undefined,
+      scope: Scope,
       plugin: string,
       language: string,
       widget: string,
@@ -177,6 +176,13 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
           el.toggleAttribute("data-wide", next.wide);
         }
         layout = next;
+      };
+      // As wide as its page's content asks, from the text's left edge on
+      // to the page's right one (plugin-code-blocks.css).
+      const fitWidth = (width: number | null) => {
+        el.toggleAttribute("data-want-width", width !== null);
+        if (width === null) el.style.removeProperty("--frame-want");
+        else el.style.setProperty("--frame-want", `${width}px`);
       };
       const initial = blockAt(ctx, view, getPos, language);
       if (initial) lay(layoutOf(initial.meta));
@@ -211,16 +217,12 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
       // it (its state kept through setWebviewState).
       drawWhileNear(
         el,
+        scope,
         view.dom,
         () => {
           // Let go and drawn again, its room comes back first.
           holder.replaceChildren(framePlaceholder(widget));
-          // Watched from this size on: the change from the size it was held
-          // at as it came near is held by the drawing itself.
-          stopHold = holdOnResize(holder, {
-            scroller: () => el.closest(".editor-scroll"),
-            byHand: () => false,
-          });
+          stopHold = watchSize(holder);
           const root = createRoot(holder);
           const render = () => {
             const seen = blockAt(ctx, view, getPos, language);
@@ -232,6 +234,7 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
                 widget,
                 seen,
                 zoom: layout.zoom,
+                fitWidth,
                 setSource: (source: string) => setSource(view, getPos, source),
               }),
             );
@@ -255,7 +258,7 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
       clearTimeout(timer);
       timer = setTimeout(() => {
         for (const block of drawn.values()) block.render();
-      }, TELL_MS);
+      }, PLUGIN_CODE_REST_MS);
     };
 
     function blockAt(
@@ -339,10 +342,15 @@ export function pluginCodeBlocks(docPath: { readonly current: string | null }) {
         const stop = onCodeBlockLanguages(() =>
           view.dispatch(view.state.tr.setMeta(key, true)),
         );
+        let done: HTMLElement | null = null;
         return {
           update(_view, prevState) {
             if (drawn.size && !prevState.doc.eq(view.state.doc)) tell();
-            placeDone(view);
+            done = placeDone(
+              view,
+              key.getState(view.state)?.open ?? null,
+              done,
+            );
           },
           destroy() {
             stop();
@@ -446,16 +454,26 @@ function removeBlock(view: EditorView, getPos: () => number | undefined) {
 }
 
 /** The opened source's way back to its drawing (Esc does the same): last
- *  of the code block's own tools, at their right. */
-function placeDone(view: EditorView) {
-  for (const actions of view.dom.querySelectorAll<HTMLElement>(
-    ".code-block-actions",
-  )) {
-    const open = !!actions.closest(`.${OPEN_SOURCE_CLASS}`);
-    const button = actions.querySelector(".plugin-code-done");
-    if (open && !button) actions.append(doneButton(view));
-    else if (!open && button) button.remove();
-  }
+ *  of the code block's own tools, at their right. Only the open block has
+ *  it, found by its place: a look through the whole page for every
+ *  block's tools cost each keystroke in a long document. `open` is the
+ *  block's start; returns the button, given back next time as `placed`. */
+export function placeDone(
+  view: EditorView,
+  open: number | null,
+  placed: HTMLElement | null,
+): HTMLElement | null {
+  const block = open === null ? null : view.nodeDOM(open);
+  const actions =
+    block instanceof HTMLElement && block.classList.contains(OPEN_SOURCE_CLASS)
+      ? block.querySelector<HTMLElement>(".code-block-actions")
+      : null;
+  if (placed && placed.parentElement === actions) return placed;
+  placed?.remove();
+  if (!actions) return null;
+  const button = doneButton(view);
+  actions.append(button);
+  return button;
 }
 
 function doneButton(view: EditorView): HTMLElement {

@@ -1,11 +1,10 @@
+import { afterComposition } from "../../utils/ime";
 import { $prose, $remark } from "@milkdown/kit/utils";
 import { Plugin, TextSelection } from "@milkdown/kit/prose/state";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { TYPEWRITER_HOLD } from "../modes/typewriter-plugin";
-import { BRACKET_COMPOSITION_DELAY_MS } from "../keys/bracket-autopair-plugin";
-
-const CHECKBOX_HIT_WIDTH = 24;
+import { taskAt } from "./task-box";
 
 /**
  * Reads `- [ ] ` with nothing after the box as an empty task item, which is
@@ -53,9 +52,9 @@ export const remarkEmptyTaskItems = $remark(
 );
 
 /**
- * Draws nothing itself (CSS draws the checkbox) but toggles `checked` when
- * the box area is pressed. On mousedown, default cancelled, so the caret
- * doesn't move and Typewriter Mode doesn't scroll another item under the
+ * Draws nothing itself (CSS draws the checkbox, out in the list's margin)
+ * but toggles `checked` when the box's reach is pressed (task-box.ts). On
+ * mousedown, default cancelled, so the caret doesn't move and Typewriter Mode doesn't scroll another item under the
  * pointer; TYPEWRITER_HOLD keeps it from recentring after the edit.
  */
 export const taskListClickPlugin = $prose(
@@ -66,12 +65,8 @@ export const taskListClickPlugin = $prose(
           mousedown(view, event) {
             if (event.button !== 0) return false;
             const target = event.target as HTMLElement | null;
-            const li = target?.closest(
-              'li[data-item-type="task"]',
-            ) as HTMLElement | null;
+            const li = target && taskAt(target, event.clientX, event.clientY);
             if (!li || !view.dom.contains(li)) return false;
-            const rect = li.getBoundingClientRect();
-            if (event.clientX - rect.left > CHECKBOX_HIT_WIDTH) return false;
 
             let $pos;
             try {
@@ -231,8 +226,8 @@ export const cjkTaskInputPlugin = $prose(
           // read back in and a committed 【 has its 】.
           compositionend(view, event) {
             const committed = event.data ?? "";
-            setTimeout(() => {
-              if (view.composing || view.isDestroyed) return;
+            afterComposition(() => {
+              if (view.isDestroyed) return;
               const { $from } = view.state.selection;
               if ($from.parent.type.name !== "paragraph") return;
               // The 】 of a box made at its paired 【】, as above.
@@ -252,7 +247,7 @@ export const cjkTaskInputPlugin = $prose(
                 view.state.doc.textBetween($from.pos, $from.end()),
                 $from.pos,
               );
-            }, BRACKET_COMPOSITION_DELAY_MS + 10);
+            });
             return false;
           },
         },

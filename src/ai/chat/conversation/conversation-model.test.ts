@@ -54,6 +54,7 @@ const { setWindowTabs } = await import("../../../engine/layout/store");
 const { openConversationTab, setConversationOpener } =
   await import("../conversation-tabs");
 const { IpcError, AI_CANCELLED } = await import("../../../platform/ipc");
+const { commentCalls } = await import("../comment-args");
 const { addAgents } = await import("../../../plugins/contributions/agents");
 const { aiState } = await import("../../../plugins/ai-state");
 
@@ -193,6 +194,39 @@ describe("a conversation's model", () => {
     expect(model.scope).toBe("/notes");
   });
 
+  it("keeps a note marked done as done, so it isn't placed again when the document opens", () => {
+    const note = (call_id: string): AgentTurn => ({
+      kind: "ToolCall",
+      call_id,
+      name: "add_comment",
+      arguments: JSON.stringify({ anchor: "One", comment: "Why?" }),
+    });
+    const model = modelAt({ docPath: "/loose/a.md" });
+    model.restore("c1", [
+      { kind: "User", text: "看看" },
+      note("n1"),
+      note("n2"),
+    ]);
+    saveConversation.mockClear();
+    model.actions.markNotesDone(["n1"]);
+    const saved = saveConversation.mock.calls.at(-1)?.[0] as {
+      turns: AgentTurn[];
+    };
+    expect(saved.turns[1]).toMatchObject({ call_id: "n1", done: true });
+    // Read back as the document opens again: only the other note is left.
+    const reopened = modelAt({ docPath: "/loose/a.md" });
+    reopened.restore("c1", saved.turns);
+    expect(
+      commentCalls(reopened.snapshot().history, { open: true }).map(
+        (c) => c.id,
+      ),
+    ).toEqual(["n2"]);
+    // Nothing new to mark: not saved again.
+    saveConversation.mockClear();
+    model.actions.markNotesDone(["n1"]);
+    expect(saveConversation).not.toHaveBeenCalled();
+  });
+
   it("with no document sends the empty one, to the folder alone", async () => {
     const model = modelAt();
     await model.actions.send(NO_DOCUMENT, "一");
@@ -241,6 +275,28 @@ describe("a conversation's model", () => {
     expect(await model.actions.retry()).toEqual(reply("一"));
     expect(model.snapshot().error).toBeNull();
     expect(model.snapshot().retryable).toBeNull();
+  });
+
+  it("keeps the tool calls made before a failure, with the error", async () => {
+    const model = modelAt();
+    agentMessage.mockImplementation(
+      (args: { onEvent: (e: StreamEvent) => void }) => {
+        args.onEvent({
+          type: "turn",
+          turn: {
+            kind: "ToolCall",
+            call_id: "c1",
+            name: "propose_edit",
+            arguments: '{"action":"append","text":"x"}',
+          },
+        });
+        return Promise.reject(new Error("400 Bad Request"));
+      },
+    );
+    expect(await model.actions.send(NO_DOCUMENT, "一")).toBeUndefined();
+    expect(model.snapshot().error).toContain("400");
+    const kinds = model.snapshot().history.map((t) => t.kind);
+    expect(kinds).toEqual(["User", "ToolCall", "ToolResult"]);
   });
 
   it("keeps what streamed when stopped", async () => {

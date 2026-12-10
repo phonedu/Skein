@@ -1,6 +1,9 @@
 import { duration, motionAllowed } from "../motion/motion";
 import { easingFn } from "./easing";
 import { between, sameRect, type Rect } from "./rect";
+import { ColumnHold } from "./column-hold";
+import { put } from "./style-put";
+import { createSubscribers } from "../../utils/store";
 
 /**
  * The window's one clock for where things are (design-language.md 5.7):
@@ -11,7 +14,13 @@ import { between, sameRect, type Rect } from "./rect";
  *
  * A box (a row, a sheet: no text to reflow) takes its rect each frame. A
  * view keeps its final size and follows the box it lies on, clipped to it,
- * so nothing inside is laid out again while it moves.
+ * so nothing inside is laid out again while it moves. Its column, laid
+ * out at that end size from the first frame, is carried from where it was
+ * seen (carry.ts, column-hold.ts) rather than jumping there.
+ *
+ * Each frame writes only what moved - the parts running and what lies on
+ * them - and never a value an element already holds: a style write, even
+ * of the same value, can cost the engine a style pass over what it holds.
  */
 
 export type Edge = "left" | "right" | "top" | "bottom";
@@ -41,6 +50,8 @@ interface Run {
   /** Set on the first frame drawn: a change whose first frame comes late
    *  (a tab's content loading) still starts from its beginning. */
   start: number | null;
+  /** How far along the curve it is drawn now, 0 to 1. */
+  p: number;
 }
 
 interface Group {
@@ -56,8 +67,29 @@ class FrameClock {
   /** Where each part is drawn now. */
   private shown = new Map<string, Rect>();
   private runs = new Map<string, Run>();
+  /** Each view's columns held off their end places (column-hold.ts). */
+  private columns = new ColumnHold(this.elements, (follow) => {
+    const run = this.runs.get(follow);
+    return run ? 1 - run.p : 0;
+  });
   private frame = 0;
   private ease = easingFn("--ease-settle");
+  /** Whether a run was going after the last paint: its end is told. */
+  private ran = false;
+  private settled = createSubscribers();
+
+  /** Whether anything is on its way now. What only measures the page
+   *  (where lazy blocks fall) waits: the views are at their end size from
+   *  the first frame, clipped, so a measure mid-motion buys nothing. */
+  moving(): boolean {
+    return this.runs.size > 0;
+  }
+
+  /** Calls `listener` each time the last run ends; returns the function
+   *  that stops. */
+  onSettled(listener: () => void): () => void {
+    return this.settled.subscribe(listener);
+  }
 
   attach(key: string, el: HTMLElement | null): void {
     if (!el) {
@@ -68,17 +100,14 @@ class FrameClock {
         had.style.transform = "";
         had.style.clipPath = "";
       }
+      this.columns.letGo(key);
       this.elements.delete(key);
       return;
     }
     const had = this.elements.get(key);
     this.elements.set(key, el);
     // A new element for a part already placed: drawn where it is at once.
-    if (had !== el)
-      for (const group of this.groups.values()) {
-        const part = group.parts.get(key);
-        if (part) this.write(key, part, group.origin);
-      }
+    if (had !== el) this.writeKey(key);
   }
 
   /** The group's parts as they now should be; `animate` false puts them
@@ -102,25 +131,70 @@ class FrameClock {
       if (!parts.has(key)) {
         this.shown.delete(key);
         this.runs.delete(key);
+        this.columns.letGo(key);
       }
     const moving = animate && motionAllowed();
     // The curve as the tokens say now (a theme, reduced motion).
     if (moving) this.ease = easingFn("--ease-settle");
+    // Views taking a new width: where their columns are seen now, read
+    // before anything is written.
+    const seen = moving ? this.columns.seen(parts, was?.parts) : null;
+    // Parts given a new place (their end, or drawn at once somewhere new):
+    // laid out again. The rest keep what they hold - unless their container
+    // moved (the sidebar put away): each is written relative to it, so one
+    // that stays put on the page needs new numbers too.
+    const rebased =
+      !!was && (was.origin.x !== origin.x || was.origin.y !== origin.y);
+    const placed = new Set<string>();
     for (const [key, part] of parts) {
+      const before = was?.parts.get(key);
+      if (rebased || !before || !samePart(before, part)) placed.add(key);
       // Already on its way there: it keeps going, not started over.
       const running = this.runs.get(key);
       if (moving && running && sameRect(running.to, part.rect)) continue;
-      const from = this.shown.get(key) ?? (moving ? grown(part) : part.rect);
+      const shown = this.shown.get(key);
+      const from = shown ?? (moving ? grown(part) : part.rect);
       if (moving && !sameRect(from, part.rect))
-        this.runs.set(key, { from, to: part.rect, start: null });
+        this.runs.set(key, { from, to: part.rect, start: null, p: 0 });
       else {
+        if (running || !shown || !sameRect(shown, part.rect)) placed.add(key);
         this.runs.delete(key);
         this.shown.set(key, part.rect);
       }
     }
-    this.paint(null);
+    this.paint(null, placed);
+    if (seen) this.columns.holdAll(parts, seen);
     if (this.runs.size && !this.frame)
       this.frame = requestAnimationFrame((t) => this.tick(t));
+    this.tell();
+  }
+
+  /** Reads where every carried view's columns are drawn, before a commit
+   *  changes the page (FrameSnapshot): what the next `set` holds them from. */
+  seeColumns(): void {
+    this.columns.see(this.groups.values());
+  }
+
+  /** `change` made to view `key`'s contents mid-run, its columns held
+   *  (column-hold.ts). */
+  hold(key: string, change: () => void): void {
+    this.columns.hold(key, this.partOf(key)?.follow, change);
+  }
+
+  private partOf(key: string): FramePart | undefined {
+    for (const group of this.groups.values()) {
+      const part = group.parts.get(key);
+      if (part) return part;
+    }
+    return undefined;
+  }
+
+  /** The runs' end told once, however they ended: run out, or put at
+   *  their end at once, or their group gone. */
+  private tell() {
+    const ran = this.ran;
+    this.ran = this.runs.size > 0;
+    if (ran && !this.ran) this.settled.publish();
   }
 
   private allAt(parts: Map<string, FramePart>): boolean {
@@ -137,8 +211,10 @@ class FrameClock {
     for (const key of this.groups.get(name)?.parts.keys() ?? []) {
       this.shown.delete(key);
       this.runs.delete(key);
+      this.columns.letGo(key);
     }
     this.groups.delete(name);
+    this.tell();
   }
 
   /** Part `key` drawn at `rect` now, from where a gesture left it (a tab
@@ -146,65 +222,82 @@ class FrameClock {
   place(key: string, rect: Rect): void {
     this.runs.delete(key);
     this.shown.set(key, rect);
+    this.writeKey(key);
+    this.tell();
+  }
+
+  /** Part `key` written in full wherever a group holds it. */
+  private writeKey(key: string) {
     for (const group of this.groups.values()) {
       const part = group.parts.get(key);
-      if (part) this.write(key, part, group.origin);
+      if (part) this.write(key, part, group.origin, true);
     }
   }
 
   private tick(now: number) {
     this.frame = 0;
-    this.paint(now);
+    this.paint(now, new Set());
     if (this.runs.size) this.frame = requestAnimationFrame((t) => this.tick(t));
+    this.tell();
   }
 
-  /** `now` null: the changes' first frame, drawn before the page paints. */
-  private paint(now: number | null) {
+  /** `now` null: the changes' first frame, drawn before the page paints.
+   *  `placed`: the parts `set` gave a new place, written in full; the parts
+   *  running move, and what lies on a part that moved follows it. */
+  private paint(now: number | null, placed: Set<string>) {
     const span = duration(SETTLE);
+    const moved = new Set(placed);
     for (const [key, run] of this.runs) {
+      // Another group's change landing mid-run: a run already under way
+      // stays where its last frame drew it, not back at its start.
+      if (now === null && run.start !== null) continue;
+      moved.add(key);
       if (now !== null) run.start ??= now;
       const t =
         now === null || run.start === null
           ? 0
           : Math.min(1, (now - run.start) / span);
-      this.shown.set(
-        key,
-        t >= 1 ? run.to : between(run.from, run.to, this.ease(t)),
-      );
+      run.p = t >= 1 ? 1 : this.ease(t);
+      this.shown.set(key, t >= 1 ? run.to : between(run.from, run.to, run.p));
       if (t >= 1) this.runs.delete(key);
     }
+    if (!moved.size) return;
     for (const group of this.groups.values())
       for (const [key, part] of group.parts)
-        this.write(key, part, group.origin);
+        if (moved.has(key) || (part.follow && moved.has(part.follow)))
+          this.write(key, part, group.origin, placed.has(key));
   }
 
+  /** `placed`: a view's end rect written too (it changes only with `set`,
+   *  `place` or a new element; React's render holds the same). */
   private write(
     key: string,
     part: FramePart,
     origin: { x: number; y: number },
+    placed: boolean,
   ) {
     const el = this.elements.get(key);
     const at = this.shown.get(key);
     if (!el || !at) return;
     const s = el.style;
     if (part.along) {
-      s.left = `${at.x - origin.x}px`;
-      s.width = `${at.w}px`;
+      put(s, "left", `${at.x - origin.x}px`);
+      put(s, "width", `${at.w}px`);
       return;
     }
     if (!part.follow) {
-      s.left = `${at.x - origin.x}px`;
-      s.top = `${at.y - origin.y}px`;
-      s.width = `${at.w}px`;
-      s.height = `${at.h}px`;
+      put(s, "left", `${at.x - origin.x}px`);
+      put(s, "top", `${at.y - origin.y}px`);
+      put(s, "width", `${at.w}px`);
+      put(s, "height", `${at.h}px`);
       return;
     }
     const end = part.rect;
-    if (!part.own) {
-      s.left = `${end.x - origin.x}px`;
-      s.top = `${end.y - origin.y}px`;
-      s.width = `${end.w}px`;
-      s.height = `${end.h}px`;
+    if (!part.own && placed) {
+      put(s, "left", `${end.x - origin.x}px`);
+      put(s, "top", `${end.y - origin.y}px`);
+      put(s, "width", `${end.w}px`);
+      put(s, "height", `${end.h}px`);
     }
     const on = this.shown.get(part.follow) ?? end;
     const box = part.above
@@ -213,16 +306,24 @@ class FrameClock {
     const settled = sameRect(box, end);
     const dx = part.still ? 0 : box.x - end.x;
     const dy = part.still ? 0 : box.y - end.y;
-    s.transform = settled || (!dx && !dy) ? "" : `translate(${dx}px, ${dy}px)`;
+    put(
+      s,
+      "transform",
+      settled || (!dx && !dy) ? "" : `translate(${dx}px, ${dy}px)`,
+    );
     // Clipped to the box it lies on, wherever that box now is.
     const left = Math.max(0, box.x - (end.x + dx));
     const top = Math.max(0, box.y - (end.y + dy));
     const right = Math.max(0, end.x + dx + end.w - (box.x + box.w));
     const bottom = Math.max(0, end.y + dy + end.h - (box.y + box.h));
-    s.clipPath =
+    put(
+      s,
+      "clipPath",
       settled || !(left || top || right || bottom)
         ? ""
-        : `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+        : `inset(${top}px ${right}px ${bottom}px ${left}px)`,
+    );
+    this.columns.carry(key, part.follow);
   }
 }
 
@@ -236,18 +337,21 @@ function same(
   if (group.parts.size !== parts.size) return false;
   for (const [key, part] of parts) {
     const was = group.parts.get(key);
-    if (
-      !was ||
-      !sameRect(was.rect, part.rect) ||
-      was.follow !== part.follow ||
-      was.still !== part.still ||
-      was.own !== part.own ||
-      was.above !== part.above ||
-      was.along !== part.along
-    )
-      return false;
+    if (!was || !samePart(was, part)) return false;
   }
   return true;
+}
+
+/** The same place, held the same way. */
+function samePart(a: FramePart, b: FramePart): boolean {
+  return (
+    sameRect(a.rect, b.rect) &&
+    a.follow === b.follow &&
+    a.still === b.still &&
+    a.own === b.own &&
+    a.above === b.above &&
+    a.along === b.along
+  );
 }
 
 /** A new part's first frame: none of it yet, at the edge it grows from. */
@@ -269,3 +373,8 @@ function grown(part: FramePart): Rect {
 
 /** The window's clock. */
 export const frameClock = new FrameClock();
+
+// The dev server's tests wait for it to stop (e2e/helpers.ts settled): what
+// it moves is written each frame, not a CSS animation the page lists.
+if (import.meta.env.DEV && typeof window !== "undefined")
+  window.__devFrameMoving = () => frameClock.moving();

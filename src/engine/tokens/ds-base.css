@@ -28,26 +28,22 @@
      a row's own padding is the rest, so every line starts level - a plugin's
      sidebar page's too. */
   --pane-row-inset: calc(var(--pane-inset) - var(--pane-edge));
-  /* Layers, low to high, so an entrance and an exit stack predictably. */
-  /* The phone's own stack under its title row: its pages, Quick Ask docked
-     over them. */
-  --z-phone-page: 40;
+  /* Stacking inside the app, low to high. What stacks over the window
+     (dialogs, menus, notes, tooltips, sheets, its edges) is drawn in the
+     window's layers, ordered by their mount points (tokens/layers.ts), not
+     by numbers here. */
+  /* The phone's Quick Ask docked over the AI page, under its title row. */
   --z-phone-dock: 41;
   --z-bar: 45;
   /* The rail and the sidebar, over the bar's edge. */
   --z-dock: 46;
   /* Over the frame while it moves: a lifted island, Zen's way out. */
   --z-lift: 60;
+  /* Over the documents: floating views, a document's popovers, its find
+     and review bars. */
   --z-floating: 200;
   --z-popover: 250;
   --z-toast: 300;
-  --z-menu: 310;
-  --z-modal: 400;
-  --z-alert: 450;
-  --z-sheet: 500;
-  --z-select: 1000;
-  /* The window's resize edges, over everything. */
-  --z-edges: 2100;
   /* Layout sizes the shared controls and plugin pages take (5.6): a tab
      view's bar, the room a document block leaves its source button, a
      board's list, a find field, a slider, a progress ring, a bubble. */
@@ -120,6 +116,10 @@
   --shadow-1: 0 1px 3px rgb(0 0 0 / 12%);
   --shadow-2: 0 4px 18px rgb(20 27 40 / 10%);
   --shadow-3: 0 18px 52px rgb(20 27 40 / 16%);
+  /* The lit top edge of a menu, popover or dialog in dark (an inset 1px,
+     laid first in its box-shadow so the cast shadow stays); none in light,
+     where the shadow and border already lift it. Islands don't take it. */
+  --ui-edge-light: transparent;
   /* A menu or popover; a card under the pointer; the review bar. */
   --shadow-popover: var(--shadow-2);
   --shadow-card-hover: var(--shadow-2);
@@ -199,6 +199,7 @@
     --shadow-3: 0 18px 52px rgb(0 0 0 / 32%);
     --shadow-card: 0 10px 30px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
     --shadow-float: 0 20px 60px rgb(0 0 0 / 40%), 0 2px 6px rgb(0 0 0 / 28%);
+    --ui-edge-light: rgb(255 255 255 / 7%);
   }
 }
 
@@ -215,6 +216,7 @@
   --shadow-3: 0 18px 52px rgb(0 0 0 / 32%);
   --shadow-card: 0 10px 30px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
   --shadow-float: 0 20px 60px rgb(0 0 0 / 40%), 0 2px 6px rgb(0 0 0 / 28%);
+  --ui-edge-light: rgb(255 255 255 / 7%);
 }
 
 /* The window's own surfaces: the interface's type and colour. */

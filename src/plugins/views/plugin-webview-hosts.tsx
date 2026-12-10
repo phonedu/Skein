@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { registerZoomPane } from "../../engine/zoom/zoom-panes";
+import type { PageZoom } from "../store/manifest-types";
 import { disposeWebview, resolveWebview } from "../manager";
 import type { CodeBlockSeen } from "../manager";
 import {
@@ -19,9 +21,6 @@ import {
 
 // Where a plugin's page is shown: a panel, its settings, a tab. Each makes
 // its webview as it mounts and closes it as it unmounts.
-
-/** How long before asking again a plugin that hadn't set its page up. */
-const RETRY_MS = 600;
 
 /** A webview made when this mounts, given to the plugin to fill, and closed
  *  when this unmounts. */
@@ -66,25 +65,26 @@ export function useResolvedWebview(
     const made = createWebview(plugin, kind, key, resource);
     // An answer for a page already let go (remounted, moved) is not this
     // one's: its "No webview" must not cover the page that replaced it.
-    let current = true;
+    // Let go, the plugin stops waiting to fill it too.
+    const gone = new AbortController();
     setRecord(made);
     setError(null);
-    resolveWebview(made, {
-      view,
-      viewType,
-      state: initialState.current,
-      target: initialTarget.current,
-      codeBlock: initialBlock.current,
-    }).catch((err) => {
-      if (!current) return;
-      const message = String((err as Error)?.message ?? err);
-      // Asked before the plugin had set its page up: once more, quietly.
-      if (attempt === 0 && /No webview provider/.test(message))
-        window.setTimeout(() => setAttempt(1), RETRY_MS);
-      else setError(message);
+    resolveWebview(
+      made,
+      {
+        view,
+        viewType,
+        state: initialState.current,
+        target: initialTarget.current,
+        codeBlock: initialBlock.current,
+      },
+      gone.signal,
+    ).catch((err) => {
+      if (!gone.signal.aborted)
+        setError(String((err as Error)?.message ?? err));
     });
     return () => {
-      current = false;
+      gone.abort();
       disposeWebview(made.id);
     };
   }, [plugin, kind, key, view, viewType, resource, attempt, runs]);
@@ -96,15 +96,31 @@ function WebviewOrProblem({
   error,
   retry,
   className,
+  zoomMode,
 }: {
   record: WebviewRecord | null;
   error: string | null;
   retry?: () => void;
   className?: string;
+  zoomMode?: PageZoom;
 }) {
   if (error) return <PluginProblem error={error} retry={retry} />;
   if (!record) return null;
-  return <PluginWebview id={record.id} className={className} />;
+  return (
+    <PluginWebview id={record.id} className={className} zoomMode={zoomMode} />
+  );
+}
+
+/** How a tab's view or editor takes the zoom, as its manifest says. */
+function tabZoom(
+  plugin: string,
+  view: string,
+  kind: "view" | "editor",
+): PageZoom | undefined {
+  const contributes = pluginRecord(plugin)?.manifest?.contributes;
+  return kind === "view"
+    ? contributes?.views.find((v) => v.id === view)?.zoom
+    : contributes?.customEditors.find((e) => e.viewType === view)?.zoom;
 }
 
 /** A sidebar tab's panel, a view in a tab of its own, or a floating view. */
@@ -178,13 +194,23 @@ export function PluginTabPane({
     kind === "editor" ? { viewType: view, target } : { view, state },
     resource,
   );
+  // A page that asked to zoom: Cmd +/- and a pinch over its tab reach it
+  // as its view's zoom (page-view.ts), and it draws by it.
+  const zooms = tabZoom(plugin, view, kind) === "page";
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = paneRef.current;
+    if (!zooms || !scroller) return;
+    return registerZoomPane(tabId, { kind: "page", scroller });
+  }, [zooms, tabId]);
   return (
-    <div className="plugin-tab-pane">
+    <div ref={paneRef} className="plugin-tab-pane">
       <WebviewOrProblem
         record={record}
         error={error}
         retry={retry}
         className="plugin-webview-tab"
+        zoomMode={zooms ? "page" : undefined}
       />
     </div>
   );

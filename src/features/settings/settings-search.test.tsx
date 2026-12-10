@@ -33,6 +33,7 @@ const t = {
   settingsSearchPlaceholder: "搜索设置",
   settingsSearchResults: "搜索结果",
   settingsSearchNoMatches: "没有匹配",
+  // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 } as unknown as Strings;
 
 /** A searchable page whose rows the index can read: the same class names

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useLatest } from "../../utils/hooks/useLatest";
 import {
   documentDrop,
   setDocumentDrop,
@@ -14,6 +15,8 @@ import { watchFilesFromApps } from "../files-from-apps";
 import { isFolder } from "../window-file-events";
 import type { OpenOptions } from "../useFileOpening";
 import { fileDropOnDocuments } from "./file-drop-session";
+import { windowTabs } from "../../engine/layout/store";
+import type { DocTab } from "../../document/doc-tabs";
 import { watchSystemDrags, type DragHeld } from "./finder-drag";
 import { treeFileDrop, type RowsBack } from "../../files/tree-file-drop";
 
@@ -51,8 +54,16 @@ function opener(openFolder: (path: string) => void) {
  * (file-drop-session.ts).
  */
 export function useFileDrops(input: FileDropInput): void {
-  const { openFile, openPathInTab, openFolder, folder, t } = input;
+  // Read as a drag arrives: the callbacks are new whenever the tab in front
+  // changes (a click in another island), and listening to the system's
+  // drags again for each cost four listens and four unlistens over IPC.
+  const latest = useLatest(input);
   useEffect(() => {
+    const openFolder = (path: string) => latest.current.openFolder(path);
+    const openFile = (path: string, open?: OpenOptions) =>
+      latest.current.openFile(path, open);
+    const openPathInTab = (path: string, open?: OpenOptions) =>
+      latest.current.openPathInTab(path, open);
     const opened = opener(openFolder);
     setDocumentDrop(
       fileDropOnDocuments({
@@ -65,16 +76,23 @@ export function useFileDrops(input: FileDropInput): void {
               : openPathInTab(path, { drop }),
           ),
         openFolder,
-        linkRoot: () => folder,
+        // As File › Open finds a file already open (useFileOpening).
+        tabOf: (path) =>
+          windowTabs<DocTab>().find(
+            (tab) => tab.path === path || tab.importedFrom === path,
+          )?.id ?? null,
+        linkRoot: () => latest.current.folder,
         hints: () => ({
-          image: t.fileDropInsertImage,
-          link: t.fileDropInsertLink,
+          image: latest.current.t.fileDropInsertImage,
+          link: latest.current.t.fileDropInsertLink,
         }),
-        failed: (path, err) =>
+        failed: (path, err) => {
+          const { t } = latest.current;
           void showMessage(
             `${fill(t.fileDropFailed, { name: basename(path) })}\n${explainError(err, t)}`,
             { tone: "error" },
-          ),
+          );
+        },
       }),
     );
     if (filesDropAsContents || isMobileApp) return () => setDocumentDrop(null);
@@ -126,8 +144,9 @@ export function useFileDrops(input: FileDropInput): void {
       stop();
       setDocumentDrop(null);
     };
-  }, [openFile, openPathInTab, openFolder, folder, t]);
+  }, [latest]);
   useEffect(() => {
-    if (filesDropAsContents) return watchFilesFromApps(openPathInTab);
-  }, [openPathInTab]);
+    if (filesDropAsContents)
+      return watchFilesFromApps((path) => latest.current.openPathInTab(path));
+  }, [latest]);
 }

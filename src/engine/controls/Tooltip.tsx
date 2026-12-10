@@ -13,23 +13,23 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { layerRoot } from "../tokens/layers";
 import { Bubble, type BubbleSide } from "./Bubble";
 import { Presence } from "../motion/usePresence";
+import { formatCombo } from "../../utils/shortcuts";
 import "./Tooltip.css";
 import { useTipTimer } from "./useTipTimer";
+import { useKeyScope } from "../../utils/keys/useKeyScope";
+import { onInput } from "../../utils/keys/input-modality";
+import { TOOLTIP_OPEN_MS } from "../../utils/timing";
+import { TOOLTIP_WARM_MS } from "../../utils/timing";
 
-/** How long the mouse rests on a button before its tooltip shows, so
- *  crossing a toolbar on the way somewhere else shows nothing. */
-export const TOOLTIP_OPEN_MS = 400;
-/** After one tooltip hides, moving straight to the next button shows its
- *  tooltip at once: the user is reading the toolbar, not passing it. */
-const WARM_MS = 500;
 /** The gap between the button and its tooltip's tail. */
 const GAP = 8;
 
 let lastHiddenAt = -Infinity;
 const markHidden = () => (lastHiddenAt = performance.now());
-const warm = () => performance.now() - lastHiddenAt < WARM_MS;
+const warm = () => performance.now() - lastHiddenAt < TOOLTIP_WARM_MS;
 
 interface TriggerProps {
   "aria-label"?: string;
@@ -62,6 +62,7 @@ export function Tooltip({
   description = text,
   side = "below",
   whenCut = false,
+  keys,
   children,
 }: {
   text: string;
@@ -73,6 +74,10 @@ export function Tooltip({
   side?: BubbleSide;
   /** Only while its text is cut short: a name read whole on hover. */
   whenCut?: boolean;
+  /** The button's shortcut as stored ("mod+b"), from the user's current key
+   *  settings: shown beside the text, in the platform's own symbols. The
+   *  text never carries it, so a rebinding changes nothing else. */
+  keys?: string;
   children: ReactElement<TriggerProps>;
 }) {
   const [open, setOpenState] = useState(false);
@@ -99,28 +104,7 @@ export function Tooltip({
     setOpen(false);
   }, [setOpen, timerRef]);
 
-  // Esc hides it wherever the focus is, but is only taken for itself when the
-  // button has focus. A scroll that moves the button hides it too.
-  useEffect(() => {
-    if (!open) return;
-    const at = anchor.current?.getBoundingClientRect();
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (document.activeElement === anchor.current) e.preventDefault();
-      close();
-    };
-    const onScroll = () => {
-      const now = anchor.current?.getBoundingClientRect();
-      if (now && at && now.top === at.top && now.left === at.left) return;
-      close();
-    };
-    document.addEventListener("keydown", onKey, true);
-    window.addEventListener("scroll", onScroll, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("scroll", onScroll, true);
-    };
-  }, [open, close]);
+  useTipDismiss(open, close, anchor);
 
   const hidden =
     props["aria-hidden"] === true || props["aria-hidden"] === "true";
@@ -181,11 +165,11 @@ export function Tooltip({
           <span id={descriptionId} hidden>
             {description}
           </span>,
-          document.body,
+          layerRoot("select"),
         )}
       <Presence show={open}>
         {open && (
-          <TooltipBubble id={tipId} anchor={anchor} side={side}>
+          <TooltipBubble id={tipId} anchor={anchor} side={side} keys={keys}>
             {text}
           </TooltipBubble>
         )}
@@ -198,11 +182,13 @@ function TooltipBubble({
   id,
   anchor,
   side,
+  keys,
   children,
 }: {
   id: string;
   anchor: RefObject<HTMLElement | null>;
   side: BubbleSide;
+  keys?: string;
   children: string;
 }) {
   return (
@@ -215,6 +201,39 @@ function TooltipBubble({
       gap={scaledPx(GAP)}
     >
       {children}
+      {keys && <kbd className="tx-kbd">{formatCombo(keys)}</kbd>}
     </Bubble>
   );
+}
+
+/** Esc hides an open tip wherever the focus is (heard, not taken), but is
+ *  only taken for itself when its button has focus: a layer for that
+ *  Escape. A scroll that moves the button hides it too. */
+function useTipDismiss(
+  open: boolean,
+  close: () => void,
+  anchor: RefObject<HTMLElement | null>,
+) {
+  useKeyScope(open, {
+    close,
+    escapeFrom: (target) => !!target && target === anchor.current,
+  });
+  useEffect(() => {
+    if (!open) return;
+    const at = anchor.current?.getBoundingClientRect();
+    const unheard = onInput(
+      (input) =>
+        input.kind === "keydown" && input.event.key === "Escape" && close(),
+    );
+    const onScroll = () => {
+      const now = anchor.current?.getBoundingClientRect();
+      if (now && at && now.top === at.top && now.left === at.left) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      unheard();
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, close, anchor]);
 }

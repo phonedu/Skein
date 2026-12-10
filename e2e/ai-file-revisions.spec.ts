@@ -13,14 +13,7 @@ const files = {
 
 const invoke = (page: Page, cmd: string, args: object) =>
   page.evaluate(
-    ({ cmd, args }) =>
-      (
-        window as unknown as {
-          __TAURI_INTERNALS__: {
-            invoke: (cmd: string, args: object) => Promise<unknown>;
-          };
-        }
-      ).__TAURI_INTERNALS__.invoke(cmd, args),
+    ({ cmd, args }) => window.__TAURI_INTERNALS__!.invoke(cmd, args),
     { cmd, args },
   );
 
@@ -37,19 +30,13 @@ const keep = (page: Page, file: string, before: string, after: string) =>
 
 // As a click on a link to it opens it (open-document.ts's dev hook).
 const open = (page: Page, file: string) =>
-  page.evaluate(
-    (file) =>
-      (
-        window as unknown as { __devOpenDocument: (path: string) => void }
-      ).__devOpenDocument(file),
-    file,
-  );
+  page.evaluate((file) => window.__devOpenDocument!(file), file);
 
 test("a revision kept for a file not open shows in its text once it opens", async ({
   page,
 }) => {
   await page.addInitScript((files) => {
-    (window as unknown as { __devFiles: object }).__devFiles = files;
+    window.__devFiles = files;
   }, files);
   await openApp(page, { document: true });
   await keep(
@@ -91,4 +78,42 @@ test("a revision kept for a file not open shows in its text once it opens", asyn
     })
     .toBe(true);
   await expect(editor.locator('[data-call^="c1:"]')).toHaveCount(0);
+});
+
+test("a revision decided is gone for good: closed and opened again, it isn't back", async ({
+  page,
+}) => {
+  await page.addInitScript((files) => {
+    window.__devFiles = files;
+  }, files);
+  await openApp(page);
+  await keep(
+    page,
+    "/notes/a.md",
+    files["/notes/a.md"],
+    "# A\n\nOne!\n\nTwo.\n",
+  );
+  await open(page, "/notes/a.md");
+  const editor = page.locator('[data-active-tab="true"] .ProseMirror');
+  await expect(editor.locator('[data-call^="c1:"]').first()).toBeAttached();
+  await page
+    .locator(".review-bar")
+    .getByRole("button", { name: "拒绝" })
+    .click();
+  await expect(editor.locator('[data-call^="c1:"]')).toHaveCount(0);
+  // Closed before the list is written: written as the editor goes.
+  await page.keyboard.press("ControlOrMeta+w");
+  await expect(page.locator(".tab-pill-title", { hasText: "a" })).toHaveCount(
+    0,
+  );
+  await open(page, "/notes/a.md");
+  await expect(editor).toContainText("One.");
+  await expect(editor.locator('[data-call^="c1:"]')).toHaveCount(0);
+  await expect(page.locator(".review-bar")).toHaveCount(0);
+  expect(
+    await invoke(page, "kept_proposals_read", {
+      docPath: "/notes/a.md",
+      workspaceRoot: null,
+    }),
+  ).toBeNull();
 });

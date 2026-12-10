@@ -1,3 +1,4 @@
+import { layerRoot } from "../tokens/layers";
 import { animate } from "../motion/motion";
 import { contentZoom } from "../zoom/tab-zoom";
 import { asDrawn, zoomedRectScale } from "../zoom/zoomed-rects";
@@ -49,7 +50,7 @@ export function dragGhost(text: string, className: string): DragGhost {
   ghost.className = `drag-ghost ${className}`;
   ghost.textContent = text;
   ghost.setAttribute("aria-hidden", "true");
-  document.body.append(ghost);
+  layerRoot("select").append(ghost);
   // By `translate`, not `transform`: the lifted look's `scale` would
   // scale a transform's offset too, and the copy drift off the pointer.
   const move = (x: number, y: number) => {
@@ -101,13 +102,11 @@ export function liftedCopy(
     wrap,
     keep = false,
     fit = false,
-    className = "",
   }: {
     wrap?: (copy: HTMLElement) => HTMLElement;
     keep?: boolean;
     /** As wide as its content, at most `node`'s width. */
     fit?: boolean;
-    className?: string;
   } = {},
 ): {
   /** What follows the pointer. */
@@ -126,7 +125,6 @@ export function liftedCopy(
   const lifted = wrap ? wrap(copy) : copy;
   lifted.setAttribute("aria-hidden", "true");
   lifted.classList.add("tx-drag-ghost", "is-lifted");
-  if (className) lifted.classList.add(...className.split(" "));
   const width = `${(box.right - box.left) / zoom}px`;
   Object.assign(lifted.style, {
     left: "0",
@@ -145,7 +143,7 @@ export function liftedCopy(
     lifted.style.translate = `${onPixel(box.left + dx)}px ${onPixel(box.top + dy)}px`;
   };
   moveBy(0, 0);
-  document.body.append(lifted);
+  layerRoot("select").append(lifted);
   if (!keep) node.style.visibility = "hidden";
   const remove = () => {
     lifted.remove();

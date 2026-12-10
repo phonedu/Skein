@@ -12,15 +12,14 @@ import {
   type ReviewNote,
 } from "./review-notes-plugin";
 import { holdNotes, newNoteId, notesChanged } from "./notes-by-path";
+import { NOTES_WRITE_MS } from "../../utils/timing";
 import {
   locateOwnNote,
+  locateOwnNotes,
   parseOwnNotes,
   storedOwnNote,
   type StoredOwnNote,
 } from "./own-notes";
-
-/** A moment after the last change, the notes are written. */
-const WRITE_AFTER = 400;
 
 function setNotes(view: EditorView, notes: ReviewNote[]) {
   view.dispatch(
@@ -83,8 +82,9 @@ export function useOwnNotes({
           const view = ctx.get(editorViewCtx);
           const current = reviewNotesKey.getState(view.state)?.notes ?? [];
           unplaced.current = [];
-          const placed = kept.flatMap((note) => {
-            const range = locateOwnNote(view.state.doc, note);
+          const ranges = locateOwnNotes(view.state.doc, kept);
+          const placed = kept.flatMap((note, i) => {
+            const range = ranges[i];
             if (!range) unplaced.current.push(note);
             return range
               ? [
@@ -135,7 +135,7 @@ export function useOwnNotes({
       );
     };
     unsent.current = send;
-    const timer = window.setTimeout(send, WRITE_AFTER);
+    const timer = window.setTimeout(send, NOTES_WRITE_MS);
     return () => window.clearTimeout(timer);
   }, [filePath, notes, run]);
   useEffect(() => () => unsent.current?.(), []);

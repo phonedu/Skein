@@ -23,7 +23,7 @@ import { requestCreate, takeCreateRequest } from "../ai/chat/create-request";
 afterEach(() => {
   cleanup();
   closeSettingsDialog();
-  openExtensionsTab("themes");
+  openExtensionsTab("plugins");
   takeCreateRequest();
 });
 const tabs = {

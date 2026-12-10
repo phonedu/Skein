@@ -13,7 +13,7 @@ const LONG = "Rain. ".repeat(120).trim();
 
 async function openFolder(page: Page) {
   await page.addInitScript((doc) => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {
       "/trip/log.md": doc,
       "/trip/plan.md": "# Plan\n",
@@ -185,9 +185,7 @@ test("a file from a file manager is copied beside the document and linked; Shift
   });
   await expect(paragraph(page, "tickets.pdf")).toBeVisible();
   const copied = await page.evaluate(() =>
-    Object.keys(
-      (window as unknown as { __devFs: Record<string, string> }).__devFs,
-    ).filter((p) => p.endsWith("/tickets.pdf")),
+    Object.keys(window.__devFs!).filter((p) => p.endsWith("/tickets.pdf")),
   );
   expect(copied.some((p) => p.startsWith("/trip/"))).toBe(true);
   expect(await sourceOf(page)).toMatch(
@@ -197,7 +195,7 @@ test("a file from a file manager is copied beside the document and linked; Shift
   // With Shift held (asked of the system): no room, and it opens instead.
   const before = await sourceOf(page);
   await page.evaluate(() => {
-    (window as unknown as Record<string, unknown>).__devDragShift = true;
+    window.__devDragShift = true;
   });
   await emit(page, "tauri://drag-enter", {
     paths: ["/downloads/tickets.pdf"],
@@ -300,10 +298,11 @@ test("a picture let go on a tab row opens: a tab's room there, nothing put in", 
     y: bar.y + bar.height / 2,
   });
   await expect(page.locator(".file-drop-room")).toHaveCount(0);
-  // Its room in the row, as a tab from another window gets.
+  // Its room in the row, an outline: its pill is the one at the pointer.
+  await expect(page.locator(".tab-bar .tab-pill-room")).toHaveCount(1);
   await expect(
     page.locator(".tab-bar .tab-pill-title", { hasText: "boat.png" }),
-  ).toBeVisible();
+  ).toBeHidden();
   await page.mouse.up();
   await page.locator('[role="tab"]', { hasText: "log" }).click();
   await expect(page.locator(".ProseMirror p.image-paragraph")).toHaveCount(0);
@@ -313,7 +312,7 @@ test("the room opens under the pointer below a long paragraph", async ({
   page,
 }) => {
   await page.addInitScript((long) => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {
       "/trip/log.md": `# Trip\n\n${long}\n\nLast day.\n`,
       "/trip/report.pdf": "",
@@ -347,8 +346,7 @@ test("a picture from a file manager goes in where it is let go, stored as a past
 }) => {
   await openFolder(page);
   await mockInvoke(page, {
-    read_binary_file_base64: "AAAA",
-    save_pasted_image: {
+    save_image_file: {
       src: "assets/boat%201.png",
       embed: null,
       path: "/trip/assets/boat 1.png",
@@ -365,6 +363,13 @@ test("a picture from a file manager goes in where it is let go, stored as a past
   expect(await sourceOf(page)).toMatch(
     /^# Trip\n\nFirst day\.\n\n!\[\]\(<?assets\/boat(%20| )1\.png>?\)\n\nSecond day\.$/,
   );
+  // Copied by the backend from where it is, never read into the page.
+  const copied = await page.evaluate(() =>
+    (window.__devInvokeCalls ?? []).filter(
+      (call) => call.cmd === "save_image_file",
+    ),
+  );
+  expect(copied.map((call) => call.source)).toEqual(["/downloads/boat 1.png"]);
 });
 
 test("a note from a file manager let go on another island opens there, the draft in front left be", async ({

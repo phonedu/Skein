@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
-import { holdToDrag } from "./hold-drag";
+import { holdStill, holdToDrag } from "./hold-drag";
 import { trackDrag } from "./pointer-drag";
 import { passedCount, shiftAt } from "./row";
+import { standIn } from "../../utils/stand-in";
+import { HOLD_MS } from "../../utils/timing";
 
 // Four items 36 wide, 4 apart: centres 20, 60, 100, 140.
 const centersWithout = (i: number) =>
@@ -166,19 +168,99 @@ it("lets a second finger landing during a hold take the touch back", () => {
         pointerType: "touch",
       }),
     );
-  const down = Object.assign(new MouseEvent("pointerdown", { buttons: 1 }), {
-    pointerId: 1,
-    pointerType: "touch",
-  }) as unknown as PointerEvent;
+  const down = standIn<PointerEvent>(
+    Object.assign(new MouseEvent("pointerdown", { buttons: 1 }), {
+      pointerId: 1,
+      pointerType: "touch",
+    }),
+  );
   holdToDrag(down, { lift, move() {}, end() {} });
   finger("pointerdown", 2);
-  vi.advanceTimersByTime(600);
+  vi.advanceTimersByTime(HOLD_MS);
   expect(lift).not.toHaveBeenCalled();
 
   // One finger held still lifts.
   holdToDrag(down, { lift, move() {}, end() {} });
-  vi.advanceTimersByTime(600);
+  vi.advanceTimersByTime(HOLD_MS);
   expect(lift).toHaveBeenCalledTimes(1);
   finger("pointerup", 1);
+  vi.useRealTimers();
+});
+
+it("puts a lift down, dropping nothing, before a long press's own answer", () => {
+  vi.useFakeTimers();
+  const touch = (type: string) =>
+    standIn<PointerEvent>(
+      Object.assign(new MouseEvent(type, { buttons: 1 }), {
+        pointerId: 1,
+        pointerType: "touch",
+      }),
+    );
+  const calls: string[] = [];
+  holdToDrag(touch("pointerdown"), {
+    lift: () => calls.push("lift"),
+    move() {},
+    end: (_x, _y, dropped) => calls.push(`end ${dropped}`),
+    held: () => calls.push("held"),
+  });
+  vi.advanceTimersByTime(HOLD_MS);
+  window.dispatchEvent(touch("pointerup"));
+  expect(calls).toEqual(["lift", "end false", "held"]);
+  vi.useRealTimers();
+});
+
+it("reads a finger let go before the hold as a tap, and a rest at the one hold length", () => {
+  vi.useFakeTimers();
+  const touch = (type: string, x = 0) =>
+    standIn<PointerEvent>(
+      Object.assign(new MouseEvent(type, { clientX: x, buttons: 1 }), {
+        pointerId: 1,
+        pointerType: "touch",
+      }),
+    );
+  const held = vi.fn();
+  const tapped = vi.fn();
+  holdStill(touch("pointerdown"), { held, tapped });
+  window.dispatchEvent(touch("pointerup"));
+  expect(tapped).toHaveBeenCalledTimes(1);
+  expect(held).not.toHaveBeenCalled();
+
+  // Moved past the slop: neither, the page has it.
+  holdStill(touch("pointerdown"), { held, tapped });
+  window.dispatchEvent(touch("pointermove", 20));
+  window.dispatchEvent(touch("pointerup", 20));
+  vi.advanceTimersByTime(HOLD_MS * 2);
+  expect(tapped).toHaveBeenCalledTimes(1);
+  expect(held).not.toHaveBeenCalled();
+
+  // Held still: not before HOLD_MS, and no tap after.
+  holdStill(touch("pointerdown"), { held, tapped });
+  vi.advanceTimersByTime(HOLD_MS - 1);
+  expect(held).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(held).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(touch("pointerup"));
+  expect(tapped).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
+
+it("holds through another pointer's moves and lift: WebKit's mouse is not the finger", () => {
+  vi.useFakeTimers();
+  const event = (type: string, pointerId: number, pointerType: string) =>
+    standIn<PointerEvent>(
+      Object.assign(new MouseEvent(type, { clientX: 300, buttons: 1 }), {
+        pointerId,
+        pointerType,
+      }),
+    );
+  const held = vi.fn();
+  const tapped = vi.fn();
+  holdStill(event("pointerdown", 7, "touch"), { held, tapped });
+  window.dispatchEvent(event("pointermove", 1, "mouse"));
+  window.dispatchEvent(event("pointerup", 1, "mouse"));
+  window.dispatchEvent(event("pointercancel", 1, "mouse"));
+  vi.advanceTimersByTime(HOLD_MS);
+  expect(tapped).not.toHaveBeenCalled();
+  expect(held).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
 });

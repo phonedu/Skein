@@ -13,7 +13,6 @@ import type {
 } from "../engine/controls/ContextMenu";
 import { fill } from "../i18n/fill";
 import { MoreIcon } from "../engine/controls/icons";
-import { formatCombo } from "../utils/shortcuts";
 import { INSERT_BLOCK_EVENT, sendAppEvent } from "../utils/events";
 import { GROUPS, type Button } from "./format-buttons";
 import { useCaretBlock } from "./use-caret-block";
@@ -149,10 +148,12 @@ function DesktopFormatBar({
       aria-label={t.toolbarLabel}
       aria-orientation={column ? "vertical" : undefined}
       data-side={column ? side : undefined}
+      // Held with the page under it as Zen makes room over them (frame/carry.ts).
+      data-frame-carry=""
       // A press leaves the caret where it was, in the document.
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div ref={row} className="format-bar-row">
+      <div ref={row} className="format-bar-row" data-frame-column="">
         {GROUPS.map((group, g) => (
           <div key={g} className="format-bar-group">
             {group.map((b) => {
@@ -165,7 +166,7 @@ function DesktopFormatBar({
                 >
                   <IconButton
                     label={label}
-                    hint={b.keys ? `${label}  ${formatCombo(b.keys)}` : label}
+                    keys={b.keys}
                     hintSide={toward}
                     // A menu's button says it opens one, not that it is on.
                     pressed={b.on && !b.picksHeading ? b.on(block) : undefined}

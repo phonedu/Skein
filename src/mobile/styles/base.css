@@ -11,7 +11,7 @@
 
 /* The page runs under the status bar, a phone's or a tablet's: the title
    row takes its height, and whatever clears the row clears both. The
-   insets are mobile-viewport.ts's, as the app tells them. */
+   insets are the app's (platform/native-viewport.ts). */
 :root[data-touch] {
   --safe-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
   --safe-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
@@ -37,6 +37,12 @@
 :root[data-touch] .window-bar {
   left: var(--safe-left);
   right: var(--safe-right);
+}
+
+/* Android's pinch is the app's own (engine/controls/pinch-input.ts), read from
+   passive touches: the page still pans under a finger but never zooms. */
+:root[data-platform="android"] {
+  touch-action: pan-x pan-y;
 }
 
 /* Android's navigation bar or a tablet's taskbar stays drawn over the

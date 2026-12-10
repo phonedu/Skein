@@ -13,6 +13,7 @@ import {
 } from "../../ai/revision/revision-display";
 import type { TextKey } from "../../i18n/strings";
 import { SettingRow, ToggleRow, VERBATIM_INPUT } from "./controls";
+import { useSearchServiceStatus } from "./search-service";
 import { SearchServiceSection } from "./search-service";
 import { WritingConventionsRow } from "./skills";
 import { Select } from "../../engine/controls/Select";
@@ -40,6 +41,7 @@ export function ChatSections({
   "t" | "settings" | "setSettings" | "phone" | "marginAvailable"
 > & { Group: GroupShell }) {
   const sources = useInlineSources();
+  const searchStatus = useSearchServiceStatus();
   return (
     <>
       <Group title={t.aiAskLabel}>
@@ -188,7 +190,9 @@ export function ChatSections({
       </Group>
 
       <Group title={t.netGroup}>
-        {settings.enableAskAi && <SearchServiceSection t={t} />}
+        {settings.enableAskAi && searchStatus && (
+          <SearchServiceSection t={t} status={searchStatus} />
+        )}
         <SettingRow label={t.proxyLabel} help={t.proxyAuthHelp}>
           <Select
             className="settings-select"

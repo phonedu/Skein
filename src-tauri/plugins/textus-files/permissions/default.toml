@@ -8,6 +8,7 @@ permissions = [
   "allow-pick-image",
   "allow-create-document",
   "allow-read-text",
+  "allow-modified",
   "allow-read-data",
   "allow-write-text",
   "allow-list-folder",
@@ -21,4 +22,7 @@ permissions = [
   "allow-share",
   "allow-haptic",
   "allow-appearance",
+  "allow-edge-swipe",
+  "allow-view-state",
+  "allow-to-background",
 ]

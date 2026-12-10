@@ -88,7 +88,7 @@ button.settings-inline-button {
   background: color-mix(in srgb, var(--ui-danger) 8%, transparent);
   color: var(--ui-danger);
   font-size: var(--text-body);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .settings-success {
@@ -99,6 +99,21 @@ button.settings-inline-button {
   background: color-mix(in srgb, var(--ui-success) 8%, transparent);
   color: var(--ui-success);
   font-size: var(--text-body);
+}
+
+/* An empty group: its one line of muted text, no box (useBareWhenEmpty),
+   starting where the group's title does. */
+.settings-group-body[data-bare] {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+}
+
+/* Inline banners carry their own left accent, so drop the row hairline
+   above them. */
+.settings-group-body > .settings-error,
+.settings-group-body > .settings-success {
+  border-top: none;
 }
 
 /* Every <select> in Settings uses this class: outside `.settings-row` a

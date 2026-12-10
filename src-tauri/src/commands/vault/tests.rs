@@ -36,14 +36,14 @@ fn touch(root: &Path, rel: &str) -> PathBuf {
 }
 
 fn resolve(doc: &Path, link: &str) -> Option<PathBuf> {
-    resolve_with(doc, None, link, LinkKind::Image, true, &mut |root, _| {
-        Arc::new(index_vault(root))
+    resolve_with(doc, None, link, LinkKind::Image, true, &mut |root| {
+        Arc::new(index_vault(root).into())
     })
 }
 
 fn resolve_note(doc: &Path, link: &str) -> Option<PathBuf> {
-    resolve_with(doc, None, link, LinkKind::Note, true, &mut |root, _| {
-        Arc::new(index_vault(root))
+    resolve_with(doc, None, link, LinkKind::Note, true, &mut |root| {
+        Arc::new(index_vault(root).into())
     })
 }
 
@@ -85,6 +85,8 @@ fn a_wikilink_to_a_picture_or_a_pdf_finds_the_file() {
 
 #[derive(serde::Deserialize)]
 struct CaseTable {
+    #[serde(rename = "pluginDocuments")]
+    plugin_documents: Vec<String>,
     files: Vec<String>,
     cases: Vec<Case>,
 }
@@ -100,10 +102,8 @@ struct Case {
 
 #[test]
 fn links_resolve_as_the_shared_case_table_says() {
-    let table: CaseTable = serde_json::from_str(include_str!(
-        "../../../../src/files/link-resolve.cases.json"
-    ))
-    .unwrap();
+    let table: CaseTable = serde_json::from_str(include_str!("link-cases.json")).unwrap();
+    crate::plugins::document_types::set_for_tests(&table.plugin_documents);
     let dir = tempdir("links_resolve_as_the_shared_case_table_says");
     fs::create_dir_all(dir.path().join(".obsidian")).unwrap();
     for file in &table.files {
@@ -116,10 +116,23 @@ fn links_resolve_as_the_shared_case_table_says() {
             &case.note,
             LinkKind::Note,
             case.wiki,
-            &mut |root, _| Arc::new(index_vault(root)),
+            &mut |root| Arc::new(index_vault(root).into()),
         );
         let want = case.expect.as_ref().map(|rel| dir.path().join(rel));
         assert_eq!(found, want, "{}", case.name);
+    }
+    // The same rules among a list of files the window gives.
+    let root = "/vault";
+    let files: Vec<String> = table.files.iter().map(|f| format!("{root}/{f}")).collect();
+    for case in &table.cases {
+        let asked: super::among::LinkAsked = serde_json::from_value(serde_json::json!({
+            "note": case.note, "wiki": case.wiki, "from": format!("{root}/{}", case.from),
+        }))
+        .unwrap();
+        let found = super::among::resolve_among(root, &files, &[asked]).remove(0);
+        let got = found.filter(|t| t.exists).map(|t| t.path);
+        let want = case.expect.as_ref().map(|rel| format!("{root}/{rel}"));
+        assert_eq!(got, want, "among: {}", case.name);
     }
 }
 
@@ -165,14 +178,9 @@ fn a_link_from_slash_is_read_from_the_repository() {
     let image = touch(dir.path(), "assets/logo.png");
     let note = touch(dir.path(), "docs/b.md");
     assert_eq!(resolve(&doc, "/assets/logo.png"), Some(image));
-    let found = resolve_with(
-        &doc,
-        None,
-        "/docs/b",
-        LinkKind::Note,
-        false,
-        &mut |root, _| Arc::new(index_vault(root)),
-    );
+    let found = resolve_with(&doc, None, "/docs/b", LinkKind::Note, false, &mut |root| {
+        Arc::new(index_vault(root).into())
+    });
     assert_eq!(found, Some(note));
 }
 
@@ -207,7 +215,7 @@ fn without_dot_obsidian_the_open_folder_holding_the_document_is_the_vault() {
         "Ann",
         LinkKind::Note,
         true,
-        &mut |root, _| Arc::new(index_vault(root)),
+        &mut |root| Arc::new(index_vault(root).into()),
     );
     assert_eq!(found, Some(other));
     // A folder the document isn't in is no vault for it.
@@ -346,38 +354,32 @@ fn hidden_folders_and_node_modules_are_not_indexed() {
 }
 
 #[test]
-fn a_new_file_is_found_after_a_miss_rebuilds_the_index() {
-    let dir = tempdir("a_new_file_is_found_after_a_miss_rebuilds_the_index");
+fn a_new_file_is_found_once_the_hub_says_an_entry_came() {
+    let dir = tempdir("a_new_file_is_found_once_the_hub_says_an_entry_came");
     fs::create_dir_all(dir.path().join(".obsidian")).unwrap();
     let doc = touch(dir.path(), "a.md");
-    let stale = Arc::new(Vec::new());
-    let mut asked_fresh = false;
+    let find = || {
+        resolve_with(&doc, None, "new.png", LinkKind::Image, true, &mut |r| {
+            cached_index(r)
+        })
+    };
+    assert_eq!(find(), None);
     let image = touch(dir.path(), "late/new.png");
-    let found = resolve_with(
-        &doc,
-        None,
-        "new.png",
-        LinkKind::Image,
-        true,
-        &mut |root, fresh| {
-            if fresh {
-                asked_fresh = true;
-                Arc::new(index_vault(root))
-            } else {
-                stale.clone()
-            }
-        },
-    );
-    assert!(asked_fresh);
-    assert_eq!(found, Some(image));
+    // Kept as walked: nothing said a file came, and what the walk never
+    // enters (an app's own folder) says nothing.
+    assert_eq!(find(), None);
+    super::cache::forget_under(&touch(dir.path(), ".obsidian/workspace.json"));
+    super::cache::forget_under(&touch(dir.path(), "node_modules/x/new.png"));
+    assert_eq!(find(), None);
+    super::cache::forget_under(&image);
+    assert_eq!(find(), Some(image));
 }
 
 #[test]
 fn only_the_most_recently_used_vaults_stay_cached() {
     let entry = |name: &str| CachedIndex {
         root: PathBuf::from(name),
-        built: Instant::now(),
-        files: Arc::new(Vec::new()),
+        files: Arc::new(Vec::new().into()),
         cut: false,
     };
     let mut cache = Vec::new();
@@ -405,4 +407,24 @@ fn an_index_says_when_it_stopped_before_the_vaults_end() {
     let (some, cut) = index_vault_within(dir.path(), 2, 100);
     assert!(some.len() == 2 && cut);
     assert!(index_vault_within(dir.path(), 10, 2).1);
+}
+
+#[test]
+fn the_lookups_of_many_embeds_at_once_walk_the_vault_once() {
+    let dir = tempfile::tempdir().unwrap();
+    for sub in ["a", "b", "c/d"] {
+        fs::create_dir_all(dir.path().join(sub)).unwrap();
+        fs::write(dir.path().join(sub).join("x.png"), b"x").unwrap();
+    }
+    let root = dir.path().to_path_buf();
+    let _alone = crate::walk::io::one_at_a_time();
+    let reads = crate::walk::io::counted(dir.path(), || {
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| cached_index(&root));
+            }
+        });
+    });
+    // The root, a, b, c and c/d: each folder read once, not eight times.
+    assert_eq!(reads.dir_reads, 5);
 }

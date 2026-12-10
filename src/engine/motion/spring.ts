@@ -7,7 +7,7 @@
  */
 
 export const SPRING_RESPONSE = 0.32;
-export const SPRING_DAMPING = 0.86;
+const SPRING_DAMPING = 0.86;
 
 /** Ended where it is: no further frames, and no `done`. */
 export interface SpringRun {

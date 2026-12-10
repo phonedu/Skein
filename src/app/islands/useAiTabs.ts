@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
   type MutableRefObject,
@@ -30,16 +31,18 @@ import { isPhoneLayout } from "../../platform/phone-layout";
 import { usePhoneLayout } from "../../engine/controls/usePhoneLayout";
 import { onBack } from "../../mobile/back";
 import { conversationIn, onAiPress, setConversationOpener } from "./ai-tabs";
+import { isConversationTab } from "../../document/doc-tabs";
 import { chatTitles } from "../../ai/chat/chat-title";
 
 const NONE: string[] = [];
 
 const conversationOf = (tab: DocTab) => conversationIn(tab.view?.state);
-
 const isAiTab = (tab: DocTab) => pageOf(tab) === "ai";
 
-/** The folder's open conversations and its live one. */
-function useConversations(scope: string | null) {
+/** The folder's live conversation, and those its AI tabs are wanted for:
+ *  none while the AI is hidden, else the open ones (the live one, or a
+ *  draft, when none is). */
+function useConversations(scope: string | null, shown: boolean) {
   const open = useSyncExternalStore(onOpenConversations, () =>
     scope ? openConversations(scope) : NONE,
   );
@@ -47,21 +50,21 @@ function useConversations(scope: string | null) {
     (changed) => onLiveConversation(() => changed()),
     () => (scope ? liveConversation(scope) : null),
   );
-  return { open, live };
+  const wanted = useMemo(
+    () => (!shown ? NONE : open.length ? open : [live ?? DRAFT]),
+    [shown, open, live],
+  );
+  return { wanted, live };
 }
 
 /** The AI tabs' titles as History names them, and the tab in front making
  *  its conversation the live one. */
-function useAiTabFollows(
-  tabs: TabState,
-  scope: string | null,
-  titles: Map<string, string>,
-  aiKey: string,
-  titlesKey: string,
-) {
+function useAiTabFollows(tabs: TabState, scope: string | null, aiKey: string) {
   const { tabsRef, updateTab, activeTabId } = tabs;
+  const history = useChatHistory();
+  const titles = useMemo(() => chatTitles(history), [history]);
   // Titles as History names them; a tab given a conversation not named yet
-  // keeps none of the last one's.
+  // keeps none of the last one's. aiKey: the AI tabs, which the ref hides.
   useEffect(() => {
     for (const tab of tabsRef.current.filter(isAiTab)) {
       const id = conversationOf(tab);
@@ -69,8 +72,7 @@ function useAiTabFollows(
       if (tab.view?.title !== title)
         updateTab(tab.id, { view: { ...tab.view!, title } });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for the lists
-  }, [aiKey, titlesKey]);
+  }, [aiKey, titles, tabsRef, updateTab]);
 
   // The tab brought to the front makes its conversation the live one.
   const front = tabsRef.current.find((tab) => tab.id === activeTabId);
@@ -206,25 +208,20 @@ export function useAiTabs({
   /** The right column is where the AI lives: no tab to make or front. */
   wide: boolean;
 }): void {
-  const { open, live } = useConversations(scope);
-  const history = useChatHistory();
+  const { wanted, live } = useConversations(scope, shown);
   const had = useRef<ReadonlySet<string>>(new Set());
   // The window's first tabs: shown as it opens, the document stays in use.
   const opening = useRef(true);
   // A conversation a + asked for: its tab beside the asking one's, in front.
   const asked = useRef<{ id: string; beside: string } | null>(null);
 
-  const wanted = !shown ? NONE : open.length ? open : [live ?? DRAFT];
-  const titles = chatTitles(history);
-  const { tabsRef, setTabs, updateTab } = tabs;
-  // What the effects below follow: the AI tabs, the conversations wanted
-  // and History's names - not every render of the window.
-  const aiTabs = tabsRef.current.filter(isAiTab);
-  const aiKey = aiTabs.map((tab) => `${tab.id}:${conversationOf(tab)}`).join();
-  const wantedKey = wanted.join();
-  const titlesKey = aiTabs
-    .map((tab) => titles.get(conversationOf(tab)) ?? "")
-    .join("\n");
+  const { tabsRef, setTabs, updateTab, setActiveTabId } = tabs;
+  // What the effects below follow besides: the AI tabs, which the ref
+  // holds - not every render of the window.
+  const aiKey = tabsRef.current
+    .filter(isConversationTab)
+    .map((tab) => `${tab.id}:${conversationOf(tab)}`)
+    .join();
 
   // The tabs follow the conversations: one each, a closed one's gone, a
   // draft's tab becoming its conversation once sent.
@@ -300,14 +297,23 @@ export function useAiTabs({
     const front = made.find((tab) => conversationOf(tab) === ask?.id);
     if (front) {
       asked.current = null;
-      tabs.setActiveTabId(front.id);
-    } else if (made.length && !home && !starting)
-      tabs.setActiveTabId(made[0].id);
+      setActiveTabId(front.id);
+    } else if (made.length && !home && !starting) setActiveTabId(made[0].id);
     had.current = new Set(wanted);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for the lists
-  }, [aiKey, wantedKey, shown, scope, wide]);
+  }, [
+    aiKey,
+    wanted,
+    shown,
+    scope,
+    wide,
+    tabsRef,
+    setTabs,
+    updateTab,
+    setActiveTabId,
+    setShown,
+  ]);
 
-  useAiTabFollows(tabs, scope, titles, aiKey, titlesKey);
+  useAiTabFollows(tabs, scope, aiKey);
 
   useAiCommands({ tabs, scope, workspaceRoot, live, setShown, asked, wide });
 }

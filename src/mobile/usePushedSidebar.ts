@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { scaledPx } from "../engine/tokens/chrome-scale";
 import { onBack } from "./back";
+import { hasSystemBack } from "../platform/capabilities";
+import { nativeFiles } from "../platform/native-files";
 import { OPEN_SETTINGS_PAGE_EVENT } from "../settings/settings-nav";
 import { across } from "../utils/gesture";
 
@@ -77,6 +79,8 @@ export function usePushedSidebar(
       setOpen(false);
       return true;
     });
+    // Android keeps its back gesture off the edge the sidebar comes from.
+    if (hasSystemBack) nativeFiles.edgeSwipe(true);
     // A Settings page picked from it (the same tab): shown, not covered.
     const picked = () => setOpen(false);
     window.addEventListener(OPEN_SETTINGS_PAGE_EVENT, picked);
@@ -91,6 +95,7 @@ export function usePushedSidebar(
       window.removeEventListener("touchend", up);
       window.removeEventListener(OPEN_SETTINGS_PAGE_EVENT, picked);
       offBack();
+      if (hasSystemBack) nativeFiles.edgeSwipe(false);
     };
   }, [phone, setOpen]);
 }

@@ -2,6 +2,7 @@ import { tokenPx } from "../tokens/token-px";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isMobileApp } from "../../platform/capabilities";
+import { onNativeViewport } from "../../platform/native-viewport";
 import { onAppearance } from "../tokens/appearance";
 
 /** The islands' area as laid out: its size, where it sits in the shell,
@@ -43,7 +44,10 @@ const same = (a: IslandRoom | null, b: IslandRoom) =>
  * resized: drawn in the same frame, before it is painted) and when `key`
  * - what else moves it, the layout's switches - changes. Never on every
  * render: a keystroke would lay the page out again. The spacing tokens are
- * read off a hidden probe, which resolves their calc()s.
+ * read off a hidden probe, which resolves their calc()s: afresh when the
+ * look or the layout's switches change, kept as the area only resizes -
+ * each fresh read is a style and layout pass of its own, five per
+ * measure, on every frame of a sidebar's edge dragged.
  */
 export function useIslandRoom(
   area: RefObject<HTMLElement | null>,
@@ -53,7 +57,7 @@ export function useIslandRoom(
   const observer = useRef<ResizeObserver | null>(null);
   useLayoutEffect(() => {
     const el = area.current;
-    const next = measure(el);
+    const next = measure(el, true);
     if (next) setRoom((was) => (same(was, next) ? was : next));
     // Observed afresh, it reports its size next frame: a size read
     // mid-change (a sidebar narrowed and widened again before the frame)
@@ -66,44 +70,46 @@ export function useIslandRoom(
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
-    const remeasure = () => {
-      const next = measure(area.current);
+    const measured = (fresh: boolean) => () => {
+      const next = measure(area.current, fresh);
       if (next)
         flushSync(() => setRoom((was) => (same(was, next) ? was : next)));
     };
-    const watch = new ResizeObserver(remeasure);
+    // Resized: the spacings are as they were.
+    const watch = new ResizeObserver(measured(false));
+    // Anything else read again (the look, a phone's bars and keyboard).
+    const remeasure = measured(true);
     watch.observe(el);
     observer.current = watch;
     // The spacings change with the look (Layout, Interface Size) too, with
     // the area's size often staying the same.
     const restyled = onAppearance(remeasure);
-    // A phone's also once the window's resize is told: keyboard-up, marked
-    // then, may change the spacings after the size is seen. The app's own
-    // word on its bars and keyboard comes with no resize at all: read once
-    // those have been applied.
-    const later = () => requestAnimationFrame(remeasure);
-    const told = ["textus-insets", "textus-keyboard"];
+    // A phone's also once the window's resize is told, and with the app's
+    // word on its bars and keyboard, which may come with no resize at all
+    // and is applied to the root before it is heard here.
+    let unheard = () => {};
     if (isMobileApp) {
       window.addEventListener("resize", remeasure);
-      for (const type of told) window.addEventListener(type, later);
+      unheard = onNativeViewport(remeasure);
     }
     return () => {
       watch.disconnect();
       restyled();
       observer.current = null;
       window.removeEventListener("resize", remeasure);
-      for (const type of told) window.removeEventListener(type, later);
+      unheard();
     };
   }, [area]);
   return room;
 }
 
-function measure(el: HTMLElement | null): IslandRoom | null {
+function measure(el: HTMLElement | null, again: boolean): IslandRoom | null {
   if (!el) return null;
   const shell = el.offsetParent as HTMLElement | null;
   const at = shell?.getBoundingClientRect();
-  // Read again: a Layout or text size switch may not be told yet.
-  const fresh = { fresh: true };
+  // Read again when asked: a Layout or text size switch may not be told
+  // yet.
+  const fresh = { fresh: again };
   return {
     w: el.clientWidth,
     h: el.clientHeight,

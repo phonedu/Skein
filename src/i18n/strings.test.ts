@@ -147,7 +147,6 @@ describe.each(LANGS.filter((lang) => lang !== "en"))("%s", (lang) => {
     "navAi",
     "tutorialAiTitle",
     "navMarkdown",
-    "extensionsTabMcp",
     "authTabApiKey",
     "imageImgurClientIdLabel",
     "searchServiceZhipu",
@@ -155,6 +154,8 @@ describe.each(LANGS.filter((lang) => lang !== "en"))("%s", (lang) => {
     "providerDoubao",
     "mcpFormUrl",
     "mcpFormKindUrl",
+    "copyAsHtmlShort",
+    "extensionsTabMcp",
   ]);
   if (["zh", "zh-Hant", "ja", "ko"].includes(lang))
     it("leaves no interface words in English", () => {

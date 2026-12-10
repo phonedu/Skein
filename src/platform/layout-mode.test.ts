@@ -31,6 +31,7 @@ function width(px: number): void {
       media: query,
       addEventListener() {},
       removeEventListener() {},
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     } as unknown as MediaQueryList;
   }) as typeof window.matchMedia;
 }

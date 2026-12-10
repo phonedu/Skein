@@ -2,13 +2,15 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { findReplaceKey } from "./find-replace-plugin";
-import { NO_FIND, type FindState } from "./find-query";
+import { capturedIn, findReplaceKey } from "./find-replace-plugin";
+import { compileQuery, NO_FIND, type FindState } from "./find-query";
+import { insertReplacement, replaceEachTr } from "./replace-each";
+import { followFind } from "./find-follow";
 import type { FindBackend } from "./find-backend";
 import type { EditorRunner } from "../useEditorRunner";
-import { duration, glideScroll } from "../../engine/motion/motion";
+import { ownerOf } from "../../engine/scroll/scroll-owner";
 import { revealSideways } from "../editor-scroll";
-import { makeReachable } from "../reveal-position";
+import { coordsOf, makeReachable } from "../reveal-position";
 
 const stateOf = (view: EditorView): FindState =>
   findReplaceKey.getState(view.state) ?? NO_FIND;
@@ -33,12 +35,23 @@ function makePmFind(run: EditorRunner): FindBackend {
         return stateOf(view);
       }) ?? NO_FIND,
     state: () => withView(stateOf) ?? NO_FIND,
+    captured: (matches) =>
+      withView((view) => {
+        const { query, caseSensitive, useRegex } = stateOf(view);
+        const regex = compileQuery(query, caseSensitive, useRegex);
+        return regex
+          ? capturedIn(view.state.doc, regex, matches)
+          : matches.map(() => null);
+      }) ?? matches.map(() => null),
     replace: (edits) =>
       withView((view) => {
-        let tr = view.state.tr;
-        // Last first, so a replacement never shifts those still to come.
-        for (const edit of [...edits].sort((a, b) => b.from - a.from))
-          tr = tr.insertText(edit.text, edit.from, edit.to);
+        let tr = edits.length > 1 ? replaceEachTr(view.state, edits) : null;
+        if (!tr) {
+          tr = view.state.tr;
+          // Last first, so a replacement never shifts those still to come.
+          for (const edit of [...edits].sort((a, b) => b.from - a.from))
+            tr = insertReplacement(tr, edit.from, edit.to, edit.text);
+        }
         view.dispatch(closeHistory(tr));
         view.focus();
       }),
@@ -56,24 +69,22 @@ function makePmFind(run: EditorRunner): FindBackend {
       ) ?? "",
     reveal: (match, smooth) =>
       withView((view) => {
-        const glide = smooth ? duration("--dur-sheet") : 0;
-        makeReachable(view, match.from, match.to, glide);
-        const scroller = view.dom.closest<HTMLElement>(".editor-scroll");
-        if (!scroller) return;
+        makeReachable(view, match.from, match.to);
+        const owner = ownerOf(view.dom);
+        if (!owner) return;
         try {
           revealSideways(view, match.from);
           // The match in the middle of the page.
-          const at = view.coordsAtPos(match.from);
-          const box = scroller.getBoundingClientRect();
-          const delta =
-            (at.top + at.bottom) / 2 - (box.top + scroller.clientHeight / 2);
-          if (glide) glideScroll(scroller, delta);
-          else scroller.scrollTop += delta;
+          owner.goTo(coordsOf(view, match.from), "center", {
+            glide: smooth ? "--dur-sheet" : undefined,
+          });
         } catch {
           // Not representable in the DOM right now.
         }
       }),
     focus: () => withView((view) => view.focus()),
     contains: (el) => withView((view) => view.dom.contains(el)) ?? false,
+    follow: (listener) =>
+      followFind(() => withView((view) => view) ?? null, listener),
   };
 }

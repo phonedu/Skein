@@ -49,10 +49,6 @@
   flex: none;
 }
 
-.settings-popover-positioner {
-  z-index: var(--z-select);
-}
-
 .settings-popover {
   border-radius: var(--shape-m);
   background: var(--ui-surface);

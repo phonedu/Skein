@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Fragment, Schema, type Node } from "@milkdown/kit/prose/model";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
-import { fastFindIndex, fastForChild } from "./prosemirror-speedups";
+import {
+  fastCreate,
+  fastFindIndex,
+  fastForChild,
+} from "./prosemirror-speedups";
+import { standIn } from "../utils/stand-in";
 
 const schema = new Schema({
   nodes: {
@@ -27,16 +32,12 @@ function doc(n: number, seed = 7): Node {
   return schema.node("doc", null, blocks);
 }
 
-const originalFindIndex = (
-  Fragment.prototype as unknown as {
-    findIndex: (pos: number) => { index: number; offset: number };
-  }
-).findIndex;
-const originalForChild = (
-  DecorationSet.prototype as unknown as {
-    forChild: (offset: number, node: Node) => DecorationSet;
-  }
-).forChild;
+const originalFindIndex = standIn<{
+  findIndex: (pos: number) => { index: number; offset: number };
+}>(Fragment.prototype).findIndex;
+const originalForChild = standIn<{
+  forChild: (offset: number, node: Node) => DecorationSet;
+}>(DecorationSet.prototype).forChild;
 
 describe("fastFindIndex", () => {
   it("answers as Fragment.findIndex at every position", () => {
@@ -100,4 +101,60 @@ describe("fastForChild", () => {
       });
     });
   }
+});
+
+describe("fastCreate", () => {
+  const originalCreate = DecorationSet.create;
+  type Tree = DecorationSet & {
+    local: Decoration[];
+    children: (number | DecorationSet)[];
+  };
+  /** The set's tree as ProseMirror keeps it: each level's own decorations
+   *  in order, and each child's set at its place. */
+  const tree = (set: DecorationSet): unknown => {
+    const { local, children } = set as Tree;
+    return {
+      local: local.map((d) => [d.from, d.to, d.spec]),
+      children: children.map((c) => (typeof c === "number" ? c : tree(c))),
+    };
+  };
+
+  it("builds the tree DecorationSet.create builds, for any decorations", () => {
+    const d = doc(200, 3);
+    const size = d.content.size;
+    let s = 11;
+    const rand = (n: number) => (s = (s * 16807) % 2147483647) % n;
+    for (let round = 0; round < 40; round++) {
+      const decos: Decoration[] = [];
+      for (let k = rand(400); k > 0; k--) {
+        const from = rand(size + 1);
+        const to = Math.min(size, from + rand(k % 3 ? 4 : 80));
+        const spec = { n: k };
+        const kind = rand(4);
+        if (kind === 0) decos.push(Decoration.inline(from, to, {}, spec));
+        else if (kind === 1)
+          decos.push(Decoration.widget(from, () => document.body, spec));
+        else {
+          // A node decoration, on a block or an image, or not on a node
+          // at all (dropped as invalid).
+          const $pos = d.resolve(from);
+          const node = $pos.nodeAfter;
+          decos.push(
+            node && kind === 2
+              ? Decoration.node(from, from + node.nodeSize, {}, spec)
+              : Decoration.node(
+                  Math.min(from, size - 1),
+                  Math.min(size, Math.max(from + 1, to)),
+                  {},
+                  spec,
+                ),
+          );
+        }
+      }
+      expect(tree(fastCreate(d, [...decos], originalCreate))).toEqual(
+        tree(originalCreate(d, [...decos])),
+      );
+    }
+    expect(fastCreate(d, [], originalCreate)).toBe(DecorationSet.empty);
+  });
 });

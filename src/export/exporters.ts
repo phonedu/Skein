@@ -1,4 +1,5 @@
 import { fill } from "../i18n/fill";
+import { layerRoot } from "../engine/tokens/layers";
 import { tabElement } from "../engine/layout/tab-element";
 import { escapeHtml } from "../utils/html";
 import { showConfirm, showMessage } from "../engine/controls/app-dialog";
@@ -35,11 +36,8 @@ import {
   type PageGeometry,
   type PdfLayout,
 } from "./pdf-page";
-import {
-  buildStandaloneHtml,
-  nextFrame,
-  type ExportImages,
-} from "./standalone-html";
+import { buildStandaloneHtml, type ExportImages } from "./standalone-html";
+import { nextFrame } from "../utils/next-frame";
 import { explainError } from "../utils/error-explain";
 import { pandocFormat } from "../registry/export-formats";
 // File > Export: HTML serializes the live editor DOM, PDF prints a themed
@@ -121,7 +119,7 @@ function showPdfOverlay(t: Strings): HTMLElement {
   const el = document.createElement("div");
   el.className = "tx-backdrop pdf-export-overlay";
   el.innerHTML = `<div class="pdf-export-card"><div class="tx-progress ring is-indeterminate pdf-export-spinner" aria-hidden="true"></div><div class="pdf-export-text">${escapeHtml(t.pdfPreparing)}</div></div>`;
-  document.body.appendChild(el);
+  layerRoot("modal").appendChild(el);
   return el;
 }
 

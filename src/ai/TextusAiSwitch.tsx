@@ -2,6 +2,7 @@ import { externalAgent } from "../plugins/contributions/agents";
 import { fill } from "../i18n/fill";
 import { useEffect, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { layerRoot } from "../engine/tokens/layers";
 import { hasTextusAi } from "../platform/capabilities";
 import { useSettings } from "../prefs/SettingsContext";
 import { announce } from "../engine/controls/announce";
@@ -13,9 +14,7 @@ import {
   type ContextMenuItem,
 } from "../engine/controls/ContextMenu";
 import "./textus-ai-switch.css";
-
-/** How long "Pause for an hour" keeps Textus AI off. */
-const TEXTUS_AI_PAUSE_MS = 60 * 60 * 1000;
+import { TEXTUS_AI_PAUSE_MS } from "../utils/timing";
 
 /** Textus AI's master switch and the ways to flip it. Turning it on or off
  *  clears a pause. `toggle` announces the new state, since nothing under the
@@ -79,7 +78,7 @@ export function TextusAiButton({
   panelOpen: boolean;
   /** The AI panel can be opened: chat is on, or the tour needs it. */
   showPanel: boolean;
-  /** The AI panel's shortcut, as shown in the tooltip. */
+  /** The AI panel's shortcut as stored, shown in the tooltip. */
   shortcut: string;
   onTogglePanel: () => void;
 }) {
@@ -109,7 +108,7 @@ export function TextusAiButton({
       })
     : null;
   const tip = ai.on
-    ? `${t.agentPanelTitle} (${shortcut}) · ${t.textusAiMenuHint}`
+    ? `${t.agentPanelTitle} · ${t.textusAiMenuHint}`
     : until
       ? fill(t.textusAiPausedTooltip, { time: until })
       : t.textusAiOffTooltip;
@@ -130,7 +129,7 @@ export function TextusAiButton({
 
   return (
     <>
-      <Tooltip text={tip}>
+      <Tooltip text={tip} keys={ai.on ? shortcut : undefined}>
         <button
           type="button"
           className={`${className}${pressed ? " window-bar-toggle-on" : ""}${ai.on ? "" : " textus-ai-button-off"}`}
@@ -163,7 +162,7 @@ export function TextusAiButton({
             />
           )}
         </Presence>,
-        document.body,
+        layerRoot("menu"),
       )}
     </>
   );

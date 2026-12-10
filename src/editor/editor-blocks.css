@@ -46,7 +46,10 @@
   flex-shrink: 0;
 }
 
-.md-alert-marker-hidden {
+/* Over any inline view's own display (a picture's, a formula's): folded,
+   a picture on the title's paragraph stayed in sight. */
+.md-alert-marker-hidden,
+.milkdown blockquote.md-alert .md-alert-marker-hidden {
   display: none;
 }
 
@@ -116,6 +119,15 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
+}
+
+/* A table's: no taller than its top edge. Its fit steps watch it for the
+   table's width (fit-steps.ts), and a table's height - a row typed into,
+   its scrollbar coming as it narrows - is no change to them: watched,
+   that came after the round that had told it, a loop WebKit reports. */
+.block-toolbar.table-toolbar {
+  bottom: auto;
+  height: 0;
 }
 
 /* Hugging the pills at the block's right, at most as wide as the block:

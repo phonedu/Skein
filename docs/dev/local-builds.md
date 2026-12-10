@@ -68,17 +68,20 @@ Runs the whole typecheck, then ESLint, Prettier and the unit tests for only
 the files your branch changed since it left `origin/main`, committed or
 not. The tests are the ones `vitest related` finds: changed test files and
 the tests that import a changed file. The save round trip, which takes half
-of `npm test`, runs only when the change can reach saving (the same rule as
-CI, `reachesSaving` in `scripts/ci-changes.mjs`).
+of `npm test`, runs only when the change can reach saving (the editor, the
+document code, the Markdown helpers, the help guides, `docs/` or the npm
+dependencies).
 
 A change to one component took 13 s, one to a locale file 16 s (59 test
 files import it), against about 70 s for `npm run check`; a change to the
 editor or to `docs/` runs the round trip and took 52 s.
 
-It's for the loop while you work. Run `npm run check` (or
-`npm run check:all`) before you open a pull request: it also catches a test
-that breaks without importing what you changed, and runs the README,
-installer and updater checks.
+It's for the loop while you work. Run `npm run check` before you push:
+it runs exactly what CI's static and unit jobs run (typecheck, ESLint with
+no warnings, Prettier, the repo rules, both builds, every unit test), one
+step at a time, and adds rustfmt, clippy and the touched modules' Rust
+tests when `src-tauri/` changed. It prints one line per step and ends with
+`CHECK: ok`; a failing step shows its output and ends with `CHECK: failed`.
 
 ## Installers
 
@@ -87,10 +90,14 @@ installer and updater checks.
 
 ## The browser playground
 
-`src/playground/` is a web edition of the editor alone (no AI, sidebar or
-settings), served at <https://textus.md/playground/>. It reuses the editor
-core (`editor/editor-extensions.ts`) without image storage, and keeps its
-one document in the browser's localStorage.
+`src/playground/` is the whole app in a web page, served at
+<https://textus.md/playground/>. The app runs unchanged over a stand-in
+backend (`dev/tauri-shim.ts`, with `playground/backend.ts` in front of it)
+that keeps the visitor's files in their browser's IndexedDB, seeded with
+sample documents. Its AI is a set of answers written ahead for the sample
+draft (`playground/ai/examples/`): no model runs behind the page, and each
+reply says so. What needs the desktop app (a folder picker, sign-ins,
+installing plugins) answers "Available in the app".
 
 ```sh
 npm run dev:playground     # http://localhost:1450/playground/
@@ -98,7 +105,9 @@ npm run build:playground   # dist-playground/playground/, built for /playground/
 ```
 
 Its entry is `playground.html` and its Vite config
-`vite.playground.config.ts`, so `npm run build` and `dist/` are unaffected.
+`vite.playground.config.ts` (mode `playground`, which
+`platform/capabilities.ts` reads as `isPlayground`), so `npm run build` and
+`dist/` are unaffected.
 CI builds it in the `check` job. It is deployed after each newest stable
 release, not from `main` (`deploy-playground.yml`, called by `release.yml`;
 [infrastructure.md](infrastructure.md#playground)).

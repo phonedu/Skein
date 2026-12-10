@@ -103,13 +103,12 @@ export async function nearestExisting(
 }
 
 /** Whether a file or folder is there; null when the backend couldn't
- *  say (no permission, an iOS-only path). */
+ *  say (no permission, a drive not answering, an iOS-only path). */
 async function pathExists(path: string): Promise<boolean | null> {
-  try {
-    return (await fs.fileMtimeMs(path)) !== null;
-  } catch {
-    return null;
-  }
+  const state = await fs.diskState(path).catch(() => null);
+  return state && state.kind !== "unavailable"
+    ? state.kind === "present"
+    : null;
 }
 
 /** Why the image didn't load: a load error alone can't tell a missing file
@@ -137,6 +136,8 @@ interface MissingCardContent {
   reason: MissingReason;
   /** Where it was looked for - shown on hover. */
   location: ImageLocation;
+  /** Rewrites the target in a field over the card. */
+  onEditPath?: () => void;
   /** Each action the card offers; one left out isn't shown. */
   onChoose?: () => void;
   onReveal?: () => void;
@@ -199,6 +200,8 @@ export function missingImageCard(
   card.append(span("missing-image-reason", reasonText(content, t)));
 
   const actions: [string, string, () => void][] = [];
+  if (content.onEditPath)
+    actions.push(["edit-path", t.imageEditPath, content.onEditPath]);
   if (content.onChoose)
     actions.push(["choose", t.missingImageChoose, content.onChoose]);
   if (content.onReveal)

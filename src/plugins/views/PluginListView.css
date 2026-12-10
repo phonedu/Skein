@@ -190,9 +190,11 @@
   pointer-events: auto;
 }
 
-.plugin-row-more:hover {
-  background: var(--ui-hover);
-  color: var(--ui-text);
+@media (any-hover: hover) {
+  .plugin-row-more:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
 }
 
 @media (pointer: coarse) {

@@ -5,6 +5,7 @@ import { basename, extname } from "../../utils/path";
 import type { Strings } from "../../i18n/strings";
 import { showMessage } from "../../engine/controls/app-dialog";
 import {
+  catalogAtHand,
   catalogSnapshot,
   installFromCatalog,
   loadCatalog,
@@ -14,7 +15,6 @@ import { pluginMayRun, pluginRecord, pluginsSnapshot } from "./plugin-records";
 import { setPluginEnabled } from "../plugin-switches";
 import { matchesFilename } from "./manifest";
 import { type SuggestKind } from "./manifest-types";
-import { SUGGEST_KINDS } from "./manifest-parse";
 import { pluginOffer } from "./offer-plugin";
 import { showPluginCard, type CardRequest } from "./plugin-card";
 import { explainError } from "../../utils/error-explain";
@@ -48,10 +48,7 @@ function catalogEditorFor(
 
 /** Installs the card's plugin, or turns it on, asking for its permissions
  *  first; whether it is on now. */
-export async function takeUp(
-  request: CardRequest,
-  t: Strings,
-): Promise<boolean> {
+async function takeUp(request: CardRequest, t: Strings): Promise<boolean> {
   try {
     if (request.installed) await setPluginEnabled(request.plugin, true);
     else await installFromCatalog(request.plugin);
@@ -74,7 +71,8 @@ export async function offerPluginToOpen(
   path: string,
   t: Strings,
 ): Promise<"on" | "system" | "declined" | "muted" | "dropped" | "none"> {
-  await loadCatalog().catch(() => {});
+  // The file waits on this: last time's list will do.
+  await catalogAtHand();
   const catalog = catalogSnapshot();
   if (catalog.status !== "ready") return "none";
   const item = catalogEditorFor(path, catalog.items);
@@ -101,6 +99,7 @@ export async function offerPluginToOpen(
 const HOLDS: Record<SuggestKind, RegExp> = {
   wikilinks: new RegExp(WIKILINK_SOURCE),
 };
+const SUGGEST_KINDS = Object.keys(HOLDS) as SuggestKind[];
 
 /** A document opened with something an official plugin works with
  *  (contributes.suggestFor) and no installed plugin that does: the card

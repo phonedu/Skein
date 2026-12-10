@@ -4,7 +4,7 @@
    name and path, the open one a check, and every other one its trash. */
 .vault-panel {
   position: fixed;
-  z-index: var(--z-menu);
+  z-index: var(--z-popover);
   width: 300px;
   max-width: calc(100vw - 16px);
   max-height: min(70vh, 480px);

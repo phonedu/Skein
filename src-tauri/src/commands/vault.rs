@@ -2,12 +2,26 @@
 //! (`[[Note]]`) or a Markdown link to a note points at, inside the vault (the
 //! folder holding `.obsidian/`, else the folder open in the window when the
 //! document is in it, else the document's own folder). A wikilink with a
-//! folder is from the vault root. The rules are `link-resolve.ts`'s; both
-//! run `src/files/link-resolve.cases.json`.
+//! folder is from the vault root. The one resolver of links: the window
+//! asks it (`among.rs` for a list of files it gives); `vault/link-cases.json`
+//! holds its rules.
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+
+pub(crate) mod among;
+mod cache;
+mod lookup;
+use crate::walk::Limits;
+pub(crate) use cache::cached_index;
+use cache::index_cut;
+pub(crate) use cache::{
+    forget_all as forget_all_indexes, forget_outside as forget_indexes_outside,
+    forget_under as forget_index_under,
+};
+#[cfg(test)]
+use cache::{touch_cached, CachedIndex};
+use lookup::VaultIndex;
 
 /// Image types a vault embed shows: the frontend's one list.
 static IMAGE_TYPES: std::sync::LazyLock<serde_json::Map<String, serde_json::Value>> =
@@ -16,16 +30,14 @@ static IMAGE_TYPES: std::sync::LazyLock<serde_json::Map<String, serde_json::Valu
             .expect("image-types.json")
     });
 
-/// The walk that indexes a vault stops here: a vault this size is rare, and a
-/// "vault" that is really a home folder must not stall the editor.
-const MAX_INDEXED_FILES: usize = 100_000;
-const MAX_VISITED_ENTRIES: usize = 500_000;
-const MAX_DEPTH: usize = 24;
-
-/// How long an index is trusted. A miss rebuilds it sooner (MISS_REBUILD_AFTER),
-/// so a just-saved image shows.
-const INDEX_TTL: Duration = Duration::from_secs(60);
-const MISS_REBUILD_AFTER: Duration = Duration::from_secs(2);
+/// The walk that indexes a vault stops where every walk does, holding twice
+/// the files: a link may name any file of a large vault, and a "vault" that
+/// is really a home folder must not stall the editor. Its own level-by-level
+/// walk has no clock.
+const VAULT_LIMITS: Limits = Limits {
+    files: 100_000,
+    ..crate::walk::LIMITS
+};
 
 /// The folder a document's links are resolved in: the nearest app that
 /// links notes by name (an Obsidian vault, a Logseq graph...), else `folder`
@@ -80,45 +92,89 @@ fn join_within(root: &Path, base: &Path, link: &str) -> Option<PathBuf> {
 }
 
 /// The vault's files, relative to its root with `/`. Hidden folders and
-/// `node_modules` are skipped; symlinks are not followed.
+/// those no walk enters are skipped; symlinks are not followed.
 #[cfg(test)]
 fn index_vault(root: &Path) -> Vec<String> {
-    index_vault_within(root, MAX_INDEXED_FILES, MAX_VISITED_ENTRIES).0
+    index_vault_within(root, VAULT_LIMITS.files, VAULT_LIMITS.entries).0
+}
+
+/// Folders read at once by the walk: a network drive answers several in
+/// flight far sooner than one after another, and on a local disk it is no
+/// slower.
+const READS_AT_ONCE: usize = 16;
+
+/// One folder's entries the walk keeps: its subfolders, and its files
+/// relative to `root`; the count of entries looked at.
+fn read_vault_dir(root: &Path, dir: &Path) -> (Vec<PathBuf>, Vec<String>, usize) {
+    let (mut dirs, mut files, mut seen) = (Vec::new(), Vec::new(), 0);
+    let Ok(entries) = crate::walk::io::read_dir(dir) else {
+        return (dirs, files, seen);
+    };
+    for entry in entries.flatten() {
+        seen += 1;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() {
+            if !crate::walk::skipped_dir(&name) {
+                dirs.push(path);
+            }
+        } else if kind.is_file() {
+            if let Ok(rel) = path.strip_prefix(root) {
+                files.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    (dirs, files, seen)
 }
 
 /// The files, and whether the walk stopped at a limit before the vault's end.
+/// Level by level, each level's folders read several at once; the order of
+/// the files doesn't matter, as a link picks among them by its own measure.
 fn index_vault_within(root: &Path, max_files: usize, max_entries: usize) -> (Vec<String>, bool) {
     let mut found = Vec::new();
     let mut visited = 0usize;
-    let mut stack: Vec<(PathBuf, usize)> = vec![(root.to_path_buf(), 0)];
-    while let Some((dir, depth)) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            visited += 1;
+    let mut level = vec![root.to_path_buf()];
+    for depth in 0..VAULT_LIMITS.depth {
+        if level.is_empty() {
+            break;
+        }
+        let chunk = level.len().div_ceil(READS_AT_ONCE);
+        let read: Vec<(Vec<PathBuf>, Vec<String>, usize)> = std::thread::scope(|scope| {
+            let parts: Vec<_> = level
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|dir| read_vault_dir(root, dir))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            parts
+                .into_iter()
+                .flat_map(|part| part.join().unwrap_or_default())
+                .collect()
+        });
+        let mut next = Vec::new();
+        for (dirs, files, seen) in read {
+            visited += seen;
+            found.extend(files);
             if visited > max_entries || found.len() >= max_files {
+                found.truncate(max_files);
                 return (found, true);
             }
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with('.') {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let path = entry.path();
-            if kind.is_dir() {
-                if name != "node_modules" && depth + 1 < MAX_DEPTH {
-                    stack.push((path, depth + 1));
-                }
-            } else if kind.is_file() {
-                if let Ok(rel) = path.strip_prefix(root) {
-                    found.push(rel.to_string_lossy().replace('\\', "/"));
-                }
+            if depth + 1 < VAULT_LIMITS.depth {
+                next.extend(dirs);
             }
         }
+        level = next;
     }
     (found, false)
 }
@@ -131,8 +187,9 @@ fn folder_distance(from: &[&str], to: &[&str]) -> usize {
 }
 
 /// The file names a link may mean, in the order tried: a note in each of
-/// its spellings, `.md` first (`[[Note v1.2]]` is `Note v1.2.md`), then
-/// the name as written.
+/// its spellings, `.md` first (`[[Note v1.2]]` is `Note v1.2.md`), then a
+/// plugin's document types, then the name as written. `noteFileNames` in
+/// `src/utils/note-link.ts` tries the same.
 fn file_names(link: &str, kind: LinkKind) -> Vec<String> {
     match kind {
         LinkKind::Note if !is_note(Path::new(link)) => {
@@ -174,20 +231,21 @@ fn folders(rel: &str) -> Vec<&str> {
 }
 
 /// The indexed file at `rel` in any of its spellings, without case.
-fn direct(index: &[String], rel: Option<String>, kind: LinkKind) -> Option<&str> {
+fn direct(index: &VaultIndex, rel: Option<String>, kind: LinkKind) -> Option<&str> {
     let rel = rel?;
-    file_names(&rel, kind).iter().find_map(|name| {
-        let lower = name.to_lowercase();
-        index
-            .iter()
-            .find(|p| p.to_lowercase() == lower)
-            .map(String::as_str)
-    })
+    file_names(&rel, kind)
+        .iter()
+        .find_map(|name| index.at_path(&name.to_lowercase()))
 }
 
 /// A name, or a path's tail, compared without case as Obsidian does. Ties go
 /// to the nearest, then shortest, then alphabetical path.
-fn by_name<'a>(index: &'a [String], link: &str, from_dir: &str, kind: LinkKind) -> Option<&'a str> {
+fn by_name<'a>(
+    index: &'a VaultIndex,
+    link: &str,
+    from_dir: &str,
+    kind: LinkKind,
+) -> Option<&'a str> {
     let names = file_names(link, kind);
     // A note's spellings (.md, .markdown) compete as one; a name as written is
     // only tried after them.
@@ -197,37 +255,26 @@ fn by_name<'a>(index: &'a [String], link: &str, from_dir: &str, kind: LinkKind) 
         vec![&names[..]]
     };
     groups.into_iter().find_map(|group| {
-        let wanted: Vec<(String, String)> = group
+        let wanted: Vec<String> = group
             .iter()
-            .map(|name| {
-                let lower = name.trim_start_matches("./").to_lowercase();
-                let tail = format!("/{lower}");
-                (lower, tail)
-            })
+            .map(|name| name.trim_start_matches("./").to_lowercase())
             .collect();
-        index
+        wanted
             .iter()
-            .filter(|rel| {
-                let rel = rel.to_lowercase();
-                wanted
-                    .iter()
-                    .any(|(lower, tail)| rel == *lower || rel.ends_with(tail))
-            })
+            .flat_map(|lower| index.ending_with(lower))
             .min_by_key(|rel| {
                 (
                     folder_distance(&folders(from_dir), &folders(folder_of(rel))),
                     rel.encode_utf16().count(),
-                    rel.as_str(),
+                    *rel,
                 )
             })
-            .map(String::as_str)
     })
 }
 
-/// Picks the indexed file `link` means from the vault-relative file `from`,
-/// as `pickNote` in `link-resolve.ts` does.
+/// Picks the indexed file `link` means from the vault-relative file `from`.
 fn pick_from_index<'a>(
-    index: &'a [String],
+    index: &'a VaultIndex,
     link: &str,
     wiki: bool,
     from: &str,
@@ -252,15 +299,15 @@ fn pick_from_index<'a>(
 }
 
 /// The file of `kind` that `link` names for the document, if it is inside the
-/// vault. `index` is asked again, fresh, when the first answer misses. A
-/// link from `/` is read from the project's root (`link_root`).
+/// vault, looked up in `index` (kept until the disk hub says an entry
+/// changed). A link from `/` is read from the project's root (`link_root`).
 fn resolve_with(
     doc_path: &Path,
     folder: Option<&Path>,
     link: &str,
     kind: LinkKind,
     wiki: bool,
-    index: &mut dyn FnMut(&Path, bool) -> Arc<Vec<String>>,
+    index: &mut dyn FnMut(&Path) -> Arc<VaultIndex>,
 ) -> Option<PathBuf> {
     let link = link.trim();
     if link.is_empty() || (Path::new(link).is_absolute() && !link.starts_with('/')) {
@@ -289,79 +336,9 @@ fn resolve_with(
         .ok()?
         .to_string_lossy()
         .replace('\\', "/");
-    for fresh in [false, true] {
-        let files = index(&root, fresh);
-        if let Some(rel) = pick_from_index(&files, link, wiki, &from, kind) {
-            return join_within(&root, &root, rel).and_then(inside);
-        }
-    }
-    None
-}
-
-struct CachedIndex {
-    root: PathBuf,
-    built: Instant,
-    files: Arc<Vec<String>>,
-    /// The walk stopped at a limit: a file not in `files` may still exist.
-    cut: bool,
-}
-
-/// The vaults indexed lately, most recently used first.
-const MAX_CACHED_VAULTS: usize = 4;
-
-static INDEXES: Mutex<Vec<CachedIndex>> = Mutex::new(Vec::new());
-
-/// Moves `root`'s index to the front of `cache` (or puts `fresh` there) and
-/// drops what falls past MAX_CACHED_VAULTS.
-fn touch_cached(cache: &mut Vec<CachedIndex>, root: &Path, fresh: Option<CachedIndex>) {
-    let found = cache.iter().position(|c| c.root == root);
-    let entry = match (fresh, found) {
-        (Some(entry), found) => {
-            if let Some(i) = found {
-                cache.remove(i);
-            }
-            entry
-        }
-        (None, Some(i)) => cache.remove(i),
-        (None, None) => return,
-    };
-    cache.insert(0, entry);
-    cache.truncate(MAX_CACHED_VAULTS);
-}
-
-/// The vault's index, built again when it is older than INDEX_TTL - or, for
-/// a lookup that just missed (`fresh`), older than MISS_REBUILD_AFTER.
-pub(crate) fn cached_index(root: &Path, fresh: bool) -> Arc<Vec<String>> {
-    let limit = if fresh { MISS_REBUILD_AFTER } else { INDEX_TTL };
-    if let Ok(mut cache) = INDEXES.lock() {
-        let hit = cache
-            .iter()
-            .find(|c| c.root == root && c.built.elapsed() < limit)
-            .map(|c| c.files.clone());
-        if let Some(files) = hit {
-            touch_cached(&mut cache, root, None);
-            return files;
-        }
-    }
-    let (found, cut) = index_vault_within(root, MAX_INDEXED_FILES, MAX_VISITED_ENTRIES);
-    let files = Arc::new(found);
-    if let Ok(mut cache) = INDEXES.lock() {
-        let entry = CachedIndex {
-            root: root.to_path_buf(),
-            built: Instant::now(),
-            files: files.clone(),
-            cut,
-        };
-        touch_cached(&mut cache, root, Some(entry));
-    }
-    files
-}
-
-/// Whether `root`'s index, as last built, stopped before the vault's end.
-fn index_cut(root: &Path) -> bool {
-    INDEXES
-        .lock()
-        .is_ok_and(|cache| cache.iter().any(|c| c.root == root && c.cut))
+    let files = index(&root);
+    let rel = pick_from_index(&files, link, wiki, &from, kind)?;
+    join_within(&root, &root, rel).and_then(inside)
 }
 
 /// Where an Obsidian image embed's file is, as an absolute path for the asset
@@ -437,6 +414,31 @@ fn new_note_folder(root: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Where `link` leads from the document: its file, or for a note that isn't
+/// there, where following it creates it.
+fn note_link_target(
+    doc: &Path,
+    folder: Option<&Path>,
+    link: &str,
+    wiki: bool,
+) -> Option<NoteLinkTarget> {
+    if let Some(found) = resolve_with(doc, folder, link, LinkKind::Note, wiki, &mut cached_index) {
+        return Some(NoteLinkTarget {
+            path: found.to_string_lossy().to_string(),
+            exists: true,
+        });
+    }
+    // The vault is larger than what was looked through: the note may
+    // well be there, and making it here would make a second one.
+    if vault_root(doc, folder).is_some_and(|root| index_cut(&root)) {
+        return None;
+    }
+    new_note_path(doc, folder, link, wiki).map(|p| NoteLinkTarget {
+        path: p.to_string_lossy().to_string(),
+        exists: false,
+    })
+}
+
 /// The file a wikilink's or a Markdown link's note part names, as an absolute
 /// path; for one that isn't there, where following it creates it.
 #[tauri::command]
@@ -449,25 +451,35 @@ pub async fn resolve_note_link(
 ) -> Result<Option<NoteLinkTarget>, String> {
     super::fs::require_non_empty(&doc_path)?;
     tauri::async_runtime::spawn_blocking(move || {
+        note_link_target(
+            Path::new(&doc_path),
+            folder.as_deref().map(Path::new),
+            &link,
+            wiki,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// `resolve_note_link` for each of `links`, in one call: a note's
+/// wikilinks, thousands of them, asked one by one cost a round trip each.
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub async fn resolve_note_links(
+    doc_path: String,
+    links: Vec<String>,
+    folder: Option<String>,
+    wiki: bool,
+) -> Result<Vec<Option<NoteLinkTarget>>, String> {
+    super::fs::require_non_empty(&doc_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
         let doc = Path::new(&doc_path);
         let folder = folder.as_deref().map(Path::new);
-        if let Some(found) =
-            resolve_with(doc, folder, &link, LinkKind::Note, wiki, &mut cached_index)
-        {
-            return Some(NoteLinkTarget {
-                path: found.to_string_lossy().to_string(),
-                exists: true,
-            });
-        }
-        // The vault is larger than what was looked through: the note may
-        // well be there, and making it here would make a second one.
-        if vault_root(doc, folder).is_some_and(|root| index_cut(&root)) {
-            return None;
-        }
-        new_note_path(doc, folder, &link, wiki).map(|p| NoteLinkTarget {
-            path: p.to_string_lossy().to_string(),
-            exists: false,
-        })
+        links
+            .iter()
+            .map(|link| note_link_target(doc, folder, link, wiki))
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())

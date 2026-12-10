@@ -7,7 +7,7 @@ test("an image embed shows as its picture, its source hidden", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/a.md": "Before\n\n![[pic.png]]\n\nAfter\n",
       "/work/pic.png": "",
     };
@@ -45,9 +45,7 @@ for (const phone of [false, true]) {
       // The fork's phone opens on Today; its own flows guard that shell.
       test.skip(phone, "the fork's phone shell opens on Today");
       await page.addInitScript(() => {
-        (
-          window as unknown as { __devFiles: Record<string, string> }
-        ).__devFiles = {
+        window.__devFiles = {
           "/work/toc.md": "# Title\n\n[TOC]\n\n## One\n\nText\n\n## Two\n",
         };
       });
@@ -67,7 +65,7 @@ test("a diagram folds to its line, its source kept, and stays folded", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/d.md": "before\n\n```mermaid\ngraph LR\n  A --> B\n```\n\nafter\n",
     };
   });
@@ -102,7 +100,7 @@ test("a diagram first in a document is drawn as it opens, its source a click awa
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/d.md": "```mermaid\ngraph LR\n  A --> B\n```\n\nafter\n",
     };
   });
@@ -120,7 +118,7 @@ test("a heading folds its section away, keeps the text, and opens for a caret", 
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/f.md":
         "# One\n\nfirst body\n\n## Inner\n\ninner body\n\n# Two\n\nsecond body\n",
     };
@@ -168,7 +166,7 @@ test("a diagram with a syntax error shows the error under its source", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/d.md":
         "before\n\n```mermaid\ngraph LR\n  A --> B\n  linkStyle 5 stroke:#f00\n  A -->\n```\n\nafter\n",
     };
@@ -195,16 +193,16 @@ test("a diagram drawn above the screen doesn't move what is on screen", async ({
   );
   await page.addInitScript(
     (text) => {
-      (window as unknown as { __devFiles: Record<string, string> }).__devFiles =
-        {
-          "/work/d.md": text,
-        };
+      window.__devFiles = {
+        "/work/d.md": text,
+      };
     },
     "Top\n\n```mermaid\ngraph TD\n  A --> B\n  B --> C\n  C --> D\n  D --> E\n```\n\n" +
       words.join("\n\n"),
   );
   // Mermaid arrives once the reader has scrolled past the diagram.
   await page.route(/\/\.vite\/deps\/mermaid\.js/, async (route) => {
+    // Latency: a slow disk's, the test's input.
     await new Promise((done) => setTimeout(done, 1500));
     await route.continue();
   });
@@ -230,7 +228,7 @@ test("a wide picture after a list item's text leaves no gap above the item", asy
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __devFiles: Record<string, string> }).__devFiles = {
+    window.__devFiles = {
       "/work/a.md": "- one\n- two, then a picture![](wide.svg)\n\nAfter\n",
       "/work/wide.svg": "",
     };
@@ -258,4 +256,68 @@ test("a wide picture after a list item's text leaves no gap above the item", asy
       li.getBoundingClientRect().top,
   );
   expect(gap).toBeLessThan(2);
+});
+
+// Placed only as the editor's size changed, a folded heading's caret was
+// left where it was when a diagram above folded: the fold is no transaction
+// and the editor may keep its size. (With the motion on it glides along:
+// bench/frames/embeds.spec.ts.)
+test("a diagram folding keeps a folded heading's caret below it with its heading", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__devFiles = {
+      "/work/d.md":
+        "before\n\n```mermaid\ngraph TD\n  A --> B\n  B --> C\n```\n\n## Two\n\ntail\n",
+    };
+  });
+  await openApp(page);
+  await openPath(page, "/work/d.md");
+  const doc = page.locator('[data-active-tab="true"] .ProseMirror');
+  await expect(doc.locator(".mermaid-preview svg")).toBeVisible();
+  // The heading below folded: its caret stands beside it.
+  await doc.locator("h2").hover();
+  await page
+    .locator('[data-active-tab="true"] .block-handle .block-handle-fold')
+    .click();
+  await expect(doc.getByText("tail")).toBeHidden();
+  await expect(page.locator(".heading-fold-mark")).toBeVisible();
+  // Frame by frame as the diagram folds: the caret keeps to its heading.
+  const apart = await doc.evaluate(async (pm) => {
+    const heading = pm.querySelector("h2")!;
+    const mark = document.querySelector(".heading-fold-mark")!;
+    const gap = () =>
+      mark.getBoundingClientRect().top - heading.getBoundingClientRect().top;
+    const settled = gap();
+    pm.querySelector<HTMLElement>(".mermaid-block > .block-fold")!.click();
+    const off: number[] = [];
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      off.push(Math.abs(gap() - settled));
+    }
+    return off;
+  });
+  expect(Math.max(...apart)).toBeLessThan(2);
+});
+// Obsidian's folded callout: a picture on the title's own paragraph (the
+// line right under it) folds away with the rest of the body. Not first in
+// the document: the caret starts there, which shows the title as source.
+test("a folded callout hides a picture under its title, and shows it opened", async ({
+  page,
+}) => {
+  await page.addInitScript((png) => {
+    window.__devFiles = {
+      "/work/c.md": `Intro\n\n> [!check]- Answer\n> ![graph](data:image/png;base64,${png})\n> More body.\n\nAfter\n`,
+    };
+  }, PNG);
+  await openApp(page);
+  await openPath(page, "/work/c.md");
+  const doc = page.locator('[data-active-tab="true"] .ProseMirror');
+  await expect(doc).toContainText("After");
+  const quote = doc.locator("blockquote.md-alert");
+  await expect(quote).toHaveClass(/md-alert-folded/);
+  await expect(quote.locator(".image-view")).toBeHidden();
+  await quote.locator(".md-alert-fold").click();
+  await expect(quote).not.toHaveClass(/md-alert-folded/);
+  await expect(quote.locator(".image-view")).toBeVisible();
 });

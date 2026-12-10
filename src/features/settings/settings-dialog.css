@@ -8,7 +8,6 @@
 .settings-dim {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal);
   background: var(--ui-overlay);
   animation: motion-fade-in var(--dur-base) var(--ease-out);
 }
@@ -16,7 +15,6 @@
 .settings-dialog {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal);
   margin: auto;
   /* 2026-11-22 design board, then a step down on review: the settled panel
      is 980×640, so the window bar stays visible behind the dim. */
@@ -184,7 +182,7 @@
 /* The nav's icons are a step larger than the phone's: the hairline follows
    the text's start with their width. The board's nav is a bare list, so
    the phone row's hairline is hidden here and left alone on the phone. */
-.settings-dialog-nav .settings-phone-row + .settings-phone-row::before {
+.settings-dialog-nav .settings-phone-row::before {
   display: none;
 }
 

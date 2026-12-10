@@ -14,7 +14,7 @@ const editor = '[data-active-tab="true"] .ProseMirror';
 async function openDraft(page: Page, kept?: string) {
   await page.addInitScript(
     ({ path, doc, kept }) => {
-      const w = window as unknown as Record<string, unknown>;
+      const w = window;
       w.__devFiles = { [path]: doc };
       if (kept) w.__devOwnNotes = { [`revisions:${path}`]: kept };
     },
@@ -28,7 +28,15 @@ async function openDraft(page: Page, kept?: string) {
   await expect(page.locator(editor)).toBeFocused();
 }
 
-const toggleTracking = (page: Page) => emit(page, "menu-track-changes");
+/** Track My Changes switched, the document saying so by then: turning it
+ *  on reads the kept original first, and what is typed before that is done
+ *  isn't tracked. */
+async function toggleTracking(page: Page) {
+  const tracking = page.locator(`${editor}[data-tracking]`);
+  const was = await tracking.count();
+  await emit(page, "menu-track-changes");
+  await expect(tracking).toHaveCount(was ? 0 : 1);
+}
 
 /** Replaces `word` in the first paragraph by typing over it. */
 async function retype(page: Page, word: string, by: string) {
@@ -49,21 +57,13 @@ async function retype(page: Page, word: string, by: string) {
 
 const kept = (page: Page) =>
   page.evaluate(
-    (path) =>
-      ((window as unknown as { __devOwnNotes?: Record<string, string> })
-        .__devOwnNotes ?? {})[`revisions:${path}`] ?? null,
+    (path) => (window.__devOwnNotes ?? {})[`revisions:${path}`] ?? null,
     PATH,
   );
 
 /** What the document's file holds. */
 const file = (page: Page) =>
-  page.evaluate(
-    (path) =>
-      (window as unknown as { __devFiles: Record<string, string> }).__devFiles[
-        path
-      ],
-    PATH,
-  );
+  page.evaluate((path) => window.__devFiles![path], PATH);
 
 const save = (page: Page) => emit(page, "menu-save-file");
 
@@ -173,7 +173,7 @@ test("saved, the file keeps the original and the changes are kept beside it, as 
   // Accepted: into the file at once, nothing left beside it to decide.
   await page
     .locator(".revision-note", { hasText: "quiet" })
-    .getByRole("button", { name: /Take this change/i })
+    .getByRole("button", { name: /Take this revision/i })
     .click();
   await expect(page.locator(".own-insert, .own-delete")).toHaveCount(0);
   await expect.poll(() => file(page)).toContain("was still at dawn");
@@ -205,6 +205,10 @@ test("closed with changes still to decide, it says they are kept", async ({
   // A second tab, so closing the draft leaves the window open.
   await emit(page, "menu-new-file");
   await page.locator(".tab-bar .tab-pill-title", { hasText: "draft" }).click();
+  // Back in the document, its caret placed again, before a word is picked:
+  // the tab coming to the front puts the caret where it was left.
+  await page.locator(`${editor} p`).first().click();
+  await expect(page.locator(editor)).toBeFocused();
   await toggleTracking(page);
   await retype(page, "quiet", "still");
   await save(page);

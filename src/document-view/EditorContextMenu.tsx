@@ -18,6 +18,8 @@ import { selectImage } from "../editor/editor-menu-images";
 import type { MenuLink } from "../editor/editor-menu-links";
 import type { DrawnBlockActions } from "../editor/drawn-block-actions";
 import { blockMenuItems, type BlockMenu } from "../editor/blocks/block-menu";
+import { aiPresetItems, type AiPreset } from "../ai/chat/quick-ask/ai-presets";
+import { useAiButtons } from "../ai/chat/quick-ask/useAiButtons";
 
 /** Where the editor's menu is open, and on what. */
 export type EditorMenuState = {
@@ -49,6 +51,7 @@ export function EditorContextMenu({
   settings,
   inTour,
   openAgentConversation,
+  runAiPreset,
   illustrateParagraph,
   triggerCompletion,
   triggerGrammarCheck,
@@ -65,6 +68,8 @@ export function EditorContextMenu({
   /** This is the tour's practice tab. */
   inTour: boolean;
   openAgentConversation: () => void;
+  /** Sends a one-click action on the selection from Quick Ask. */
+  runAiPreset: (preset: AiPreset) => void;
   /** Asks Textus AI for a picture for the paragraph. */
   illustrateParagraph: (at: { x: number; y: number }) => void;
   triggerCompletion: () => void;
@@ -78,7 +83,9 @@ export function EditorContextMenu({
   onClose: () => void;
 }) {
   const ai = aiFeatures(settings);
+  const chat = aiFeatures(settings, inTour).chat;
   const imageService = useImageService(settings);
+  const aiButtons = useAiButtons(null, null);
   const lateItems = useLateContextItems(
     "editor/context",
     menu && !menu.block && !menu.phone
@@ -130,8 +137,22 @@ export function EditorContextMenu({
                     // Textus AI is off. The tour's practice tab always offers Ask
                     // AI so its lessons work.
                     aiItems: [
-                      ...(aiFeatures(settings, inTour).chat && !menu.phone
+                      ...(chat && !menu.phone
                         ? [{ label: t.askAi, onSelect: openAgentConversation }]
+                        : []),
+                      // One click on a selection: the common asks, each
+                      // sent from Quick Ask as if typed there.
+                      ...(chat && !menu.phone && selectedText(run)
+                        ? [
+                            ...aiPresetItems(
+                              aiButtons,
+                              t,
+                              settings.language,
+                              settings.aiTranslateTo,
+                              runAiPreset,
+                            ),
+                            "separator" as const,
+                          ]
                         : []),
                       // A picture costs money: offered only while there is an
                       // image service.
@@ -163,6 +184,7 @@ export function EditorContextMenu({
                     ...clipboard,
                     ...(!settings.plainTextMenu && {
                       copyAsPlainText: undefined,
+                      copyAsHtml: undefined,
                       pasteAsPlainText: undefined,
                     }),
                     openFindReplace,

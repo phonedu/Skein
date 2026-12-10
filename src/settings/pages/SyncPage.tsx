@@ -1,3 +1,4 @@
+import { isImeKey } from "../../utils/ime";
 // Settings › Sync: one folder's connection, its saved status, and the
 // actions that save, run or disconnect it. Secrets are written once and
 // never read back into the page; an empty field keeps the saved one.
@@ -179,7 +180,7 @@ export function SyncPage({
   useEffect(() => {
     if (panel.kind === "none") return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || isImeKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
       closePanel();

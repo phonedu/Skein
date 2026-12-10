@@ -1,7 +1,6 @@
 .language-welcome-backdrop {
   /* Below the unsaved-changes prompt, which a close during the first launch
      still has to show. */
-  z-index: var(--z-modal);
   --edge: 28px;
   padding: calc(var(--safe-top, 0px) + var(--edge))
     calc(var(--safe-right, 0px) + var(--edge))
@@ -25,7 +24,9 @@
   border-radius: var(--shape-l);
   background: var(--ui-bg);
   color: var(--ui-text);
-  box-shadow: var(--shadow-dialog);
+  box-shadow:
+    inset 0 1px 0 var(--ui-edge-light),
+    var(--shadow-dialog);
   /* The first thing the app shows: it rises in unhurried. */
   animation: motion-rise-in var(--dur-slow) var(--ease-out);
 }

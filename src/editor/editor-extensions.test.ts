@@ -1,60 +1,32 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, expect, it } from "vitest";
+import { Editor, editorViewCtx } from "@milkdown/kit/core";
+import { configureEditorRoot, withEditorCore } from "./editor-extensions";
+import { loadSettings } from "../prefs/SettingsContext";
 
-// The editor's key handlers run in the order they're registered, and some
-// must see a key before others: the open / panel first, then a plugin
-// holding the keyboard, the
-// table's arrows before gfm's own, the inline delimiters before the block
-// keys, Read Only last of all. The stages run in the order listed below.
-const ORDER = [
-  "createCompletionPlugin",
-  "editorExtensions().keyInput",
-  "macNavigationPlugin",
-  "linuxImeEnterPlugin",
-  "iosEnterBeforeBlockPlugin",
-  "compositionPruneGuardPlugin",
-  "tableEdgeArrowPlugin",
-  "gfmWithoutStrikethrough",
-  "createGithubAlertPlugin",
-  "createMdSpanAutopairPlugin",
-  "createBracketAutopairPlugin",
-  "formatShortcutPlugin",
-  "enclosurePlugin",
-  "mathAutopairPlugin",
-  "headingMarkerPlugin",
-  "createLinkRevealPlugin",
-  "pastePlainTextKeyPlugin",
-  "blockKeysPlugin",
-  "tabExtendPlugin",
-  "tabStaysPlugin",
-  "escapeTrailingBlockPlugin",
-  "blockJoinPlugin",
-  "inlineSourcePlugin",
-  "findReplacePlugin",
-  "readOnlyPlugin",
-];
+const editors: Editor[] = [];
+afterEach(async () => {
+  await Promise.all(editors.splice(0).map((editor) => editor.destroy()));
+});
 
-describe("the editor's key handlers", () => {
-  it("are registered in the order they must see keys", () => {
-    // The stages as withEditorCore puts them together.
-    const source = [
-      "editor-extensions.ts",
-      "editor-core-syntax.ts",
-      "editor-core-input.ts",
-    ]
-      .map((file) => readFileSync(`src/editor/${file}`, "utf8"))
-      .join("\n");
-    // A writing-only plugin is registered as `.use(editing(name))`.
-    const used = (name: string) =>
-      [`.use(${name}`, `.use(editing(${name}`]
-        .map((form) => source.indexOf(form))
-        .find((i) => i >= 0) ?? -1;
-    const at = ORDER.map((name) =>
-      used(name) >= 0
-        ? used(name)
-        : source.indexOf(`${name}(`, source.indexOf(".use(")),
-    );
-    expect(at.every((i) => i >= 0)).toBe(true);
-    expect(at).toEqual([...at].sort((a, b) => a - b));
-  });
+it("turns the browser's spellcheck off in every rich editor, as source mode does", async () => {
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  const editor = withEditorCore(
+    Editor.make().config((ctx) =>
+      configureEditorRoot(ctx, root, "teh `fnord()`\n", () => "Document"),
+    ),
+    {
+      settings: { current: loadSettings() },
+      docPath: { current: null },
+      onImagePasteError: () => "",
+      requestImageName: async () => null,
+    },
+  );
+  editors.push(editor);
+  await editor.create();
+  const dom = editor.action((ctx) => ctx.get(editorViewCtx).dom);
+  expect(dom.getAttribute("spellcheck")).toBe("false");
+  // Nothing inside turns it back on.
+  expect(dom.querySelector('[spellcheck="true"]')).toBeNull();
 });

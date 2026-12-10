@@ -9,8 +9,6 @@ export default defineConfig({
   ...base,
   testDir: "./e2e/shots",
   testIgnore: [],
-  // A shot that misses its moment under load is taken again.
-  retries: 1,
   projects: [
     {
       name: "readme",
@@ -18,6 +16,16 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1180, height: 780 },
+      },
+    },
+    {
+      name: "panels",
+      testDir: "./e2e/shots/panels",
+      // Each test walks every surface at one width and theme.
+      timeout: 240_000,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
       },
     },
     {

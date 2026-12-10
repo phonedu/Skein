@@ -1,8 +1,9 @@
 import { editorViewCtx } from "@milkdown/kit/core";
 import { NodeSelection } from "@milkdown/kit/prose/state";
-import type {
-  ContextMenuEntry,
-  ContextMenuItem,
+import {
+  tidy,
+  type ContextMenuEntry,
+  type ContextMenuItem,
 } from "../engine/controls/ContextMenu";
 import { contributedMenuItems } from "./editor-menu-items";
 import { linkForMenu, linkMenuItems, type MenuLink } from "./editor-menu-links";
@@ -32,10 +33,12 @@ import {
   htmlTableItems,
   inTable,
   moveCaretToClickedCell,
+  tableLayoutItems,
   tableMenuItems,
 } from "./editor-menu-tables";
 import {
   imageFileItems,
+  editImagePath,
   imageTurnItems,
   imageWidthItems,
 } from "./editor-menu-images";
@@ -139,12 +142,14 @@ export interface ContextMenuOptions {
   /** From contextMenuTarget: an embed's picture right-clicked. */
   picture?: HTMLImageElement | null;
   /** Already filtered down to the AI features that are switched on. */
-  aiItems: ContextMenuItem[];
+  aiItems: ContextMenuEntry[];
   /** Textus AI's items for the image right-clicked. */
   pictureAiItems?: ContextMenuItem[];
   copyOrCut: (cut: boolean) => void;
-  /** Copy and paste as plain text, while Settings offers them. */
+  /** Copy as plain text or HTML and paste as plain text, while Settings
+   *  offers them. */
   copyAsPlainText?: () => void;
+  copyAsHtml?: () => void;
   paste: () => void;
   pasteAsPlainText?: () => void;
   selectAll: () => void;
@@ -163,7 +168,11 @@ export function buildContextMenuItems(
   const { t, imagePos } = options;
   const imageItems = joinGroups(
     imagePos === null ? [] : imageWidthItems(run, t, imagePos),
-    imageFileItems(t, options.imageLocation ?? null),
+    imageFileItems(
+      t,
+      options.imageLocation ?? null,
+      imagePos === null ? undefined : () => editImagePath(run, imagePos),
+    ),
     imagePos === null
       ? pictureItems(t, options.picture)
       : imageTurnItems(run, t, imagePos),
@@ -186,24 +195,30 @@ export function buildContextMenuItems(
           ? copyPicture(options.picture)
           : options.copyOrCut(false),
     },
-    { label: t.paste, onSelect: options.paste },
-    ...(options.copyAsPlainText && options.pasteAsPlainText
+    // Copy As in a menu of its own, as VS Code has it: Copy itself
+    // stays one click.
+    ...(options.copyAsPlainText && options.copyAsHtml
       ? [
           {
-            label: t.menuPlainText,
+            label: t.copyAs,
             items: [
               {
-                label: t.copyAsPlainText,
+                label: t.copyAsPlainTextShort,
                 disabled: nothingSelected,
                 onSelect: options.copyAsPlainText,
               },
               {
-                label: t.pasteAsPlainText,
-                onSelect: options.pasteAsPlainText,
+                label: t.copyAsHtmlShort,
+                disabled: nothingSelected,
+                onSelect: options.copyAsHtml,
               },
             ],
           },
         ]
+      : []),
+    { label: t.paste, onSelect: options.paste },
+    ...(options.pasteAsPlainText
+      ? [{ label: t.pasteAsPlainText, onSelect: options.pasteAsPlainText }]
       : []),
     ...(options.addNote && !nothingSelected
       ? [{ label: t.ownNoteAdd, onSelect: options.addNote }]
@@ -274,9 +289,10 @@ function drawnBlockItems(
 /** Items as one submenu once there are more than `max`. */
 function grouped(
   label: string,
-  items: ContextMenuItem[],
+  entries: ContextMenuEntry[],
   max = 1,
 ): ContextMenuEntry[] {
+  const items = tidy(entries);
   return items.length > max ? [{ label, items }] : items;
 }
 
@@ -286,10 +302,38 @@ function grouped(
  * own selection menu; the caller leaves Ask AI out of aiItems.
  */
 export function buildPhoneMoreItems(
-  _run: EditorRunner,
+  run: EditorRunner,
   options: ContextMenuOptions,
 ): ContextMenuEntry[] {
-  return options.aiItems;
+  const { t, imagePos } = options;
+  // The phone has no Edit menu to offer the plain text.
+  // Offered, not working, with nothing selected.
+  const disabled = run((c) => c.get(editorViewCtx).state.selection.empty);
+  const plain = options.copyAsPlainText;
+  const html = options.copyAsHtml;
+  const clipboard: ContextMenuEntry[] = [
+    { label: t.cut, disabled, onSelect: () => options.copyOrCut(true) },
+    ...(plain ? [{ label: t.copyAsPlainText, disabled, onSelect: plain }] : []),
+    ...(html ? [{ label: t.copyAsHtml, disabled, onSelect: html }] : []),
+  ];
+  if (inTable(run)) {
+    return [
+      ...tableLayoutItems(run, t),
+      "separator",
+      ...clipboard,
+      ...generalItems(options),
+    ];
+  }
+  if (imagePos !== null) return [...clipboard, ...generalItems(options)];
+  // A tap only edits a link: here it opens.
+  // Insert Table is the strip's, Find ⋯'s: not repeated here.
+  const link = options.link ? linkMenuItems(run, t, options.link) : [];
+  return [
+    ...link,
+    ...(link.length ? ["separator" as const] : []),
+    ...clipboard,
+    ...generalItems(options),
+  ];
 }
 
 /** The groups that have items, a separator between each two. */
@@ -312,6 +356,17 @@ export function selectedText(run: EditorRunner): string {
       );
     }) ?? ""
   );
+}
+
+/** Select All and the AI items: offered wherever the caret is. */
+function generalItems(options: ContextMenuOptions): ContextMenuEntry[] {
+  const { t, aiItems } = options;
+  return [
+    { label: t.selectAll, onSelect: options.selectAll },
+    ...(aiItems.length > 0
+      ? (["separator", ...aiItems] as ContextMenuEntry[])
+      : []),
+  ];
 }
 
 /** The inline styles, then (outside a table) the block the caret is in

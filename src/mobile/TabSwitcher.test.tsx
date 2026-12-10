@@ -24,6 +24,7 @@ beforeAll(() => {
     matches: true,
     addEventListener() {},
     removeEventListener() {},
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
   })) as unknown as typeof window.matchMedia;
 });
 afterEach(cleanup);

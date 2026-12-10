@@ -36,6 +36,7 @@ test("the library's plugin entry opens the asset list and the confirm center", a
 }) => {
   test.skip(!hasPlugin("skein.collect"), "needs skein.collect in the checkout");
   await page.addInitScript(() => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     const w = window as unknown as Record<string, unknown>;
     // The phone's folder pick goes through the files plugin's picker.
     w.__devPickFolder = "/work";
@@ -104,6 +105,7 @@ test("the library's plugin entry opens the asset list and the confirm center", a
     language: "zh",
   });
   await page.waitForFunction(() =>
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (
       window as unknown as { __devListening: (n: string) => boolean }
     ).__devListening("menu-open-folder"),

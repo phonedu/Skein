@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@milkdown/kit/core";
-import { editorViewCtx, parserCtx, serializerCtx } from "@milkdown/kit/core";
+import {
+  editorViewCtx,
+  parserCtx,
+  remarkCtx,
+  serializerCtx,
+} from "@milkdown/kit/core";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { createTestEditor } from "../editor-test-kit";
@@ -406,6 +411,22 @@ describe("saving after an edit elsewhere keeps as written", () => {
     expect(out).toBe(`## New\n\n${markdown}`);
   });
 
+  it("keeps a block redrawn as it was beside a block added after it", async () => {
+    // A table's Enter on its last row adds one, a second Enter takes it out
+    // and leaves the table: the same table, a new node, a paragraph after.
+    const markdown = "intro\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+    const out = await saveAfter(markdown, (view) => {
+      const { doc, schema } = view.state;
+      const at = doc.child(0).nodeSize;
+      const table = doc.child(1);
+      const tr = view.state.tr.delete(at, at + table.nodeSize);
+      tr.insert(at, schema.nodeFromJSON(table.toJSON()));
+      tr.insert(tr.doc.content.size, schema.nodes.paragraph.create());
+      view.dispatch(tr);
+    });
+    expect(out).toBe(markdown);
+  });
+
   it("checks a list's join with an indented definition elsewhere", async () => {
     // The definitions are read after each join; indented, they joined a list,
     // so blocks around it would serialize too.
@@ -476,6 +497,41 @@ describe("saving a long document", () => {
       console.info(
         `1000 blocks: kept ${preserving.toFixed(1)} ms, whole ${whole.toFixed(1)} ms`,
       );
+    });
+  }, 60_000);
+
+  it("reads a typed-in paragraph back with only the footnotes it names", async () => {
+    const notes = Array.from(
+      { length: 300 },
+      (_, i) =>
+        `[^n${i}]: Note ${i} with _em_ and a [link](https://x.org/${i}).`,
+    );
+    const markdown = `Intro\n\nSee [^n250] and [^N7], *here*\n\nOutro\n\n${notes.join("\n\n")}\n`;
+    const editor = await createTestEditor(markdown);
+    editors.push(editor);
+    editor.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const source = readSourceBlocks(ctx, markdown, view.state.doc)!;
+      const remark = ctx.get(remarkCtx);
+      const parse = remark.parse.bind(remark);
+      let parsed = 0;
+      remark.parse = ((text: string) => {
+        parsed += String(text).length;
+        return parse(text);
+      }) as typeof remark.parse;
+      const saves: string[] = [];
+      try {
+        for (const ch of "abc") {
+          typeInto(1, ch)(view);
+          saves.push(writePreservingSource(ctx, source, view.state.doc));
+        }
+      } finally {
+        remark.parse = parse;
+      }
+      expect(saves.at(-1)).toBe(markdown.replace("*here*", "*here*abc"));
+      // The 300 footnotes run to about 18,000 characters: read with each of
+      // the three saves, they would be parsed several times over.
+      expect(parsed).toBeLessThan(6000);
     });
   }, 60_000);
 });

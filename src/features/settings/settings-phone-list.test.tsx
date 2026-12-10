@@ -13,6 +13,7 @@ const t = {
   settingsTitle: "设置",
   navGeneral: "通用",
   navAbout: "关于",
+  // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 } as unknown as Strings;
 
 const pages: SettingsPageDef[] = [
@@ -51,6 +52,7 @@ describe("the settings list shared by the phone and the dialog", () => {
       navOptions: "选项",
       navAi: "Textus AI",
       navEditing: "编辑",
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     } as unknown as Strings;
     const ordered: SettingsPageDef[] = [
       { id: "general", label: () => "通用" },

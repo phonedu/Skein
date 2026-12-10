@@ -77,10 +77,7 @@ test("a screenshot pasted as a blob: image is stored in assets/", async ({
  *  image host - and pastes a screenshot the way WebKitGTK hands it over. */
 async function pasteScreenshotWithSlowSave(page: Page) {
   await page.evaluate(() => {
-    const w = window as unknown as {
-      __devInvokeResults: Record<string, unknown>;
-      __releaseSave: () => void;
-    };
+    const w = window;
     w.__devInvokeResults = {
       save_pasted_image: new Promise((resolve) => {
         w.__releaseSave = () => resolve({ src: "assets/shot.png" });
@@ -95,9 +92,7 @@ async function pasteScreenshotWithSlowSave(page: Page) {
 }
 
 function releaseSave(page: Page) {
-  return page.evaluate(() =>
-    (window as unknown as { __releaseSave: () => void }).__releaseSave(),
-  );
+  return page.evaluate(() => window.__releaseSave());
 }
 
 /** The srcs the document's images have (not the asset: URLs shown). */
@@ -112,9 +107,11 @@ function imageSrcs(page: Page): Promise<string[]> {
 test("undo after a slow screenshot save never brings its blob: src back", async ({
   page,
 }) => {
+  // The app's own timers moved on at once, not waited out (page.clock).
+  await page.clock.install();
   await pasteScreenshotWithSlowSave(page);
   // Past the history's grouping delay, so the swap would be its own step.
-  await page.waitForTimeout(800);
+  await page.clock.fastForward(800);
   await releaseSave(page);
   await expect.poll(() => imageSrcs(page)).toEqual(["assets/shot.png"]);
   await page.keyboard.press("ControlOrMeta+z");
@@ -138,19 +135,14 @@ test("a screenshot undone before its save lands comes back stored on redo", asyn
 test("an image file copied in the file manager is pasted as an image, from a file list or a file:// link", async ({
   page,
 }) => {
-  await mockInvoke(page, {
-    read_binary_file_base64: PNG,
-    save_pasted_image: { src: "assets/copied.png" },
-  });
+  // Copied by the backend from where it is, never read into the page.
+  await mockInvoke(page, { save_image_file: { src: "assets/copied.png" } });
   await paste(page, {
     "text/uri-list": "file:///home/me/%E5%9B%BE/shot.png",
     "text/plain": "/home/me/图/shot.png",
   });
   // And a file:// link to one, as WebKitGTK renders a copied file.
-  await mockInvoke(page, {
-    read_binary_file_base64: PNG,
-    save_pasted_image: { src: "assets/linked.png" },
-  });
+  await mockInvoke(page, { save_image_file: { src: "assets/linked.png" } });
   await paste(page, {
     "text/html": '<a href="file:///home/me/shot.png">/home/me/shot.png</a>',
     "text/plain": "/home/me/shot.png",
@@ -159,7 +151,20 @@ test("an image file copied in the file manager is pasted as an image, from a fil
   expect(source).toContain("![](assets/copied.png)");
   expect(source).toContain("![](assets/linked.png)");
   expect(source).not.toContain("file://");
+  expect(await invokedSources(page)).toEqual([
+    "/home/me/图/shot.png",
+    "/home/me/shot.png",
+  ]);
 });
+
+/** The files the backend was asked to copy in as pictures. */
+function invokedSources(page: Page) {
+  return page.evaluate(() =>
+    (window.__devInvokeCalls ?? [])
+      .filter((call) => call.cmd === "save_image_file")
+      .map((call) => call.source),
+  );
+}
 
 /** A real Ctrl+V of `text` at the caret as it stands; paste() would
  *  refocus the editor and move the caret to the end. */
@@ -281,10 +286,10 @@ test("Copy as Plain Text gives the words as they read; an old copy setting chang
   await page.keyboard.press("ControlOrMeta+c");
   expect((await clipboardNow(page))["text/plain"]).toBe(LINKED);
   await first.click({ button: "right" });
-  await page.locator(".context-menu-group", { hasText: "Plain Text" }).click();
+  await page.locator(".context-menu-group", { hasText: "Copy As" }).click();
   await page
     .locator(".context-menu-item")
-    .getByText("Copy as Plain Text", { exact: true })
+    .getByText("Plain Text", { exact: true })
     .click();
   await expect
     .poll(() =>
@@ -293,6 +298,22 @@ test("Copy as Plain Text gives the words as they read; an old copy setting chang
         .catch(() => ""),
     )
     .toBe("See Textus (https://textus.md) and bold text.");
+  // Beside it, the same selection as HTML code.
+  await first.click({ button: "right" });
+  await page.locator(".context-menu-group", { hasText: "Copy As" }).click();
+  await page
+    .locator(".context-menu-item")
+    .getByText("HTML", { exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      clipboardNow(page)
+        .then((c) => c["text/plain"])
+        .catch(() => ""),
+    )
+    .toMatch(
+      /^<p>See <a href="https:\/\/textus\.md">Textus<\/a> and <strong>bold<\/strong> text\.<\/p>$/,
+    );
 });
 
 test("the context menu's Copy and Paste keep the formatting, as Cmd+C and Cmd+V do", async ({
@@ -340,7 +361,6 @@ test("Paste as Plain Text keeps Markdown marks as text", async ({ page }) => {
   await page.locator(editor).click();
   await page.evaluate(() => navigator.clipboard.writeText("**not bold**"));
   await page.locator(editor).click({ button: "right" });
-  await page.locator(".context-menu-group", { hasText: "Plain Text" }).click();
   await page
     .locator(".context-menu-item")
     .getByText("Paste as Plain Text", { exact: true })

@@ -9,6 +9,7 @@ import {
   type DocTab,
 } from "../document/doc-tabs";
 import type { Strings } from "../i18n/strings";
+import { useDocumentInFront } from "./tabs/useDocumentInFront";
 
 // A phone's library home has no document in front; the document plumbing
 // (title, counts, saves) still wants one to read. A phantom blank answers
@@ -37,6 +38,11 @@ export function useActiveDocument(
   const featuresPaused = activeTab.content.length > PAUSE_FEATURES_THRESHOLD;
   const activeDirty = tabIsDirty(activeTab);
   const activeTitle = tabTitle(activeTab, t);
+  // What the sidebar lists (Outline, Search): the document in front, not
+  // the tab in use - a click in the AI's conversation leaves the outline on
+  // the document beside it.
+  const frontId = useDocumentInFront();
+  const frontDoc = tabs.find((tab) => tab.id === frontId) ?? activeTab;
 
   return {
     activeTab,
@@ -44,5 +50,6 @@ export function useActiveDocument(
     featuresPaused,
     activeDirty,
     activeTitle,
+    frontDoc,
   };
 }

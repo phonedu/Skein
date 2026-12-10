@@ -22,6 +22,7 @@ import { runTableAction } from "./editor-menu-tables";
 import type { EditorRunner } from "./useEditorRunner";
 import type { ContextMenuItem } from "../engine/controls/ContextMenu";
 import { resolveStrings } from "../i18n/strings";
+import { standIn } from "../utils/stand-in";
 
 // The node names commonmark/gfm register, with just enough spec for the
 // table and image commands.
@@ -75,7 +76,7 @@ function editorAt(position: (state: EditorState) => EditorState) {
     focus() {},
     nodeDOM: () => null,
   };
-  const ctx = { get: () => view } as unknown as Ctx;
+  const ctx = standIn<Ctx>({ get: () => view });
   const run = (<T>(fn: (ctx: Ctx) => T) => fn(ctx)) as EditorRunner;
   return { view, run };
 }
@@ -102,6 +103,7 @@ const options = (pos: number | null): ContextMenuOptions => ({
   aiItems: [],
   copyOrCut: () => {},
   copyAsPlainText: () => {},
+  copyAsHtml: () => {},
   pasteAsPlainText: () => {},
   paste: () => {},
   selectAll: () => {},
@@ -130,8 +132,9 @@ describe("the editor menu", () => {
       "-",
       t.cut,
       t.copy,
+      `${t.copyAs} › ${t.copyAsPlainTextShort} | ${t.copyAsHtmlShort}`,
       t.paste,
-      `${t.menuPlainText} › ${t.copyAsPlainText} | ${t.pasteAsPlainText}`,
+      t.pasteAsPlainText,
       "-",
       `${t.menuFormat} › ${t.toolbarBold} | ${t.toolbarItalic} | ${t.menuStrikethrough} | ${t.toolbarHighlight} | ${t.menuInlineCode} | - | ${t.menuClearFormatting}`,
     ]);
@@ -142,6 +145,7 @@ describe("the editor menu", () => {
     const off = {
       ...options(null),
       copyAsPlainText: undefined,
+      copyAsHtml: undefined,
       pasteAsPlainText: undefined,
     };
     expect(labels(buildContextMenuItems(run, off)).slice(0, 4)).toEqual([
@@ -163,13 +167,14 @@ describe("the editor menu", () => {
     ).toEqual([
       t.cut,
       t.copy,
+      `${t.copyAs} › ${t.copyAsPlainTextShort} | ${t.copyAsHtmlShort}`,
       t.paste,
-      `${t.menuPlainText} › ${t.copyAsPlainText} | ${t.pasteAsPlainText}`,
+      t.pasteAsPlainText,
       "-",
       // Obsidian's three: inline styles, the block, and what goes in.
       `${t.menuFormat} › ${t.toolbarBold} | ${t.toolbarItalic} | ${t.menuStrikethrough} | ${t.toolbarHighlight} | ${t.menuInlineCode} | - | ${t.menuClearFormatting}`,
       `${t.menuParagraph} › ${t.blockText} | ${[1, 2, 3].map((n) => t.menuHeadingTemplate.replace("{n}", String(n))).join(" | ")} | - | ${t.menuBulletList} | ${t.menuOrderedList} | ${t.menuTaskList} | ${t.menuBlockquote} | ${t.blockCallout} | ${t.menuCodeBlock}`,
-      `${t.menuInsertGroup} › ${t.menuMathBlock} | ${t.menuTable} | ${t.menuDivider}`,
+      `${t.menuInsertGroup} › ${t.menuMathBlock} | ${t.menuTable} | ${t.menuFootnote} | ${t.menuDivider}`,
       `${t.menuTextusAi} › Ask | Continue`,
     ]);
   });
@@ -192,7 +197,7 @@ describe("the editor menu", () => {
     const menu = (imageLocation: ContextMenuOptions["imageLocation"]) =>
       labels(
         buildContextMenuItems(run, { ...options(imagePos), imageLocation }),
-      ).slice(0, 9);
+      ).slice(0, 10);
     const local = menu({ kind: "local", path: "/notes/a.png" });
     expect(local).toEqual([
       `✓ ${t.imageWidthAuto}`,
@@ -201,17 +206,20 @@ describe("the editor menu", () => {
       t.imageWidth70,
       t.imageWidth100,
       "-",
+      t.imageEditPath,
       t.imageReveal,
       t.imageCopyPath,
       "-",
     ]);
+    // Every image of the document's own can have its path edited.
+    expect(menu({ kind: "other" })).toContain(t.imageEditPath);
     // A web image has an address to copy but no folder; a data: URI neither.
     const remote = menu({ kind: "remote", url: "https://x/a.png", host: "x" });
     expect(remote).toContain(t.imageCopyPath);
     expect(remote).not.toContain(t.imageReveal);
     expect(menu({ kind: "other" })).not.toContain(t.imageCopyPath);
 
-    // An Obsidian embed has no width items, only its file.
+    // An Obsidian embed has no width items, only its file: no path to edit.
     expect(
       labels(
         buildContextMenuItems(editorAt(caretIn("text")).run, {
@@ -261,35 +269,39 @@ describe("the editor menu", () => {
     expect(view.state.doc.nodeAt(imagePos)?.attrs.title).toBe("");
   });
 
-  it("gives the phone only the AI writing actions", () => {
-    const none = labels(
+  it("gives the phone's More only what its toolbar lacks", () => {
+    const inTable = labels(
+      buildPhoneMoreItems(editorAt(caretIn("1")).run, options(null)),
+    );
+    expect(inTable).toContain(t.alignCenter);
+    expect(inTable).not.toContain(t.insertRowBelow);
+    expect(inTable).not.toContain(t.copy);
+    // The toolbar copies; only the menu has the plain text.
+    expect(inTable).toContain(t.copyAsPlainText);
+    expect(inTable).toContain(t.copyAsHtml);
+
+    const inText = labels(
       buildPhoneMoreItems(editorAt(caretIn("text")).run, options(null)),
     );
-    expect(none).toEqual([]);
+    expect(inText).not.toContain(t.menuBulletList);
+    // The strip inserts a table; ⋯ finds.
+    expect(inText).not.toContain(t.insertTable);
+    expect(inText).not.toContain(t.menuFindReplace);
+    // A tap only edits a link: its Open is here.
+    const link = { pos: 0, source: "[a](b.md)", href: "b.md", docPath: null };
+    expect(
+      labels(
+        buildPhoneMoreItems(editorAt(caretIn("text")).run, {
+          ...options(null),
+          link,
+        }),
+      ),
+    ).toContain(t.menuOpenLink);
 
-    const ai = [
-      { label: "Illustrate", onSelect: () => {} },
-      { label: "Continue", onSelect: () => {} },
-      { label: "Check grammar", onSelect: () => {} },
-    ];
-    const withAi = labels(
-      buildPhoneMoreItems(editorAt(caretIn("text")).run, {
-        ...options(null),
-        aiItems: ai,
-      }),
+    const onImage = labels(
+      buildPhoneMoreItems(editorAt(imageSelected).run, options(imagePos)),
     );
-    expect(withAi).toEqual(ai.map((item) => item.label));
-    // The system's selection menu has the clipboard; these are the AI's.
-    for (const label of [
-      t.cut,
-      t.copyAsPlainText,
-      t.selectAll,
-      t.findReplace,
-      t.insertTable,
-      t.menuOpenLink,
-      t.alignCenter,
-    ])
-      expect(withAi).not.toContain(label);
+    expect(onImage).not.toContain(t.imageWidth50);
   });
 
   it("runs table actions by name", () => {

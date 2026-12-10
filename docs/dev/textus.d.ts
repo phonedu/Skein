@@ -1,5 +1,5 @@
 /**
- * The Textus plugin API, 1.11: the `textus` object a plugin's code is given
+ * The Textus plugin API, 1.13: the `textus` object a plugin's code is given
  * (src/plugins/host/host-runtime.ts), the context its `activate` receives, and
  * `acquireTextusApi()` in its webviews (webview-runtime.ts). The one source
  * of truth: docs/dev/plugins/guide.md explains it, the reference pages are
@@ -183,7 +183,7 @@ declare global {
       /** Textus's UI language ("en", "zh", "zh-Hant", ...). */
       readonly language: string;
       readonly appVersion: string;
-      /** This API's version: "1.11" from Textus 1.4.8 ("1.10": 1.4.7, "1.9": 1.4.6, "1.8": 1.4.4, "1.7": 1.4.3, "1.6": 1.4.2, "1.5": 1.3.13-rc.1,
+      /** This API's version: "1.13" from Textus 1.4.11 ("1.12": 1.4.9, "1.11": 1.4.8, "1.10": 1.4.7, "1.9": 1.4.6, "1.8": 1.4.4, "1.7": 1.4.3, "1.6": 1.4.2, "1.5": 1.3.13-rc.1,
        *  "1.4": 1.3.10, "1.3": 1.3.10-rc.1, "1.2": 1.3.9, "1.1": 1.3.0-beta.8). Prefer engines.textus; compare
        *  it as numbers, not as text ("1.10" > "1.9"). */
       readonly apiVersion: string;
@@ -225,7 +225,8 @@ declare global {
        *  "textus.closeTab" ({ save: true } closes once saved) and
        *  "textus.insertBlock" with a Format menu block at the caret - "h1"
        *  to "h6", "paragraph", "bullet-list", "ordered-list", "task-list",
-       *  "blockquote", "code-block", "math-block", "rule" or "table".
+       *  "blockquote", "code-block", "math-block", "rule", "table" or
+       *  "footnote" (1.4.11).
        *  "textus.showFolder" with a folder's path inside the open one shows
        *  it in the sidebar, as double-clicking it does (1.3.12).
        *  "textus.offerPlugin" with { id } suggests an official plugin from
@@ -250,15 +251,19 @@ declare global {
       /** Items for a right-click menu - the editor's or the file tree's -
        *  worked out as it opens, from what it was opened on (the file; in
        *  the editor also the selected text). Each item runs a command with
-       *  its args. Answers after 0.5 s are left out. No permission; the
-       *  command needs its own. From 1.8. */
+       *  its args. Answers after 0.5 s are left out, and from Textus
+       *  1.4.10 `context.signal` aborts then, to stop working on one. No
+       *  permission; the command needs its own. From 1.8. */
       registerContextMenu(
         where: "editor" | "fileTree",
-        provide: (target: {
-          path: string | null;
-          folder?: boolean;
-          selectedText?: string;
-        }) =>
+        provide: (
+          target: {
+            path: string | null;
+            folder?: boolean;
+            selectedText?: string;
+          },
+          context: { signal: AbortSignal },
+        ) =>
           | { label: string; command: string; args?: unknown[] }[]
           | Promise<{ label: string; command: string; args?: unknown[] }[]>,
       ): Disposable;
@@ -791,30 +796,36 @@ declare global {
       /** From 1.6 (editor.read): rows added to the outline of the document
        *  in front, under its headings - a screenplay's scenes, a novel's
        *  characters - each going to its block when clicked. Asked with its
-       *  blocks as it changes (1.5 s to answer); `level` 1 to 6 sets how
-       *  far in a row sits. */
+       *  blocks as it changes (1.5 s to answer; from Textus 1.4.10
+       *  `context.signal` aborts when the answer is no longer wanted);
+       *  `level` 1 to 6 sets how far in a row sits. */
       registerOutline(provider: {
         provideOutline(
           blocks: Block[],
+          context: { signal: AbortSignal },
         ):
           | { text: string; level?: number; block: string }[]
           | Promise<{ text: string; level?: number; block: string }[]>;
       }): Disposable;
-      /** A card for what the pointer rests on (editor.read). */
+      /** A card for what the pointer rests on (editor.read). From Textus
+       *  1.4.10 `context.signal` aborts when the card is no longer wanted. */
       registerHover(provider: {
         provideHover(
           target: HoverTarget,
+          context: { signal: AbortSignal },
         ): HoverCard | null | Promise<HoverCard | null>;
       }): Disposable;
       /** Marks over the text (editor.read), asked for the blocks in sight
        *  and again when they change. 1.4.1: `document` is the whole
        *  document those blocks are of, which can be one beside the
        *  document in front; read it rather than `getBlocks`. From 1.8
-       *  also its `path` (null while it is unsaved). */
+       *  also its `path` (null while it is unsaved). From Textus 1.4.10
+       *  `context.signal` aborts when the marks are no longer wanted. */
       registerDecorations(provider: {
         decorate(
           blocks: Block[],
           document?: { blocks: Block[]; path?: string | null },
+          context?: { signal: AbortSignal },
         ): Decoration[] | Promise<Decoration[]>;
       }): Disposable;
       /** From 1.8: slips in the text (editor.read) - a Markdown rule
@@ -827,9 +838,12 @@ declare global {
       registerDiagnostics(
         id: string,
         provider: {
+          /** From Textus 1.4.10 `context.signal` aborts once the round
+           *  is skipped. */
           check(
             blocks: Block[],
             document: { blocks: Block[]; path: string | null },
+            context: { signal: AbortSignal },
           ): Diagnostic[] | Promise<Diagnostic[]>;
         },
       ): Disposable;
@@ -1680,7 +1694,9 @@ declare global {
     // ---------------------------------------------------------------
 
     interface Net {
-      /** HTTPS to the hosts granted (`network:<host>`); no cookies. Each
+      /** HTTPS to the hosts granted (`network:<host>`); plain HTTP only to
+       *  this computer, or anywhere with `network:*` (from 1.4.9), and a
+       *  redirect from HTTPS to HTTP is not followed. No cookies. Each
        *  plugin's requests share kept connections (HTTP/2 where the server
        *  has it). `signal` aborted stops the request at once; it then
        *  rejects with an `AbortError` (from 1.7). */
@@ -1737,6 +1753,8 @@ declare global {
             before: string;
             after: string;
             path: string | null;
+            /** From Textus 1.4.10: aborted once the 5 seconds are up. */
+            signal: AbortSignal;
           }): string | null | Promise<string | null>;
         },
       ): Disposable;
@@ -2130,6 +2148,23 @@ declare global {
       items?: (MenuItem | "separator")[];
     }
 
+    /** How a page is drawn (1.13). */
+    interface PageView {
+      /** The document's zoom times the block's own (`zoom=`): what the page
+       *  is drawn at. A block's page by default is at its root's CSS zoom
+       *  already; one whose manifest says `zoom: "scale"` gets it as a
+       *  larger text scale instead, and a tab whose manifest says
+       *  `zoom: "page"` draws by it itself (Cmd +/- and a pinch over the
+       *  tab change it). */
+      readonly zoom: number;
+      /** The text's scale: `--ui-text-scale`, which every length of the
+       *  page's own stylesheets grows by. */
+      readonly scale: number;
+      /** Screen pixels per page pixel: back a canvas at this, not at
+       *  `devicePixelRatio`, which leaves out a CSS zoom. */
+      readonly ratio: number;
+    }
+
     interface WebviewApi {
       readonly language: string;
       t(key: string, ...args: unknown[]): string;
@@ -2144,6 +2179,31 @@ declare global {
        *  of sight it may be let go to save memory and is rebuilt when
        *  shown, from `getState()`: set what it should keep here. */
       onDidChangeVisibility(fn: (visible: boolean) => void): Disposable;
+      /** From 1.13: how the page is drawn now. Check for it before use
+       *  (`"view" in api`); without it, a block's page is at its root's CSS
+       *  zoom and a tab's isn't zoomed. */
+      readonly view: PageView;
+      /** From 1.13: told as the view changes - the document zoomed, the
+       *  text scale changed - synchronously, before Textus measures the
+       *  page's height: draw again here (a chart at its new size), not on
+       *  a timer after a resize, and the block changes size once. */
+      onDidChangeView(fn: (view: PageView) => void): Disposable;
+      /** From 1.13, for a code block's page: the width its content needs,
+       *  in the page's own px (a table's full width with all its columns).
+       *  The block is drawn that wide from the text's left edge - narrower
+       *  than the text, or on to the page's right edge, so a wide table
+       *  needs no sideways scroll while the page has room and a narrow
+       *  one's controls end where it does; past the page's edge it still
+       *  scrolls inside.
+       *  Measure the content, not the page (which follows the block), and
+       *  call it again as that changes; `null` or 0 asks for the text's
+       *  width again. Check for it first (`if (api.setContentWidth)`):
+       *  older Textus keeps a block at the text's width. */
+      setContentWidth(width: number | null): void;
+      /** From 1.13: called as the page goes away (its tab closed, its
+       *  block scrolled far off): what it sends to its plugin here (a
+       *  last save) still arrives. Keep it quick and synchronous. */
+      onWillClose(fn: () => void): Disposable;
       getState(): unknown;
       setState<T>(state: T): T;
       /** Textus's own menu over the page, for a right-click or a dropdown,
@@ -2171,13 +2231,16 @@ declare global {
       ): Disposable;
       /** From 1.7: dates as `textus.dates` has them. */
       readonly dates: Dates;
-      /** From 1.7: a list dragged into a new order, the app's way: the
-       *  item lifts, the others make room; `onDrop(from, to)` once let go
-       *  somewhere new. `handle`: only from inside it. Esc puts it back.
-       *  A finger lifts it once held still a moment; a press in a text
-       *  field is the field's. Near the edge of its scroller the drag
-       *  scrolls it. */
+      /** Drags by mouse or finger, the app's way: a mouse drags once it
+       *  moves 5 px, a finger once it has held still a moment (before
+       *  that, a move is a scroll), the page doesn't scroll under a lifted
+       *  finger, Esc puts it back, and the click a release sends isn't
+       *  one. */
       drag: {
+        /** From 1.7: a list dragged into a new order: the item lifts, the
+         *  others make room; `onDrop(from, to)` once let go somewhere new.
+         *  `handle`: only from inside it. A press in a text field is the
+         *  field's. Near the edge of its scroller the drag scrolls it. */
         reorder(
           container: Element,
           options: {
@@ -2187,6 +2250,47 @@ declare global {
             onDrop(from: number, to: number): void;
           },
         ): Disposable;
+        /** From 1.12: follows the press `down` (a `pointerdown`):
+         *  `start` once it is a drag (answering false ends it there),
+         *  `move` as it goes, then `end` (`dropped` false for Esc or a
+         *  cancel). `held`: a finger lifted it and let go where it was (a
+         *  long press). `hold: false`: a surface that takes every touch
+         *  itself drags a finger at once. */
+        track(
+          down: PointerEvent,
+          handlers: {
+            start?(x: number, y: number): boolean | void;
+            move(x: number, y: number, event: PointerEvent): void;
+            end(x: number, y: number, dropped: boolean): void;
+            held?(x: number, y: number): void;
+          },
+          options?: { hold?: boolean },
+        ): { cancel(): void };
+        /** From 1.12: `item` dragged among the lists `lists()` gives (a
+         *  board's columns), each holding its items as `itemsOf(list)`
+         *  gives them, `item` among them while it is there. A copy follows
+         *  the pointer (`tx-drag-ghost`) while the item moves through the
+         *  lists in its place (`tx-drag-source`), so the others make way;
+         *  near a scroller's edge it scrolls. `onDrop(list, index)`: the
+         *  list let go over and the item's index in it; not let go over a
+         *  list, or Esc, it goes back. A press in a text field is the
+         *  field's own and drags nothing. `after(list)`: what an empty list's
+         *  item goes before (its add button). */
+        sortable(
+          down: PointerEvent,
+          options: {
+            item: Element;
+            lists(): Element[];
+            itemsOf(list: Element): Element[];
+            onDrop(list: Element, index: number): void;
+            axis?: "x" | "y";
+            after?(list: Element): Element | null;
+            held?(x: number, y: number): void;
+          },
+        ): { cancel(): void };
+        /** From 1.12: where among `items` a pointer at `at` (along `axis`)
+         *  goes: before the first whose middle it hasn't passed. */
+        indexAt(items: Element[], at: number, axis: "x" | "y"): number;
       };
       /** From 1.7: `content` in the window's floating card under `anchor`
        *  (above with no room), kept on screen; a press outside or Esc

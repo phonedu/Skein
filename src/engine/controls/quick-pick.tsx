@@ -1,3 +1,4 @@
+import { Overlay } from "./Overlay";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   answer,
@@ -10,10 +11,12 @@ import {
 import { formatCombo } from "../../utils/shortcuts";
 import { useModalDialog } from "./useModalDialog";
 import "./quick-pick.css";
-import { isImeKeydown } from "../../utils/ime";
+import { isImeKey } from "../../utils/ime";
 import { listMove } from "./list-keys";
 import { useShownItems } from "./quick-pick-shown";
 import { DialogActions } from "./DialogActions";
+import { useScrollFade } from "./scroll-fade";
+import { Presence, PresenceDiv } from "../motion/usePresence";
 
 export function QuickPickHost({
   emptyLabel,
@@ -23,14 +26,21 @@ export function QuickPickHost({
   okLabel: string;
 }) {
   const current = useSyncExternalStore(subscribeQuickPick, quickPickNow);
-  if (!current) return null;
+  // Answered, it plays the dialogs' exit; one queued after it takes its
+  // place at once.
   return (
-    <QuickPick
-      key={current.id}
-      request={current}
-      emptyLabel={emptyLabel}
-      okLabel={okLabel}
-    />
+    <Overlay layer="alert">
+      <Presence show={!!current}>
+        {current && (
+          <QuickPick
+            key={current.id}
+            request={current}
+            emptyLabel={emptyLabel}
+            okLabel={okLabel}
+          />
+        )}
+      </Presence>
+    </Overlay>
   );
 }
 
@@ -50,6 +60,8 @@ function QuickPick({
   );
   const listRef = useRef<HTMLUListElement>(null);
   const shown = useShownItems(request, query);
+  // A long list fades at the edge it goes on past.
+  useScrollFade(listRef);
   const dialog = useModalDialog(
     () => answer(request, null),
     true,
@@ -73,7 +85,7 @@ function QuickPick({
       ?.scrollIntoView({ block: "nearest" });
   }, [index]);
   return (
-    <div
+    <PresenceDiv
       className="tx-backdrop quick-pick-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) answer(request, null);
@@ -101,7 +113,7 @@ function QuickPick({
             setIndex(0);
           }}
           onKeyDown={(e) => {
-            if (isImeKeydown(e)) return;
+            if (isImeKey(e)) return;
             const moved = listMove(e.key, index, shown.length, false);
             if (moved !== null) {
               e.preventDefault();
@@ -119,7 +131,7 @@ function QuickPick({
           }}
         />
         <ul
-          className="quick-pick-list"
+          className="quick-pick-list tx-scroll-fade"
           id="quick-pick-list"
           role="listbox"
           aria-multiselectable={request.multiple || undefined}
@@ -160,7 +172,9 @@ function QuickPick({
                 </span>
               )}
               {item.keys && (
-                <kbd className="quick-pick-keys">{formatCombo(item.keys)}</kbd>
+                <kbd className="tx-kbd quick-pick-keys">
+                  {formatCombo(item.keys)}
+                </kbd>
               )}
               {item.detail && (
                 <span className="quick-pick-detail">{item.detail}</span>
@@ -179,6 +193,6 @@ function QuickPick({
           </DialogActions>
         )}
       </div>
-    </div>
+    </PresenceDiv>
   );
 }

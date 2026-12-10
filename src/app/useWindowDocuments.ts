@@ -92,14 +92,14 @@ function useWindowKeeping(
   activePath: string | null,
   folder: string | null,
 ) {
-  const { tabs, setActiveTabId } = shell.tabState;
+  const { tabs } = shell.tabState;
   useWindowTitle(activeTitle);
   useProjectTabs(
     folder,
     tabs.map((tab) => tab.path),
     activePath,
   );
-  useWindowSession(tabs, folder, setActiveTabId);
+  useWindowSession(tabs, folder);
   useLastPlaces(tabs, settings.restoreSessionOnStartup);
 }
 
@@ -129,7 +129,6 @@ function useOpening(
     dialogFilters,
     restoreCarets: settings.restoreSessionOnStartup,
     t,
-    onWordDocumentOpened: shell.wordImported.opened,
   });
   useEffect(() => {
     const stopNotes = registerNoteCompletion(() => t.completionNotes);
@@ -296,8 +295,7 @@ function useFolderClosing(
 export function useWindowDocuments(input: Input) {
   const { shell, settings, t } = input;
   const { tabState } = shell;
-  const { tabs, setTabs, activeTabId, setActiveTabId, tabsRef, liveTabs } =
-    tabState;
+  const { tabs, setTabs, activeTabId, setActiveTabId, liveTabs } = tabState;
   const active = useActiveDocument(tabs, activeTabId, t);
   const { openFolder, replaceRef, ...search } = useFolderAndSearch(
     input,
@@ -330,7 +328,6 @@ export function useWindowDocuments(input: Input) {
   // Tabs moving between windows, in both directions.
   const { dragHoverPreview, handleTabDetach, moveTabToNewWindow } =
     useTabDragMerge({
-      tabsRef,
       liveTabs,
       t,
       removeTab,

@@ -7,8 +7,14 @@ import {
   placeOnArrival,
   withRoom,
 } from "../../engine/layout/store";
-import { moveTab, splitOff, type SplitLayout } from "../../engine/layout/ops";
+import {
+  joined,
+  moveTab,
+  splitOff,
+  type SplitLayout,
+} from "../../engine/layout/ops";
 import { paneById, paneWithTab } from "../../engine/layout/tree";
+import { anchorAt, indexAfter } from "../../engine/layout/drop-slot";
 import {
   dropGeometry,
   dropTargetAt,
@@ -51,8 +57,19 @@ export function dropPlan(
   const pane = paneOf(now, target.tabId);
   if (pane === null) return none;
   const others = paneById(now.root, pane)?.tabs.some((id) => id !== tabId);
+  // Onto its row, at the slot it was let go at; elsewhere in the island,
+  // at the row's end, a tab already there staying put.
   const join =
-    pane === paneOf(now, tabId) ? undefined : moveTab(now, tabId, pane);
+    target.after !== undefined
+      ? moveTab(
+          now,
+          tabId,
+          pane,
+          indexAfter(paneById(now.root, pane)?.tabs ?? [], tabId, target.after),
+        )
+      : pane === paneOf(now, tabId)
+        ? undefined
+        : moveTab(now, tabId, pane);
   if (target.zone === "center") return { next: join, noRoom: false };
   // An island's only tab dropped on its own edge stays where it is.
   if (!others) return none;
@@ -137,9 +154,10 @@ export function arrivalPreview() {
   let geometry: DropGeometry | null = null;
   let shown: string | null = null;
   let style: HTMLStyleElement | null = null;
-  const mark = (layout: SplitLayout | null) => {
-    const { rules } = roomMarks(layout, ARRIVING);
-    if (!rules.length) {
+  const mark = (layout: SplitLayout | null, tabId = ARRIVING) => {
+    const { rules, row } = roomMarks(layout, tabId);
+    // A tab of the window marks only its slot in a row, never a room.
+    if (!rules.length || (tabId !== ARRIVING && row === undefined)) {
       style?.remove();
       style = null;
       return;
@@ -147,12 +165,31 @@ export function arrivalPreview() {
     style ??= transientStyle();
     style.textContent = rules.join("\n");
   };
+  let faded: HTMLStyleElement | null = null;
   const clear = () => {
     shown = null;
     mark(null);
+    fade([]);
     previewSplit(null);
   };
+  /** Tabs of the window a drop moves while rooms stand for them: faded
+   *  where they are, as a pulled tab's place before it leaves. */
+  const fade = (tabIds: readonly string[]) => {
+    const text = tabIds
+      .map((id) => `.tab-pill[data-tab="${CSS.escape(id)}"] { opacity: 0.4; }`)
+      .join("\n");
+    if (!text) {
+      faded?.remove();
+      faded = null;
+      return;
+    }
+    faded ??= transientStyle();
+    if (faded.textContent !== text) faded.textContent = text;
+  };
   return {
+    fade,
+    /** Whether the islands show a layout made for the drag. */
+    previewing: () => shown !== null,
     /** Where a drop at (x, y) lands, shown; null off the documents. `at`:
      *  the place already found there (a tab row's island). */
     show(x: number, y: number, at?: DropTarget | null): DropTarget | null {
@@ -169,6 +206,25 @@ export function arrivalPreview() {
       mark(layout);
       previewSplit(layout);
       return target;
+    },
+    /** Tab `tabId`, already open, shown where a drop lands it in island
+     *  `pane`'s row: at slot `index` (among all its tabs, as shown), or
+     *  (none) at the row's end - where it is, in that row already. Its slot an outline, as a pulled tab's. */
+    seat(tabId: string, pane: string, index?: number) {
+      const key = `seat:${tabId}:${pane}:${index}`;
+      if (key === shown) return;
+      shown = key;
+      const now = windowLayout();
+      const row = paneById(now.root, pane)?.tabs ?? [];
+      const stays = index === undefined && paneOf(now, tabId) === pane;
+      // Its place among the others: right after the tab before the slot.
+      const among =
+        index === undefined
+          ? row.length
+          : indexAfter(row, tabId, anchorAt(row, index, [tabId]));
+      const layout = stays ? null : joined(now, tabId, pane, among);
+      mark(layout ?? now, tabId);
+      previewSplit(layout);
     },
     /** Nothing shown; the layout the drag found kept for a drop that
      *  follows at once. */

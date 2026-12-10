@@ -22,6 +22,8 @@ import {
   SINGLE_TILDE_MODES,
   type SingleTildeMode,
   SINGLE_NEWLINE_MODES,
+  SIDEBAR_TEXT_SIZES,
+  type SidebarTextSize,
   type SingleNewlineMode,
   DIAGRAM_ENGINES,
   type DiagramEngine,
@@ -75,6 +77,12 @@ function stringMap(value: unknown): Record<string, string> {
       (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
   );
+}
+
+/** A stored list of names: its strings, each once, in order. */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((v): v is string => typeof v === "string"))];
 }
 
 /** Stored Pandoc arguments: lists of strings, for the formats known. */
@@ -138,6 +146,7 @@ function withDefaultShapes(settings: Settings): Settings {
     )
       out[key] = fallback;
   }
+  // cast: every key was checked against its default above.
   return out as unknown as Settings;
 }
 
@@ -188,6 +197,9 @@ function readSettings(parsed: Raw | null): Settings {
       )
         ? (parsed.aiChangeMode as AiChangeMode)
         : DEFAULT_SETTINGS.aiChangeMode,
+      aiButtonsHidden: stringList(parsed.aiButtonsHidden),
+      aiButtonsAdded: stringList(parsed.aiButtonsAdded),
+      aiTranslateTo: isLang(parsed.aiTranslateTo) ? parsed.aiTranslateTo : "",
       shortcuts: storedShortcuts(parsed.shortcuts),
       commandShortcuts: stringMap(parsed.commandShortcuts),
       mcpServers: normaliseMcpServers(parsed.mcpServers),
@@ -236,6 +248,11 @@ function readSettings(parsed: Raw | null): Settings {
         typeof parsed.uiSizeFollowsSystem === "boolean"
           ? parsed.uiSizeFollowsSystem
           : parsed.uiTextScale === undefined || parsed.uiTextScale === 1,
+      sidebarText: SIDEBAR_TEXT_SIZES.includes(
+        parsed.sidebarText as SidebarTextSize,
+      )
+        ? (parsed.sidebarText as SidebarTextSize)
+        : DEFAULT_SETTINGS.sidebarText,
       docTextSize: DOC_TEXT_SIZES.includes(parsed.docTextSize as DocTextSize)
         ? (parsed.docTextSize as DocTextSize)
         : DEFAULT_SETTINGS.docTextSize,

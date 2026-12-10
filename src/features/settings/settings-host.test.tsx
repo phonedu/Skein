@@ -85,7 +85,9 @@ describe("the settings dialog, as the window opens it", () => {
 
   it("a page picked in the list takes the content's place", () => {
     host("general");
-    fireEvent.click(screen.getByRole("button", { name: en.navAppearance }));
+    fireEvent.click(
+      screen.getByRole("button", { name: en.generalBasicsLabel }),
+    );
     const shown = document.querySelector(".settings-content-host")!;
     expect(shown.textContent).toContain(en.uiTextScaleLabel);
   });

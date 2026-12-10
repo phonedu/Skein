@@ -25,7 +25,7 @@ import {
 import { aiFeatures } from "../prefs/ai-features";
 import { useSettings } from "../prefs/SettingsContext";
 import { useImageService } from "../ai/image-models";
-import { keyboardCovered } from "../mobile/keyboard";
+import { nativeViewport } from "../platform/native-viewport";
 import { IMAGE, REDO, TABLE, UNDO } from "./phone-format-groups";
 import { focusDocument, press } from "./phone-format-actions";
 import {
@@ -144,7 +144,7 @@ export function PhoneFormatBar({
   };
   const openInsert = () => {
     setPanel(null);
-    setInsertHeight(keyboardCovered());
+    setInsertHeight(nativeViewport()?.keyboard ?? 0);
     setInsertOpen(true);
     (document.activeElement as HTMLElement | null)?.blur();
   };

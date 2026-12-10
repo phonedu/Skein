@@ -23,7 +23,6 @@ import {
 } from "./tabs/page-tabs";
 import { usePhoneSurfaces } from "./usePhoneSurfaces";
 import { useSettings } from "../prefs/SettingsContext";
-import { formatCombo } from "../utils/shortcuts";
 import { fixedShortcutGroups } from "../registry/fixed-shortcuts";
 import { commands, runCommand } from "../registry/commands";
 import { platformName } from "../platform/window-chrome";
@@ -36,10 +35,11 @@ import { useWindowDocuments } from "./useWindowDocuments";
 import { useWindowWiring } from "./useWindowWiring";
 import { useAppChrome } from "./useAppChrome";
 import { useBackStep } from "./useBackStep";
+import { formatCombo } from "../utils/shortcuts";
 import { Sidebar } from "./frame/Sidebar";
 import { DocumentIslands } from "./islands/DocumentIslands";
 import { ClosePrompt } from "./ClosePrompt";
-import { DraftRestoredToast, WordImportNotice, ZenExit } from "./AppNotices";
+import { DraftRestoredToast, ZenExit } from "./AppNotices";
 import { OnboardingLayers } from "./OnboardingLayers";
 import { QuickPickSlot } from "../engine/controls/QuickPickSlot";
 import { PluginFormSlot } from "../plugins/views/PluginFormSlot";
@@ -100,7 +100,7 @@ function App() {
     setSurface: setPhoneView,
   } = usePhoneSurfaces(activeTab.view, activeTab.path);
   const { tutorial, settingsOpening, pendingClose } = shell;
-  const { draftsRestoredCount, setDraftsRestoredCount, wordImported } = shell;
+  const { draftsRestoredCount, setDraftsRestoredCount } = shell;
   const {
     tabs,
     activeTabId,
@@ -351,12 +351,12 @@ function App() {
               activeTabId={activeTab.id}
               onToggle={toggleSidebar}
               onClose={() => setPanelOpen(false)}
-              onOpenFile={(path, how, line) => {
+              onOpenFile={(path, how, at) => {
                 void openFile(path, {
                   ...(how === "beside"
                     ? { where: "beside" }
                     : { preview: how === "preview" }),
-                  ...(line !== undefined ? { place: { line } } : {}),
+                  ...(at ? { place: { line: at.line }, found: at.found } : {}),
                 });
               }}
               onEntryMoved={entryMoved}
@@ -487,11 +487,6 @@ function App() {
           <CornerStacks
             start={
               <>
-                <WordImportNotice
-                  path={wordImported.path}
-                  onDismiss={wordImported.dismiss}
-                  t={t}
-                />
                 <DraftRestoredToast
                   count={draftsRestoredCount}
                   onDismiss={() => setDraftsRestoredCount(0)}

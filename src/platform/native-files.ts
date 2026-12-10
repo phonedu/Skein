@@ -1,3 +1,4 @@
+import { onBackButtonPress } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { join, tempDir } from "@tauri-apps/api/path";
@@ -5,6 +6,7 @@ import { type DirEntryInfo } from "./bindings/files";
 import { isIOSApp, isMobileApp } from "./capabilities";
 import { basename, nameContentUrl } from "../utils/path";
 import { documentsDir, insideDocuments } from "./documents-path";
+import type { NativeViewport } from "./native-viewport";
 
 /**
  * iOS and Android document access. Files-app picks are `file://` URLs read
@@ -100,12 +102,27 @@ export const nativeFiles = {
     named(await call<Picked>("create_document", { name })).url,
   readText: async (url: string): Promise<string> =>
     (await call<{ text: string }>("read_text", { url })).text,
+  /** When the file last changed, from the plugin's `modified` (Kotlin's
+   *  and Swift's `{ ms }`): null when the provider doesn't say. */
+  modifiedMs: async (url: string): Promise<number | null> =>
+    (await call<{ ms: number | null }>("modified", { url })).ms ?? null,
   /** A tap felt under the finger, as something lifts. Never fails. */
   haptic: (): void => void call<void>("haptic").catch(() => {}),
   /** The window dark, light or the system's ("system"): the keyboard
    *  follows it. Never fails. */
   appearance: (mode: string): void =>
     void call<void>("appearance", { mode }).catch(() => {}),
+  /** Android: the back gesture kept off the left edge while `on` (a swipe
+   *  from there opens the sidebar). Never fails. */
+  edgeSwipe: (on: boolean): void =>
+    void call<void>("edge_swipe", { on }).catch(() => {}),
+  /** Android: Back (Tauri's back-button event) answered by `then`. */
+  onBack: (then: () => void): void => void onBackButtonPress(then),
+  /** Android: Textus to the background, as Back does with nothing open. */
+  toBackground: (): void => void call<void>("to_background").catch(() => {}),
+  /** What the app last told the page (window.__textusNative), asked for
+   *  again. */
+  viewState: () => call<NativeViewport>("view_state"),
   /** A file named `name` in the app's temporary folder, to share from. */
   scratchPath: async (name: string): Promise<string> =>
     join(await tempDir(), name),

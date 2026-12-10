@@ -1,5 +1,6 @@
+import { pickAppearance } from "./appearance-nav";
 import { expect, test, type Page } from "@playwright/test";
-import { emit, openApp, pasteMarkdown } from "./helpers";
+import { MAC, emit, openApp, pasteMarkdown } from "./helpers";
 
 // Settings: one dialog over the window (the board ui-d-settings) - the pages
 // in its nav column, the open page in its content column; every way in lands
@@ -8,12 +9,14 @@ import { emit, openApp, pasteMarkdown } from "./helpers";
 const PAGES = [
   "general",
   "look-basic",
+  "look-themes",
   "edit-text",
   "edit-img",
   "edit-export",
-  "providers",
+  "models",
   "chat",
   "memory",
+  "skills",
   "mcp",
   "shortcuts",
   "privacy",
@@ -177,7 +180,7 @@ test("installed themes show as the store's do", async ({ page }) => {
   await page.evaluate(() =>
     window.dispatchEvent(
       new CustomEvent("textus:open-settings-page", {
-        detail: { page: "look-basic" },
+        detail: { page: "look-themes" },
       }),
     ),
   );
@@ -231,6 +234,249 @@ test("the keys stay in the dialog, and a composing Escape is the input method's"
   await expect(dialog(page)).toHaveCount(0);
 });
 
+test("light or dark picked cross-fades the window where the engine can; the system's flip is left to the system", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page, { settings: { menuBarShown: false }, animations: true });
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("textus:open-settings-page", {
+        detail: { page: "look-basic" },
+      }),
+    ),
+  );
+  // Each fade the window starts, and one still playing.
+  const fading = await page.evaluate(() => {
+    const start = document.startViewTransition?.bind(document);
+    if (!start) return false;
+    const w = window as { fades?: number; playing?: Promise<void>[] };
+    w.fades = 0;
+    w.playing = [];
+    document.startViewTransition = ((update: () => void) => {
+      w.fades!++;
+      const transition = start(update);
+      w.playing!.push(transition.finished);
+      return transition;
+    }) as typeof document.startViewTransition;
+    return true;
+  });
+  const fades = () =>
+    page.evaluate(() => (window as { fades?: number }).fades ?? 0);
+  /** Fades over: what a test does next lands on the page it sees. */
+  const settled = () =>
+    page.evaluate(() =>
+      Promise.all((window as { playing?: Promise<void>[] }).playing ?? []),
+    );
+  const html = page.locator("html");
+  const mode = page.getByRole("radiogroup", { name: "浅色/深色" });
+
+  await mode.getByRole("radio", { name: "深色" }).click();
+  await settled();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await mode.getByRole("radio", { name: "跟随系统" }).click();
+  await settled();
+  await expect(html).not.toHaveAttribute("data-theme");
+  expect(await fades()).toBe(fading ? 2 : 0);
+  // The system turning dark under a window that follows it: no fade of
+  // the window's own, the system fades the screen.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect
+    .poll(() => html.evaluate((el) => getComputedStyle(el).colorScheme))
+    .toBe("dark");
+  expect(await fades()).toBe(fading ? 2 : 0);
+});
+
+/** Settings, Appearance: the page's `look-basic`. */
+async function openAppearance(page: Page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("textus:open-settings-page", {
+        detail: { page: "look-basic" },
+      }),
+    ),
+  );
+  await expect(page.locator(".settings-content").first()).toBeVisible();
+}
+
+test("a Select opens on the mouse's press; let go over an option picks it, in place picks nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page, { settings: { menuBarShown: false, language: "en" } });
+  await openAppearance(page);
+  const select = page.getByRole("combobox", { name: "Editor theme" });
+  const list = page.locator("[data-floating-select]");
+  const centre = async (target: ReturnType<Page["locator"]>) => {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const at = await centre(select);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await expect(list).toHaveCount(1);
+  await expect(select).toHaveAttribute("aria-expanded", "true");
+  await page.mouse.up();
+  await expect(list).toHaveCount(1);
+  await expect(select).toHaveText("Default");
+  // Pressed again while open: closed.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(list).toHaveCount(0);
+  // Held, moved onto the last option and let go: chosen, and the focus is
+  // on the select, not lost to the page.
+  await page.mouse.down();
+  await expect(list).toHaveCount(1);
+  const last = page.locator("[data-floating-select] [role='option']").last();
+  const name = (await last.textContent())!;
+  const row = await centre(last);
+  await page.mouse.move(row.x, row.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(select).toHaveText(name);
+  await expect(list).toHaveCount(0);
+  await expect(select).toBeFocused();
+  // The right button does not open it.
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down({ button: "right" });
+  await expect(list).toHaveCount(0);
+  await page.mouse.up({ button: "right" });
+});
+
+test("a click during the theme's cross-fade lands on the fade, not the control under it; reduced motion starts none", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page, { settings: { menuBarShown: false }, animations: true });
+  await openAppearance(page);
+  const supported = await page.evaluate(() => {
+    const start = document.startViewTransition?.bind(document);
+    if (!start) return false;
+    const w = window as { fades?: number; hold?: boolean };
+    w.fades = 0;
+    document.startViewTransition = ((update: () => void) => {
+      w.fades!++;
+      const transition = start(update);
+      // Held where the browser's overlay is up, so a click can be tried.
+      void transition.ready.then(() => {
+        if (w.hold) document.getAnimations().forEach((a) => a.pause());
+      });
+      return transition;
+    }) as typeof document.startViewTransition;
+    w.hold = true;
+    return true;
+  });
+  test.skip(!supported, `${browserName} has no view transitions`);
+  const mode = page.getByRole("radiogroup", { name: "浅色/深色" });
+  const light = mode.getByRole("radio", { name: "浅色" });
+  await mode.getByRole("radio", { name: "深色" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const at = (await light.boundingBox())!;
+  const x = at.x + at.width / 2;
+  const y = at.y + at.height / 2;
+  // The fade's overlay is on top: the page's own element is not under the
+  // pointer, and a press there changes nothing.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.tagName,
+        [x, y],
+      ),
+    )
+    .toBe("HTML");
+  await page.mouse.click(x, y);
+  await expect(light).not.toBeChecked();
+  await expect(mode.getByRole("radio", { name: "深色" })).toBeChecked();
+  // Played out, the page takes clicks again, and the last pick stands.
+  await page.evaluate(() => {
+    (window as { hold?: boolean }).hold = false;
+    document.getAnimations().forEach((a) => a.play());
+  });
+  await expect(light).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest("[role=radio]"),
+        [x, y],
+      ),
+    )
+    .toBe(true);
+  await light.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // Reduced motion: no transition starts, the page is dark at once.
+  const fades = () =>
+    page.evaluate(() => (window as { fades?: number }).fades ?? 0);
+  const before = await fades();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mode.getByRole("radio", { name: "深色" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await fades()).toBe(before);
+});
+
+test("arrow keys pressed quickly step light, dark and system from the segment they are on, through the fade", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page, {
+    settings: { menuBarShown: false, language: "en" },
+    animations: true,
+  });
+  await openAppearance(page);
+  const mode = page.getByRole("radiogroup", { name: "Light or dark" });
+  await mode.getByRole("radio", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await mode.getByRole("radio", { name: "Light" }).focus();
+  // Light → Dark → System → Dark, the keys one after another.
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft"])
+    await page.keyboard.press(key);
+  await expect(mode.getByRole("radio", { name: "Dark" })).toBeFocused();
+  await expect(mode.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("a number field is − / value / + in the Tab order; a typed value settles on Enter inside the range", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page, {
+    settings: {
+      menuBarShown: false,
+      language: "en",
+      docLetterSpacing: "expanded",
+    },
+  });
+  await openAppearance(page);
+  await page.locator("details.settings-fold > summary").first().click();
+  const number = page.locator(".tx-number:visible");
+  const input = number.getByRole("textbox", { name: "By" });
+  const stored = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("catvinci-settings")!)
+          .docLetterSpacingBy as number,
+    );
+  const label = () =>
+    page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  // A Mac's WebKit tabs past buttons unless Option is held.
+  const tab = browserName === "webkit" && MAC ? "Alt+Tab" : "Tab";
+  await number.getByRole("button").first().focus();
+  expect(await label()).toBe("Decrease Character spacing");
+  await page.keyboard.press(tab);
+  expect(await label()).toBe("By");
+  // The box takes the focus's border as one.
+  await expect(number).toHaveCSS("border-top-color", "rgb(0, 122, 255)");
+  await page.keyboard.press(tab);
+  expect(await label()).toBe("Increase Character spacing");
+  await input.fill("0.5");
+  await input.press("Enter");
+  await expect.poll(stored).toBe(0.5);
+  await input.fill("999");
+  await input.press("Enter");
+  await expect.poll(stored).toBe(10);
+  await expect(input).toHaveValue("10");
+});
+
 test("first-line indent sets in the document's paragraphs, not a list's", async ({
   page,
 }) => {
@@ -246,13 +492,55 @@ test("first-line indent sets in the document's paragraphs, not a list's", async 
   expect(await indent("li p")).toBe(0);
 });
 
+test("a settings page stays where it was scrolled as a stylesheet comes in", async ({
+  page,
+}) => {
+  await openApp(page, { settings: { textusAi: true } });
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("textus:open-settings-page", {
+        detail: { page: "providers" },
+      }),
+    ),
+  );
+  const tab = page.locator(".settings-tab");
+  await expect(tab.locator(".providers-list")).toBeVisible();
+  // A look change has the page's least width measured again (content-min):
+  // the page laid out at its narrowest for that moment. Wherever it was
+  // scrolled, it stays.
+  const moved = await tab.evaluate(async (el) => {
+    const end = el.scrollHeight - el.clientHeight;
+    const moved: [number, number][] = [];
+    for (let y = 0; y <= end; y += 40) {
+      el.scrollTop = y;
+      const page = el.querySelector(".settings-tab-page")!;
+      const now = await new Promise<number>((done) => {
+        const measured = new MutationObserver(() => {
+          measured.disconnect();
+          requestAnimationFrame(() => done(el.scrollTop));
+        });
+        measured.observe(page, {
+          attributes: true,
+          attributeFilter: ["style"],
+        });
+        document.head.append(document.createElement("style"));
+      });
+      if (now !== y) moved.push([y, now]);
+    }
+    return { end, moved };
+  });
+  expect(moved.end).toBeGreaterThan(200);
+  expect(moved.moved).toEqual([]);
+});
+
 test("custom endpoints are added, each with its name and model, and removed", async ({
   page,
 }) => {
   await openApp(page, { settings: { textusAi: true } });
   await page.evaluate(() => {
-    (window as unknown as { __devInvokeResults: unknown }).__devInvokeResults =
-      { fetch_custom_models: ["gpt-6.1-sol", "gpt-6.1-luna"] };
+    window.__devInvokeResults = {
+      fetch_custom_models: ["gpt-6.1-sol", "gpt-6.1-luna"],
+    };
     window.dispatchEvent(
       new CustomEvent("textus:open-settings-page", {
         detail: { page: "providers" },
@@ -261,17 +549,7 @@ test("custom endpoints are added, each with its name and model, and removed", as
   });
   const list = page.locator(".providers-list");
   const panel = page.locator(".providers-detail");
-  const saved = () =>
-    page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            __devStorage: {
-              customEndpoints: { id: string; name: string; model: string }[];
-            };
-          }
-        ).__devStorage.customEndpoints,
-    );
+  const saved = () => page.evaluate(() => window.__devStorage!.customEndpoints);
   await list.getByRole("button", { name: "添加自定义接口" }).click();
   await panel.getByRole("textbox", { name: "名称" }).fill("中转 A");
   await panel
@@ -304,17 +582,121 @@ test("custom endpoints are added, each with its name and model, and removed", as
     { name: "中转 A", model: "gpt-6.1-luna" },
     { name: "中转 B", model: "gpt-6.1-sol" },
   ]);
+  // Which provider the chat takes is chosen on Models, in the chat's row.
+  const openPage = (id: string) =>
+    page.evaluate(
+      (id) =>
+        window.dispatchEvent(
+          new CustomEvent("textus:open-settings-page", {
+            detail: { page: id },
+          }),
+        ),
+      id,
+    );
+  await openPage("models");
   const chatProvider = page.getByRole("combobox", { name: "对话用的服务商" });
   await chatProvider.click();
   await page.getByRole("option", { name: "中转 B" }).click();
   await expect(chatProvider).toContainText("中转 B");
   // Removed, it leaves the lists and the chat no longer points at it.
+  await openPage("providers");
   await list.getByRole("button", { name: "中转 B" }).click();
   await panel.getByRole("button", { name: "移除" }).click();
   await page.locator(".app-dialog .close-prompt-primary").click();
   await expect(list.getByRole("button", { name: "中转 B" })).toHaveCount(0);
   expect(await saved()).toMatchObject([{ name: "中转 A" }]);
+  await openPage("models");
   await expect(chatProvider).not.toContainText("中转 B");
+});
+
+test("Textus AI's switch heads Models; off, the AI pages stay in view, dimmed and searchable; Connect… selects the provider on the same page", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-settings");
+  const openPage = (id: string) =>
+    page.evaluate(
+      (id) =>
+        window.dispatchEvent(
+          new CustomEvent("textus:open-settings-page", {
+            detail: { page: id },
+          }),
+        ),
+      id,
+    );
+  await openPage("models");
+  const master = page.getByRole("switch", { name: "Textus AI", exact: true });
+  await expect(master).toBeChecked();
+  // A provider that is not connected has a quiet Connect… on its row.
+  await page.getByRole("button", { name: "连接…" }).first().click();
+  // No page change: Models still, its Providers group in view, one picked.
+  await expect(tabs(page).nth(1)).toHaveText("设置：模型设置");
+  await expect(page.locator(".providers-item[aria-current]")).toHaveCount(1);
+  await expect(page.locator(".providers-page")).toBeInViewport();
+  // Local providers come last, then the custom endpoint entry.
+  const names = await page.locator(".providers-item-name").allTextContents();
+  expect(names.slice(-3).map((n) => n.split(/[ (（]/)[0])).toEqual([
+    "Ollama",
+    "Magpie",
+    "添加自定义接口",
+  ]);
+  // Off: the Chat & writing page keeps its rows, dimmed and disabled.
+  await openPage("models");
+  await master.click();
+  await expect(master).not.toBeChecked();
+  await openPage("chat");
+  await expect(page.locator("fieldset.settings-ai-off")).toHaveAttribute(
+    "disabled",
+    "",
+  );
+  await expect(
+    page.getByText("Textus AI 已关闭，下面的设置暂时不可用", { exact: false }),
+  ).toBeVisible();
+  // Their rows are in the search.
+  await page.locator(".settings-nav-panel input").first().fill("语法检查");
+  await page.locator(".settings-nav-hit").first().click();
+  await expect(tabs(page).nth(1)).toHaveText("设置：对话与写作");
+  // The window bar's button is the same setting: on again from Models.
+  await openPage("models");
+  await master.click();
+  await expect(master).toBeChecked();
+  await openPage("chat");
+  await expect(page.locator("fieldset.settings-ai-off")).toHaveCount(0);
+});
+
+test("Shortcuts: a search finds a command by name and by key; groups fold, Fixed shortcuts start folded", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-settings");
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("textus:open-settings-page", {
+        detail: { page: "shortcuts" },
+      }),
+    ),
+  );
+  const box = page.getByRole("searchbox", { name: "搜索快捷键或按键" });
+  const rows = page
+    .locator(".settings-tab-page .settings-row")
+    .filter({ visible: true });
+  const fixed = page.locator('details[aria-label="固定快捷键"]');
+  await expect(fixed).not.toHaveAttribute("open", "");
+  const all = await rows.count();
+  await box.fill("命令面板");
+  await expect(rows).toHaveCount(1);
+  // By key, however it is typed: ⌃⇧P is the palette's ⌘⇧P.
+  await box.fill("ctrl shift p");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("命令面板");
+  await box.fill("");
+  // A group folds on its title.
+  const editor = page.locator('details[aria-label="编辑与导航"]').first();
+  await editor.locator("summary").click();
+  await expect(editor).not.toHaveAttribute("open", "");
+  await expect(rows).toHaveCount(
+    all - (await editor.locator(".settings-row").count()),
+  );
 });
 
 test("the search reads the pages once its box is focused, before the first letter", async ({
@@ -329,6 +711,66 @@ test("the search reads the pages once its box is focused, before the first lette
   await expect(page.locator(".settings-search-result").first()).toBeVisible();
   await box.fill("");
   await expect(page.locator(".settings-search-result")).toHaveCount(0);
+});
+
+test("Memory & projects and Skills are two pages; a moved switch is searched and lands on General", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-settings");
+  const nav = page.locator(".sidebar");
+  await nav.getByText("Textus AI", { exact: true }).click();
+  await nav.getByRole("button", { name: "记忆与项目" }).click();
+  await expect(tabs(page).nth(1)).toHaveText("设置：记忆与项目");
+  const titles = page.locator(".settings-tab-page .settings-group-title");
+  await expect(titles).toHaveText(["记忆", "项目"]);
+  await nav.getByRole("button", { name: "技能", exact: true }).click();
+  await expect(tabs(page).nth(1)).toHaveText("设置：技能");
+  await expect(titles.first()).toHaveText("AI 面板按钮");
+  await expect(titles.nth(1)).toHaveText("内置");
+  await expect(titles.nth(2)).toHaveText("我的技能");
+  // The draft switch left Privacy & Data for General, Files.
+  const box = page.locator(".settings-nav-panel input").first();
+  await box.fill("崩溃后恢复");
+  const hit = page.locator(".settings-nav-hit").first();
+  await expect(hit).toContainText("通用");
+  await hit.click();
+  await expect(tabs(page).nth(1)).toHaveText("设置：通用");
+  await expect(
+    page.getByRole("switch", { name: "崩溃后恢复未保存内容" }),
+  ).toBeVisible();
+});
+
+test("Basics has no theme store: Browse themes… opens the Themes page beside it", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-settings");
+  await pickAppearance(page, "基础");
+  await expect(page.locator(".theme-gallery-item")).toHaveCount(0);
+  await expect(
+    page.locator(".settings-tab-page .settings-group-title"),
+  ).toHaveText(["主题与大小", "正文", "窗口"]);
+  await page.getByRole("button", { name: "浏览主题…" }).click();
+  await expect(tabs(page).nth(1)).toHaveText("设置：主题");
+  await expect(page.getByRole("region", { name: "已安装主题" })).toBeVisible();
+  // Listed in the Appearance group, indented, beside Basics.
+  await expect(
+    page.locator(".sidebar .tx-list-item[data-sub]", { hasText: "主题" }),
+  ).toBeVisible();
+});
+
+test("a search result for a row inside the Advanced fold opens the fold and shows the row", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-settings");
+  const fold = page.locator(".settings-advanced").first();
+  await expect(fold).not.toHaveAttribute("open", "");
+  await page.locator(".settings-nav-panel input").first().fill("网络代理");
+  await page.locator(".settings-nav-hit").first().click();
+  await expect(fold).toHaveAttribute("open", "");
+  await expect(page.getByRole("combobox", { name: "网络代理" })).toBeVisible();
 });
 
 test("Layout switched in Settings lays the islands out again at once", async ({
@@ -448,9 +890,7 @@ test("one newline in a paragraph breaks the line once the setting says so, its t
   await open(page);
   // From a file: a paste would make two paragraphs of the two lines.
   await page.evaluate(() => {
-    const w = window as unknown as Record<string, unknown> & {
-      __devEmitTauriEvent: (name: string, payload: unknown) => void;
-    };
+    const w = window;
     w.__devFiles = { "/notes/lines.md": "one\ntwo" };
     w.__devEmitTauriEvent("tauri://drag-drop", {
       paths: ["/notes/lines.md"],

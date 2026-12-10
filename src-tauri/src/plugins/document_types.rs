@@ -22,6 +22,14 @@ pub(crate) fn plugin_document_extensions() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Sets the list for a test. Tests run at once and share it, so each sets
+/// the same list (`["qmd"]`, as `commands/vault/link-cases.json` has it) and none
+/// clears it.
+#[cfg(test)]
+pub(crate) fn set_for_tests(list: &[String]) {
+    *EXTENSIONS.write().unwrap() = list.to_vec();
+}
+
 /// The extensions a manifest's `contributes.documentTypes` names, as
 /// `extension_of` spells them.
 fn extensions_in(manifest: &str) -> Vec<String> {
@@ -48,7 +56,7 @@ pub(crate) fn refresh(app: &tauri::AppHandle) {
         .unwrap_or_default()
         .into_iter()
         .filter(|p| state.runs(&p.id))
-        .flat_map(|p| extensions_in(&p.manifest))
+        .flat_map(|p| extensions_in(&p.text))
         .collect();
     found.sort();
     found.dedup();
@@ -72,10 +80,9 @@ mod tests {
 
     #[test]
     fn a_listed_extension_is_a_document() {
-        *EXTENSIONS.write().unwrap() = vec!["qmd".into()];
+        set_for_tests(&["qmd".into()]);
         assert!(is_plugin_document("qmd"));
         assert!(!is_plugin_document("md"));
         assert!(!is_plugin_document(""));
-        EXTENSIONS.write().unwrap().clear();
     }
 }

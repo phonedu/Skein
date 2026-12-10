@@ -1,4 +1,5 @@
 import { takeKeys } from "../take-keys";
+import { ownerOf } from "../../engine/scroll/scroll-owner";
 import type { Ctx } from "@milkdown/kit/ctx";
 import { editorViewCtx, serializerCtx } from "@milkdown/kit/core";
 import { TextSelection } from "@milkdown/kit/prose/state";
@@ -32,7 +33,7 @@ export function alignPrefixOffset(prefix: string, markdown: string): number {
   return expected;
 }
 
-export function scrollerOf(el: Element): HTMLElement | null {
+function scrollerOf(el: Element): HTMLElement | null {
   return el.closest<HTMLElement>(".editor-scroll");
 }
 
@@ -91,21 +92,27 @@ export function applyEditorCaret(
   /** False: the caret goes there and the page stays where it is read. */
   scroll = true,
 ): void {
+  placeEditorCaret(
+    ctx.get(editorViewCtx),
+    editorPosAt(ctx, markdown, caret.offset),
+    caret.viewportY,
+    centre,
+    scroll,
+  );
+}
+
+/** The document position a markdown offset reads up to: the end of the
+ *  last textblock its prefix makes. */
+export function editorPosAt(ctx: Ctx, markdown: string, offset: number) {
   const prefixDoc = parseMarkdownSource(
     ctx,
-    markdown.slice(0, Math.min(caret.offset, markdown.length)),
+    markdown.slice(0, Math.min(offset, markdown.length)),
   );
   let pos = 0;
   prefixDoc?.descendants((node, nodePos) => {
     if (node.isTextblock) pos = nodePos + 1 + node.content.size;
   });
-  placeEditorCaret(
-    ctx.get(editorViewCtx),
-    pos,
-    caret.viewportY,
-    centre,
-    scroll,
-  );
+  return pos;
 }
 
 /** Places the WYSIWYG caret at document position `pos` and scrolls it to
@@ -123,18 +130,14 @@ export function placeEditorCaret(
     view.state.tr.setSelection(TextSelection.near(doc.resolve(at))),
   );
   takeKeys(view);
-  const scroller = scroll ? scrollerOf(view.dom) : null;
-  if (!scroller) return;
-  const head = view.state.selection.head;
+  const owner = scroll ? ownerOf(view.dom) : null;
+  if (!owner) return;
   try {
-    const coords = view.coordsAtPos(head);
-    const box = scroller.getBoundingClientRect();
-    const target =
-      viewportY ??
-      (centre
-        ? box.height / 2 - (coords.bottom - coords.top) / 2
-        : box.height / 3);
-    scroller.scrollTop += coords.top - box.top - target;
+    const coords = view.coordsAtPos(view.state.selection.head);
+    owner.goTo(
+      coords,
+      viewportY !== null ? { y: viewportY } : centre ? "center" : "third",
+    );
   } catch {
     // No layout yet: the caret is set; scrolling is best effort.
   }

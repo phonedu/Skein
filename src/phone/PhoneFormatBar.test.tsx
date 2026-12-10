@@ -63,6 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 const t = en as unknown as Strings;
 
 function renderBar() {

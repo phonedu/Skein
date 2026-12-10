@@ -81,7 +81,6 @@ pub(crate) fn build_with_app_chrome(
     #[cfg(target_os = "linux")]
     let builder = builder.visible(false);
     let window = builder.build()?;
-    hide_native_menu_bar(&window);
     #[cfg(target_os = "linux")]
     {
         end_web_process_with_window(&window);
@@ -145,7 +144,6 @@ fn show_with_gtk_frame(window: &tauri::WebviewWindow) -> tauri::Result<()> {
         }
         gtk_window.set_decorated(true);
         gtk_window.show_all();
-        hide_native_menu_bar(&shown);
     })
 }
 
@@ -187,7 +185,8 @@ pub(crate) fn watch_fullscreen(app: &tauri::AppHandle) {
     };
     for (name, fullscreen) in names {
         let app = app.clone();
-        on_window_note(name, move |window| {
+        // Asks Tauri for each window's NSWindow: not inside AppKit's post.
+        crate::window_notes::on_window_note_later(name, move |window| {
             for (label, webview) in app.windows() {
                 if webview.ns_window().ok() == Some(window) {
                     let _ = app.emit_to(label.as_str(), "window-fullscreen", fullscreen);
@@ -195,35 +194,6 @@ pub(crate) fn watch_fullscreen(app: &tauri::AppHandle) {
             }
         });
     }
-}
-
-/// Calls `act` with the NSWindow each time any window posts `name`, for the
-/// life of the process. Main thread.
-#[cfg(target_os = "macos")]
-pub(crate) fn on_window_note(
-    name: &objc2_foundation::NSNotificationName,
-    act: impl Fn(*mut std::ffi::c_void) + 'static,
-) {
-    use objc2_foundation::{NSNotification, NSNotificationCenter};
-    use std::ptr::NonNull;
-    let block = block2::RcBlock::new(move |note: NonNull<NSNotification>| {
-        // SAFETY: AppKit hands the block a live notification.
-        let Some(window) = (unsafe { note.as_ref() }).object() else {
-            return;
-        };
-        act(objc2::rc::Retained::as_ptr(&window) as *mut std::ffi::c_void);
-    });
-    // SAFETY: any window's notification (no object), delivered on the
-    // thread that posts it - AppKit's main thread.
-    let observer = unsafe {
-        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
-            Some(name),
-            None,
-            None,
-            &block,
-        )
-    };
-    std::mem::forget(observer);
 }
 
 /// Whether this process talks to a Wayland compositor (no window positions, no
@@ -257,17 +227,6 @@ pub(crate) fn detect_wayland() {
     let wayland = gtk::gdk::Display::default()
         .is_some_and(|display| display.type_().name() == "GdkWaylandDisplay");
     let _ = WAYLAND.set(wayland);
-}
-
-/// Takes the native menu bar off a window without detaching its menu. Keep the
-/// cfg in step with `appDrawsWindowFrame`. Hiding, not removing, keeps the
-/// accelerators on Windows; GTK drops them, so the frontend handles those keys.
-#[cfg(desktop)]
-pub(crate) fn hide_native_menu_bar(window: &tauri::WebviewWindow) {
-    #[cfg(any(windows, target_os = "linux"))]
-    let _ = window.hide_menu();
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = window;
 }
 
 /// From a command, only an async one: a sync command building a window can

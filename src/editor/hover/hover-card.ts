@@ -7,8 +7,7 @@ import { drawPreview, type PreviewHandle } from "../preview-editor";
 import { PICTURES_IN_TEXT } from "../markdown/doc-blocks";
 import { readEscapes } from "../markdown/link-syntax";
 import "./hover-card.css";
-import { duration } from "../../engine/motion/motion";
-import { removeWhenGone } from "../../engine/motion/leave";
+import { removeWhenGone } from "../../engine/motion/exit";
 
 /**
  * The card a plugin's hover provider gives: beside the link until the
@@ -20,6 +19,20 @@ const GAP = 6;
 const PREVIEW_WAIT_MS = 150;
 
 const previews = new WeakMap<HTMLElement, PreviewHandle>();
+
+/** `markdown` without its first block when that is a level-1 heading named
+ *  as the card's title: the head already says it, and the note's own title
+ *  line would repeat it right under. Only an exact match (case and spacing
+ *  aside) goes; a heading that says more stays. */
+function withoutTitleHeading(markdown: string, title: string | null): string {
+  if (!title) return markdown;
+  const first = /^\s*#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(markdown);
+  const same = (a: string, b: string) =>
+    a.trim().replace(/\s+/g, " ").toLowerCase() ===
+    b.trim().replace(/\s+/g, " ").toLowerCase();
+  if (!first || !same(first[1]!, title)) return markdown;
+  return markdown.slice(first[0].length).replace(/^(?:[ \t]*\r?\n)+/, "");
+}
 
 /** A card gone, the editor drawing it let go. */
 function removeCard(el: HTMLElement) {
@@ -83,7 +96,7 @@ export function hideHoverCard(now = false) {
     return;
   }
   el.classList.remove("hover-card-open");
-  removeWhenGone(el, duration("--dur-fast"), () => removeCard(el));
+  removeWhenGone(el, () => removeCard(el));
 }
 
 function build(card: HoverCard): {
@@ -137,7 +150,7 @@ function build(card: HoverCard): {
   // loads nothing.
   const drawn = drawPreview(
     body,
-    card.markdown.replace(PICTURES_IN_TEXT, ""),
+    withoutTitleHeading(card.markdown, named).replace(PICTURES_IN_TEXT, ""),
     null,
     () => named ?? t.hoverCard,
   ).then(

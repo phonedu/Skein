@@ -1,13 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  activateTab,
+  resetWindowModelForTests,
+  setWindowTabs,
+  startWindowTabs,
+} from "../engine/layout/store";
+import { registerTabEditor } from "../editor/tab-editor";
+import { emitToWindow } from "../platform/events";
 import { DEFAULT_SETTINGS } from "../prefs/settings-types";
 import {
-  againstCwd,
   answerCliRequest,
   entryId,
   rows,
   type CliRequest,
   type CliWindow,
 } from "./cli-requests";
+
+vi.mock("../platform/events", () => ({ emitToWindow: vi.fn() }));
+vi.mock("../platform/this-window", () => ({
+  thisWindow: () => ({ label: "main" }),
+}));
 
 const request = (
   command: string,
@@ -25,7 +38,6 @@ function fakeWindow() {
   const setSettings = vi.fn();
   const window: CliWindow = {
     openPath: async () => {},
-    activePath: null,
     settings: { ...DEFAULT_SETTINGS, themeId: "paper" },
     setSettings,
   };
@@ -52,13 +64,6 @@ describe("textus requests in a window", () => {
     expect(entryId({ label: "x", run: { menu: { local: "undo" } } })).toBe(
       "undo",
     );
-  });
-
-  it("reads a typed path against the terminal's folder", () => {
-    expect(againstCwd("p.zip", "/w")).toBe("/w/p.zip");
-    expect(againstCwd("/abs/p.zip", "/w")).toBe("/abs/p.zip");
-    expect(againstCwd("p.zip", "C:\\Users\\a")).toBe("C:\\Users\\a\\p.zip");
-    expect(againstCwd("D:\\p.zip", "C:\\w")).toBe("D:\\p.zip");
   });
 
   it("lists the themes with the current one marked, and sets one by name", async () => {
@@ -91,5 +96,55 @@ describe("textus requests in a window", () => {
     expect(
       (await answerCliRequest(request("theme", ["paint"]), window)).exit,
     ).toBe(2);
+  });
+
+  describe("export", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      resetWindowModelForTests();
+      document.body.innerHTML = "";
+    });
+
+    /** A window that opens /w/a.md in tab "t1", drawn with `editor`. */
+    function opening(editor: string) {
+      vi.useFakeTimers();
+      startWindowTabs([{ id: "t0" }], () => ({ id: "blank" }));
+      const { window } = fakeWindow();
+      const opens = window();
+      opens.openPath = async (path) => {
+        setWindowTabs(() => [{ id: "t0" }, { id: "t1", path }]);
+        activateTab("t1");
+        document.body.innerHTML = `<div class="main-pane"><div data-tab-id="t1">${editor}</div></div>`;
+      };
+      return window;
+    }
+
+    it("exports once the document's editor is built, without polling", async () => {
+      const window = opening('<div class="milkdown"></div>');
+      const answer = answerCliRequest(
+        request("export", ["/w/a.md", "pdf"]),
+        window,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(emitToWindow).not.toHaveBeenCalled();
+      registerTabEditor("t1", "focus", () => {});
+      expect((await answer).exit).toBe(0);
+      expect(emitToWindow).toHaveBeenCalledWith(
+        { kind: "WebviewWindow", label: "main" },
+        "menu-export-pdf",
+        undefined,
+      );
+    });
+
+    it("fails at once when the document opens as source text", async () => {
+      const window = opening('<div class="cm-editor"></div>');
+      const answer = answerCliRequest(
+        request("export", ["/w/a.md", "html"]),
+        window,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      registerTabEditor("t1", "focus", () => {});
+      expect((await answer).exit).toBe(1);
+    });
   });
 });

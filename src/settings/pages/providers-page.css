@@ -1,29 +1,53 @@
 /* Providers: the list, the picked one beside it; on a page too narrow for
    both at their least, the picked one goes under the list (by its width,
-   not a breakpoint). The group shell around them (the sheet's SettingsGroup
-   or the dialog's PageGroup) draws the one surface; nothing in here draws
-   a second. */
+   not a breakpoint). */
 .providers-page {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-6);
-  padding-inline: calc(20px * var(--chrome-scale, 1));
 }
 
-/* The list's own edge: an inset hairline, the row contract's, between it
-   and the picked provider - not a second boxed panel. */
 .providers-list {
   display: flex;
-  flex: 1 0 12em;
-  max-width: 16em;
+  /* A basis for a name and its state side by side, that gives way when the
+     panel is narrower (the detail then goes under it); never wider than the
+     panel. Its width is what the rows below answer to. */
+  flex: 1 1 15em;
+  min-width: 0;
+  max-width: 21em;
   flex-direction: column;
   gap: 2px;
-  padding-right: var(--space-4);
-  border-right: 1px solid var(--ui-border);
+  container-type: inline-size;
 }
 
-.providers-item-name {
-  flex: 1;
+/* A provider's name is never cut: it wraps if it must. */
+.providers-item .providers-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.providers-item-state {
+  flex: none;
+}
+
+/* Too narrow for a name and its state on one line (a long language): the
+   state goes under the name, the logo beside both. */
+@container (max-width: 20em) {
+  .providers-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  .providers-item > .provider-logo {
+    grid-row: 1 / span 2;
+  }
+  .providers-item > .providers-item-state {
+    grid-column: 2;
+  }
 }
 
 .providers-detail {
@@ -37,28 +61,27 @@
   font-size: var(--text-caption);
 }
 
-/* Its right side a sign-in panel: headings and rows, no boxes - the
-   sheet's SettingsGroup draws `.settings-group-body`, the dialog's
-   PageGroup draws `.settings-page-group-body`; both are flattened here so
-   neither doubles the outer card. */
-.providers-detail :is(.settings-group-body, .settings-page-group-body) {
+/* The list and the picked provider: one panel, framed as a group is; the
+   group's own card steps aside for it. */
+.settings-group-body:has(> .providers-page) {
   padding: 0;
   border: 0;
   background: none;
-  box-shadow: none;
 }
-/* The dialog's own card rule (settings-content.css) matches
-   `.settings-page-group-body` at the same specificity; outrank it here so
-   load order between the two files never decides which one draws. */
-.settings-dialog-content .providers-detail .settings-page-group-body {
+.providers-page {
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  border-radius: var(--shape-m);
+  background: var(--ui-subtle);
+}
+
+/* Its right side a sign-in panel: headings and rows, no boxes. */
+.providers-detail .settings-group-body {
   padding: 0;
   border: 0;
   background: none;
-  box-shadow: none;
 }
-.providers-detail
-  :is(.settings-group, .settings-page-group)
-  + :is(.settings-group, .settings-page-group) {
+.providers-detail .settings-group + .settings-group {
   margin-top: var(--space-6);
 }
 /* The key: the panel's width, under its name (the rules above, for a
@@ -81,4 +104,22 @@
 .providers-detail input[type="url"] {
   width: 26ch;
   max-width: 100%;
+}
+
+/* A provider's state, under its name's row end: quiet, not a badge. */
+.providers-item-state {
+  color: var(--ui-muted);
+  font-size: var(--text-caption);
+}
+
+/* On a phone the list and the picked one are two screens: the back button
+   leads to the list. */
+.providers-back {
+  gap: var(--space-1);
+}
+.providers-back-icon {
+  transform: rotate(180deg);
+}
+.providers-page[data-phone] .providers-list {
+  max-width: none;
 }

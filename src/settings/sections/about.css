@@ -43,8 +43,7 @@
   font-size: var(--text-caption);
 }
 
-/* Under the version, as quiet as it. */
-/* Share, then Sponsor, side by side under the version. */
+/* Share, then Star, side by side under the version, as quiet as it. */
 .settings-about-card-links {
   display: flex;
   flex-wrap: wrap;
@@ -52,7 +51,7 @@
   margin-top: 2px;
 }
 
-.settings-about-sponsor {
+.settings-about-card-link {
   display: block;
   margin-top: 2px;
   border: 0;
@@ -89,7 +88,7 @@
 
 @media (any-hover: hover) {
   .settings-about-links > button:hover,
-  .settings-about-sponsor:hover {
+  .settings-about-card-link:hover {
     color: var(--ui-text);
   }
 }

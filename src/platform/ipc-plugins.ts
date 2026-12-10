@@ -161,6 +161,12 @@ export const plugins = {
   catalogIcon: (id: string) => command("plugin_catalog_icon", id),
   /** Downloads one from the catalog, checks it and installs it. */
   installFromCatalog: (id: string) => command("plugin_install_catalog", id),
+  /** The Textus an engine range asks for, when not this one; null when
+   *  this one is in it. */
+  needsTextus: (range: string) => command("plugin_needs_textus", range),
+  /** A manifest's text read as an installed one is (Rust decides every
+   *  rule); rejects saying what is wrong. */
+  readManifest: (text: string) => command("plugin_manifest_read", text),
   /** The skills the catalog last read lists. */
   skillCatalog: () => command("skill_catalog"),
   /** Downloads a skill from the catalog into the global skills/ folder;
@@ -300,6 +306,9 @@ export const plugins = {
   ) => command("plugin_http", id, request),
   httpCancel: (id: string, cancelId: string) =>
     command("plugin_http_cancel", id, cancelId),
+  /** Whether the plugin's network grants cover `url` (Rust's rule). */
+  urlAllowed: (id: string, url: string) =>
+    command("plugin_url_allowed", id, url),
   // A plugin's two stores: `root` is the open folder, for the project's.
   storeGet: (id: string, scope: StoreScope, root: string | null, key: string) =>
     command("plugin_store_get", id, scope, root, key) as Promise<unknown>,

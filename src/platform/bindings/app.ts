@@ -35,23 +35,12 @@ export const commands = {
 	 */
 	move_tab_to_new_window: (tab: DetachedTab_Deserialize) => __TAURI_INVOKE<null>("move_tab_to_new_window", { tab }),
 	/**
-	 *  Physical-pixel screen bounds of every open window, so a single-tab window
-	 *  dragged by its title bar can spot entering another window's tab row.
-	 */
-	list_window_bounds: () => __TAURI_INVOKE<WindowBounds[]>("list_window_bounds"),
-	/**
-	 *  Tauri's onMoved has no "drag ended" event, so on the first onMoved the
-	 *  frontend starts this: a thread streams `window-drag-tick` {x, y, down} until the
-	 *  button is released. Returns false when there is nothing to track.
-	 */
-	start_window_drag_tracking: () => __TAURI_INVOKE<boolean>("start_window_drag_tracking"),
-	/**
 	 *  The floating tab. Once a tab is in flight its document is handed to Rust and
-	 *  its source is gone (destroy is what macOS honors mid-drag). This thread polls
+	 *  its source tab is gone. This thread polls
 	 *  the cursor until release: over a tab row the tab lands there, over a
 	 *  window's documents it opens split there, else in a new window.
 	 */
-	start_floating_tab_drag: (tab: DetachedTab_Deserialize, title: string, dirty: boolean, destroySource: boolean, rowHeight: number | null, look: string) => __TAURI_INVOKE<null>("start_floating_tab_drag", { tab, title, dirty, destroySource, rowHeight, look }),
+	start_floating_tab_drag: (tab: DetachedTab_Deserialize, title: string, dirty: boolean, rowHeight: number | null, look: string) => __TAURI_INVOKE<null>("start_floating_tab_drag", { tab, title, dirty, rowHeight, look }),
 	/**  Sync, so it runs on the main thread, where GTK must be asked. */
 	drag_modifiers: () => __TAURI_INVOKE<DragModifiers>("drag_modifiers"),
 	/**
@@ -167,6 +156,12 @@ export const commands = {
 	 */
 	set_menu_checks: (checks: { [key in string]: boolean }) => __TAURI_INVOKE<void>("set_menu_checks", { checks }),
 	/**
+	 *  Where the keys are in the calling window, sent as they move; the bar
+	 *  shows it while that window is in front. macOS only: elsewhere the
+	 *  page's key router asks its own scopes.
+	 */
+	set_menu_key_scope: (scope: MenuKeyScope) => __TAURI_INVOKE<void>("set_menu_key_scope", { scope }),
+	/**
 	 *  The Format menu's heading keys, keyed by menu id, following Settings ›
 	 *  Shortcuts so a rebound key doesn't keep firing. macOS only: on Windows a
 	 *  native key would fire twice beside the frontend's.
@@ -174,8 +169,6 @@ export const commands = {
 	set_menu_accelerators: (accelerators: { [key in string]: string }) => __TAURI_INVOKE<void>("set_menu_accelerators", { accelerators }),
 	/**  Help > Join the Community, and its row in Settings. */
 	open_community_page: (language: string | null) => __TAURI_INVOKE<null>("open_community_page", { language }),
-	/**  Help > Sponsor Textus, and the link under the version in Settings › About. */
-	open_sponsor_page: (language: string | null) => __TAURI_INVOKE<null>("open_sponsor_page", { language }),
 	open_about_link: (page: string) => __TAURI_INVOKE<null>("open_about_link", { page }),
 	/**  A link Ctrl/Cmd+clicked in a document. */
 	open_web_link: (url: string) => __TAURI_INVOKE<null>("open_web_link", { url }),
@@ -343,10 +336,10 @@ export type DetachedTab_Deserialize = {
 	content: string,
 	savedContent: string,
 	/**
-	 *  The source tab's disk-mtime snapshot, so the receiving window's
-	 *  external-change detection keeps its baseline.
+	 *  What the source tab knew of its file (its version and line endings),
+	 *  so the receiving window's saves write over the same version.
 	 */
-	diskMtime?: number | null,
+	disk?: TabDisk | null,
 	/**
 	 *  Bundled Help doc id when the dragged tab is a Help document, keeping its
 	 *  title and dedupe in the new window.
@@ -365,10 +358,10 @@ export type DetachedTab_Serialize = {
 	content: string,
 	savedContent: string,
 	/**
-	 *  The source tab's disk-mtime snapshot, so the receiving window's
-	 *  external-change detection keeps its baseline.
+	 *  What the source tab knew of its file (its version and line endings),
+	 *  so the receiving window's saves write over the same version.
 	 */
-	diskMtime: number | null,
+	disk: TabDisk | null,
 	/**
 	 *  Bundled Help doc id when the dragged tab is a Help document, keeping its
 	 *  title and dedupe in the new window.
@@ -509,6 +502,18 @@ export type MemoryState = {
 	pressure: number,
 };
 
+/**
+ *  Where the keys are, as the frontend reports it (its TS type is
+ *  generated from this: src/platform/bindings).
+ */
+export type MenuKeyScope = 
+/**  The document, or the window's own controls. */
+"document" | 
+/**  A text field outside the document (a search box, the AI's). */
+"field" | 
+/**  A modal dialog. */
+"modal";
+
 export type NativeEdit = "paste" | "undo" | "redo" | "select-all";
 
 /**
@@ -631,6 +636,16 @@ export type SystemInfo = {
 };
 
 /**
+ *  A tab's file as it last read or wrote it. Shape shared with `TabDisk`
+ *  in `src/document/tab-disk.ts`.
+ */
+export type TabDisk = {
+	version: Version,
+	crlf: boolean,
+	bom: boolean,
+};
+
+/**
  *  The plugin's own check answer (its `Metadata`), which the JS `Update` class
  *  is built from.
  */
@@ -664,6 +679,14 @@ export type UpdateMetadata_Serialize = {
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
+/**
+ *  Opaque to the window (`Version` in `src/platform/bindings/files.ts`):
+ *  the modification time to the nanosecond, the size and, where the system
+ *  has one, the file's number (a save renaming a new file into place
+ *  changes it even within the clock's resolution).
+ */
+export type Version = string;
+
 export type WebAssetKind = 
 /**  A stylesheet a theme `@import`s: its text. */
 "stylesheet" | 
@@ -672,30 +695,19 @@ export type WebAssetKind =
 /**  A picture: a data URL. */
 "image";
 
-export type WindowBounds = {
-	label: string,
-	x: number,
-	y: number,
-	width: number,
-	height: number,
-	/**
-	 *  Physical-per-logical-pixel ratio for this window, which may sit on a
-	 *  different-DPI display. Always finite, so specta types it `number`.
-	 */
-	scaleFactor: number,
-};
-
 /**
  *  One window as the next launch brings it back: its documents' paths, how
- *  its islands were laid out (the frontend's own shape, by path), and the
- *  folder it had open. Untitled tabs are not kept.
+ *  its islands were laid out and each document's own zoom (the frontend's
+ *  own shape, by path: app/islands/window-session.ts), and the folder it
+ *  had open. Untitled tabs are not kept.
  */
 export type WindowSession = WindowSession_Serialize | WindowSession_Deserialize;
 
 /**
  *  One window as the next launch brings it back: its documents' paths, how
- *  its islands were laid out (the frontend's own shape, by path), and the
- *  folder it had open. Untitled tabs are not kept.
+ *  its islands were laid out and each document's own zoom (the frontend's
+ *  own shape, by path: app/islands/window-session.ts), and the folder it
+ *  had open. Untitled tabs are not kept.
  */
 export type WindowSession_Deserialize = {
 	paths: string[],
@@ -710,8 +722,9 @@ export type WindowSession_Deserialize = {
 
 /**
  *  One window as the next launch brings it back: its documents' paths, how
- *  its islands were laid out (the frontend's own shape, by path), and the
- *  folder it had open. Untitled tabs are not kept.
+ *  its islands were laid out and each document's own zoom (the frontend's
+ *  own shape, by path: app/islands/window-session.ts), and the folder it
+ *  had open. Untitled tabs are not kept.
  */
 export type WindowSession_Serialize = {
 	paths: string[],

@@ -28,6 +28,7 @@ import { WRITING_CONVENTIONS_AUTOMATIC } from "../../platform/ipc-ai-types";
 import { matchesWords } from "../../utils/match-words";
 import { explainError } from "../../utils/error-explain";
 import { createSubscribers } from "../../utils/store";
+import { ShowAsButton } from "./ai-button-switch";
 
 // Settings > Textus AI: skills and the Writing conventions row. Skills are
 // files, so these rows mirror and open them rather than embedding an editor.
@@ -209,6 +210,13 @@ export function OwnSkillsList({
                 onChange={(next) => void setModes(skill, next)}
               />
             </span>
+            {!skill.off && (
+              <ShowAsButton
+                t={t}
+                name={skill.name}
+                label={words?.label ?? skill.name}
+              />
+            )}
             {skill.source === "global" && (
               <IconButton
                 label={t.skillDelete}
@@ -241,10 +249,13 @@ export function BuiltinSkillsSection({
   onFilesDeleted,
   onClose,
   bare = false,
+  title,
 }: {
   t: Strings;
   /** Its rows only, for a section that lists them with others. */
   bare?: boolean;
+  /** The group's title where the page's own name already says "skills". */
+  title?: string;
   onOpenFile: (path: string) => void;
   onFilesDeleted?: (paths: string[]) => void;
   onClose: () => void;
@@ -394,6 +405,7 @@ export function BuiltinSkillsSection({
                         </button>
                       )}
                     </span>
+                    <ShowAsButton t={t} name={name} label={text.label} />
                   </div>
                 </div>
               );
@@ -403,7 +415,9 @@ export function BuiltinSkillsSection({
     </>
   );
   if (bare) return rows;
-  return <SettingsGroup title={t.agentSkillsBuiltin}>{rows}</SettingsGroup>;
+  return (
+    <SettingsGroup title={title ?? t.agentSkillsBuiltin}>{rows}</SettingsGroup>
+  );
 }
 
 /// Writing conventions: Automatic, or one profile, grouped by document

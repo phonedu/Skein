@@ -34,7 +34,7 @@ test("an outside agent's button opens the AI with that agent", async ({
   await page.addInitScript(
     ({ manifest, icon }) => {
       if (window.top !== window) return;
-      const w = window as unknown as Record<string, unknown>;
+      const w = window;
       w.__devPlugins = [
         {
           id: manifest.id,

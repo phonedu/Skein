@@ -1,28 +1,27 @@
-import { windowLayout } from "../engine/layout/store";
+import { subscribeSplit, windowLayout } from "../engine/layout/store";
 import { panesOf } from "../engine/layout/tree";
 import { useEffect } from "react";
 import { thisWindow } from "../platform/this-window";
-import { readDocText, statMtime, tabIsDirty, type DocTab } from "./doc-tabs";
+import { tabIsDirty, type DocTab } from "./doc-tabs";
+import { diskState, readDocument, type TabDisk } from "./tab-disk";
 import { unlistenAll } from "../platform/events";
-import {
-  FILE_RELOADED_EVENT,
-  FILE_WRITTEN_EVENT,
-  sendAppEvent,
-} from "../utils/events";
+import { FILE_RELOADED_EVENT, sendAppEvent } from "../utils/events";
 import { fileTextFor } from "./tracked-file";
 import { openDocumentAt } from "../registry/open-documents";
-import { isInside, slashed } from "../utils/path";
 import { emitPluginEvent } from "../plugins/app-bridge";
+import { follow, onDiskChanged } from "../platform/disk-changes";
+import { isFarUrl } from "../platform/far-files";
+import type { DiskState } from "../platform/bindings/files";
 
-// On focus, or when something in the window wrote a file, clean tabs whose
-// file changed on disk take the new text (in place when open in an editor);
-// dirty tabs wait for the save-time prompt.
-// While the window shows, the documents on screen are also checked every
-// moment, so another app writing one shows up without a click back into
-// Textus. `liveTabs` includes edits the editor hasn't reported yet.
-
-/** How often the shown documents' times are read while the window shows. */
-const WATCH_MS = 1500;
+// A clean tab whose file another app (or the app: a plugin, an agent, a
+// link rewritten, another window) changed takes the new text (in place
+// when open in an editor); a dirty tab waits for the save-time question.
+// The backend says which file changed and its new version
+// (platform/disk-changes.ts); a version the tab already holds - its own
+// save - is no news. It is told which tabs are in front, and looks at a
+// tab coming forward itself; a far file (a phone's pick, a plugin's
+// path), which the backend never sees, is looked at here then and as the
+// window comes to the front.
 
 /** The tabs whose documents are on screen: each island's in front. */
 function shownTabIds(): Set<string> {
@@ -34,7 +33,7 @@ function shownTabIds(): Set<string> {
 }
 
 /**
- * Tab `tab` takes `content`, its file's text on disk at `mtime`, as saved:
+ * Tab `tab` takes `content`, its file's text on disk as `disk`, as saved:
  * in place when open in an editor - one undo step, so the AI conversation
  * the editor holds goes on (an agent writing the file itself, mid-turn) -
  * otherwise by a remount.
@@ -42,7 +41,7 @@ function shownTabIds(): Set<string> {
 export function takeDiskText(
   tab: DocTab,
   content: string,
-  mtime: number,
+  disk: TabDisk,
   liveTabs: () => DocTab[],
   updateTab: (id: string, patch: Partial<DocTab>) => void,
 ): void {
@@ -60,13 +59,13 @@ export function takeDiskText(
     updateTab(tab.id, {
       content: shown,
       savedContent: shown,
-      diskMtime: mtime,
+      disk,
     });
   } else
     updateTab(tab.id, {
       content,
       savedContent: content,
-      diskMtime: mtime,
+      disk,
       reloadKey: tab.reloadKey + 1,
     });
   sendAppEvent(FILE_RELOADED_EVENT, tab.path);
@@ -74,79 +73,99 @@ export function takeDiskText(
 
 export function useExternalChangeReload(
   liveTabs: () => DocTab[],
+  tabsRef: { readonly current: DocTab[] },
   updateTab: (id: string, patch: Partial<DocTab>) => void,
 ): void {
   useEffect(() => {
-    let checking = false;
-    let again = false;
-    const check = (only?: Set<string>) => {
-      if (checking) {
-        again = true;
-        return;
-      }
-      checking = true;
-      void (async () => {
-        for (const tab of liveTabs()) {
-          if (!tab.path || (only && !only.has(tab.id))) continue;
-          const mtime = await statMtime(tab.path);
-          // Deleted or unreadable: keep the buffer as-is; Save asks before recreating.
-          if (mtime === null) continue;
-          if (tab.diskMtime === null) {
-            updateTab(tab.id, { diskMtime: mtime });
-            continue;
-          }
-          if (mtime === tab.diskMtime) continue;
-          if (tabIsDirty(tab)) continue; // dirty: defer to the save-time prompt
-          const content = await readDocText(tab.path).catch(() => null);
-          if (content === null) continue;
-          // Re-check the live tab: the user may have typed during the read.
-          const live = liveTabs().find((tb) => tb.id === tab.id);
-          if (!live || tabIsDirty(live)) continue;
-          // Touched but unchanged (iCloud re-stamps files): a remount would
-          // only throw away the open AI conversation.
-          if (
-            content === live.savedContent ||
-            content === fileTextFor(tab.path, live.savedContent)
-          ) {
-            updateTab(tab.id, { diskMtime: mtime });
-            continue;
-          }
-          takeDiskText(live, content, mtime, liveTabs, updateTab);
-        }
-      })().finally(() => {
-        checking = false;
-        if (again) {
-          again = false;
-          check();
-        }
+    /** Tab `id`'s file is at `state` now: taken when it is clean and the
+     *  text differs, else only its version. */
+    const changed = async (id: string, state: DiskState) => {
+      const tab = tabsRef.current.find((tb) => tb.id === id);
+      // Deleted or unreadable: kept as it is; Save asks before recreating.
+      if (!tab?.path || state.kind !== "present") return;
+      if (state.version === tab.disk?.version) return;
+      const now = liveTabs().find((tb) => tb.id === id);
+      // Dirty: the save-time question decides.
+      if (!now || tabIsDirty(now)) return;
+      const read = await readDocument(tab.path).catch(() => null);
+      if (read === null) return;
+      // Re-check the live tab: the user may have typed during the read.
+      const live = liveTabs().find((tb) => tb.id === id);
+      if (!live || tabIsDirty(live)) return;
+      const { content, disk } = read;
+      // Touched but unchanged (iCloud re-stamps files): a remount would
+      // only throw away the open AI conversation.
+      if (
+        content === live.savedContent ||
+        content === fileTextFor(tab.path, live.savedContent)
+      )
+        return updateTab(id, { disk });
+      takeDiskText(live, content, disk, liveTabs, updateTab);
+    };
+    // The backend tells a file as the window follows it.
+    const tabsAt = (path: string) =>
+      tabsRef.current.filter((tab) => tab.path === path);
+
+    // Every write, this window's too (a link rewritten after a move, an
+    // agent's write to a tab in the back): a tab's own save is the version
+    // it holds, or a dirty tab until the save lands.
+    const stopChanges = onDiskChanged((event) => {
+      for (const { path, state } of event.files)
+        for (const tab of tabsAt(path)) void changed(tab.id, state);
+    });
+
+    // What the tabs' files are, and which are in front, followed by the
+    // backend.
+    const following = follow();
+    const followTabs = (shown: Set<string>) =>
+      following.set({
+        dirs: [],
+        files: tabsRef.current.flatMap((tab) => (tab.path ? [tab.path] : [])),
+        shown: tabsRef.current.flatMap((tab) =>
+          tab.path && shown.has(tab.id) ? [tab.path] : [],
+        ),
       });
+
+    // A far file, which the backend never sees, looked at here.
+    const lookAt = (ids: Set<string> | null) => {
+      for (const tab of tabsRef.current)
+        if (tab.path && isFarUrl(tab.path) && (!ids || ids.has(tab.id))) {
+          const id = tab.id;
+          void diskState(tab.path).then(
+            (state) => changed(id, state),
+            () => {},
+          );
+        }
     };
     const unlisten = thisWindow().onFocusChanged(({ payload: focused }) => {
-      if (focused) check();
+      if (focused) lookAt(null);
     });
-    // A write names its file (or a moved folder): only tabs there are read.
-    const checkAll = (event: Event) => {
-      const at = (event as CustomEvent<unknown>).detail;
-      if (typeof at !== "string") return check();
-      // Windows tools may write "c:\\" for the "C:\\" a tab holds.
-      const key = (p: string) =>
-        slashed(p).replace(/^[a-z]:/, (d) => d.toUpperCase());
-      const there = liveTabs().filter(
-        (tab) =>
-          tab.path &&
-          (key(tab.path) === key(at) || isInside(key(tab.path), key(at))),
-      );
-      if (there.length) check(new Set(there.map((tab) => tab.id)));
-    };
-    window.addEventListener(FILE_WRITTEN_EVENT, checkAll);
     const stopFocus = unlistenAll(unlisten);
-    const watch = setInterval(() => {
-      if (document.visibilityState === "visible") check(shownTabIds());
-    }, WATCH_MS);
+    // The files followed follow the tabs, and which are in front; a far
+    // one coming to the front is looked at at once.
+    const followed = (shown: Set<string>) =>
+      tabsRef.current
+        .map((tab) => `${shown.has(tab.id) ? "+" : "-"}${tab.path}`)
+        .join("\n");
+    let fronts = shownTabIds();
+    let was = followed(fronts);
+    followTabs(fronts);
+    const stopFronts = subscribeSplit(() => {
+      const now = shownTabIds();
+      const came = [...now].filter((id) => !fronts.has(id));
+      fronts = now;
+      const next = followed(now);
+      if (next !== was) {
+        was = next;
+        followTabs(now);
+      }
+      if (came.length) lookAt(new Set(came));
+    });
     return () => {
-      window.removeEventListener(FILE_WRITTEN_EVENT, checkAll);
+      stopChanges();
+      following.stop();
       stopFocus();
-      clearInterval(watch);
+      stopFronts();
     };
-  }, [updateTab, liveTabs]);
+  }, [updateTab, liveTabs, tabsRef]);
 }

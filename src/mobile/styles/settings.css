@@ -8,7 +8,8 @@
   :root[data-window-chrome="mobile"] .settings-backdrop {
     top: 0;
     z-index: var(--z-phone-page);
-    padding: calc(var(--safe-top) + 8px) 8px calc(var(--safe-bottom) + 8px);
+    padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 8px)
+      calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 8px);
   }
 
   :root[data-window-chrome="mobile"] .settings-panel {
@@ -96,21 +97,6 @@
     border-color: color-mix(in srgb, var(--ui-border) 75%, transparent);
     border-radius: var(--shape-m);
     background: var(--ui-subtle);
-  }
-
-  :root[data-window-chrome="mobile"] .settings-nav-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    min-height: 48px;
-    position: relative;
-    padding: 0 16px;
-    border-radius: 0;
-    font-size: var(--text-body);
-    font-weight: 400;
-    white-space: normal;
   }
 
   :root[data-window-chrome="mobile"] .settings-nav-item {
@@ -300,7 +286,8 @@
   }
   :root[data-window-chrome="mobile"]
     .settings-nav-item
-    + .settings-nav-item::before {
+    + .settings-nav-item
+    .settings-phone-label::before {
     border-top-width: 0.5px;
   }
 }

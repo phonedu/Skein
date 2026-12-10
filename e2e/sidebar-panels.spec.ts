@@ -119,16 +119,14 @@ for (const menuBarShown of [false, true])
     await expect(sidebar).not.toHaveClass(/sidebar-collapsed/);
     const parts = [".island-row", ".tab-bar", ".tab-pill"];
     await page.evaluate((parts) => {
-      (window as unknown as { __drawn: Element[] }).__drawn = parts.map(
-        (part) => document.querySelector(part)!,
-      );
+      window.__drawn = parts.map((part) => document.querySelector(part)!);
     }, parts);
     await page.setViewportSize({ width: 480, height: 760 });
     await expect(sidebar).toHaveClass(/sidebar-collapsed/);
     await settled(page);
     const kept = await page.evaluate(
       (parts) =>
-        (window as unknown as { __drawn: Element[] }).__drawn.map(
+        window.__drawn!.map(
           (el, i) => el.isConnected && document.querySelector(parts[i]!) === el,
         ),
       parts,
@@ -230,7 +228,7 @@ test("the folder's tools coming on hover move none of the tree's rows", async ({
   // toolbar is not drawn there (sidebar-frame.css).
   test.skip(true, "the fork's sidebar hides the tree's toolbar");
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/proj/a.md": "# A\n", "/proj/b.md": "# B\n" };
     w.__devPickFolder = "/proj";
   });
@@ -253,7 +251,7 @@ test("following the document, Open This Folder stays in sight; the other tools w
   // toolbar is not drawn there (sidebar-frame.css).
   test.skip(true, "the fork's sidebar hides the tree's toolbar");
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/w/a.md": "# A\n", "/w/b.md": "# B\n" };
   });
   await openApp(page, { settings: { language: "en" } });
@@ -267,6 +265,14 @@ test("following the document, Open This Folder stays in sight; the other tools w
   const keep = page.getByRole("button", { name: "Open This Folder" });
   await expect(keep).toBeVisible();
   await expect(page.getByRole("button", { name: "Sort" })).toBeHidden();
+  // The tools coming on hover leave it where it was: it moved under the
+  // pointer and read as gone.
+  const away = (await keep.boundingBox())!;
+  await page.locator(".tree-toolbar").hover();
+  await expect(page.getByRole("button", { name: "Sort" })).toBeVisible();
+  const over = (await keep.boundingBox())!;
+  expect(Math.abs(over.x - away.x)).toBeLessThan(1);
+  await page.mouse.move(900, 400);
   // Opened as the folder: no button to open it, the tools on hover alone.
   await keep.click();
   await page.mouse.move(900, 400);
@@ -286,7 +292,7 @@ test("scrolled into, the folder's name and the folders' rows stay at the top unt
       fs[`/proj/notes/n${i}.md`] = "# N\n";
       fs[`/proj/r${i}.md`] = "# R\n";
     }
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = fs;
     w.__devPickFolder = "/proj";
   });
@@ -338,7 +344,7 @@ test("scrolled into, the folder's name and the folders' rows stay at the top unt
 
 test("a file closed at once opens again at once", async ({ page }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/proj/a.md": "# A\n", "/proj/b.md": "# B\n" };
     w.__devPickFolder = "/proj";
   });
@@ -362,7 +368,7 @@ test("a picture's path completes from the folder as it is typed; a file's menu i
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {
       "/proj/a.md": "# A\n",
       "/proj/b.md": "# B\n",
@@ -420,7 +426,7 @@ test("a file dragged onto a folder moves into it; with Esc it stays; picked file
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {
       "/proj/a.md": "# A\n",
       "/proj/b.md": "# B\n",
@@ -444,12 +450,7 @@ test("a file dragged onto a folder moves into it; with Esc it stays; picked file
     if (escape) await page.keyboard.press("Escape");
     await page.mouse.up();
   };
-  const files = () =>
-    page.evaluate(() =>
-      Object.keys(
-        (window as unknown as { __devFs: Record<string, string> }).__devFs,
-      ),
-    );
+  const files = () => page.evaluate(() => Object.keys(window.__devFs!));
   await drag(true);
   await expect.poll(files).toContain("/proj/a.md");
   await drag(false);
@@ -560,7 +561,7 @@ test("another folder takes the open one's place: its documents close, and come b
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/one/a.md": "# A\n", "/two/b.md": "# B\n" };
     w.__devPickFolder = "/one";
   });
@@ -591,7 +592,7 @@ test("a sidebar tab's own key shows it, and again puts the sidebar away; Search 
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/one/a.md": "# A\n" };
     w.__devPickFolder = "/one";
   });
@@ -624,6 +625,190 @@ test("a sidebar tab's own key shows it, and again puts the sidebar away; Search 
   await expect(page.locator(".search-panel input").first()).toBeFocused();
 });
 
+test("a search hit clicked lands on its words: marked as Find marks them, a third down the page, until the next edit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  // A long document with the words twice: the hit clicked is the second.
+  const paras = Array.from({ length: 300 }, (_, i) =>
+    i === 40
+      ? "Early zebra mention."
+      : i === 200
+        ? "Paragraph 200 has a **Zebra** stripe in it."
+        : `Paragraph ${i} of filler words.`,
+  );
+  await page.addInitScript(
+    (text) => {
+      const w = window;
+      w.__devFs = { "/one/long.md": text, "/one/b.md": "# B\n" };
+      w.__devPickFolder = "/one";
+    },
+    `${paras.join("\n\n")}\n`,
+  );
+  await openApp(page, { settings: { menuBarShown: false } });
+  await emit(page, "menu-open-folder");
+  await page.locator('[data-rail-id="search"]').click();
+  await page.locator(".search-panel input").first().fill("zebra");
+  const hit = page.locator(".search-text-line", { hasText: "stripe" });
+  const mark = page.locator(".ProseMirror:visible .find-match-active");
+  // Where the mark stands in the page, as a share of its height.
+  const markAt = () =>
+    mark.evaluate((el) => {
+      const box = el.closest(".editor-scroll")!.getBoundingClientRect();
+      return (el.getBoundingClientRect().top - box.top) / box.height;
+    });
+  // Opened by the hit, then again with its tab open and scrolled away.
+  for (const already of [false, true]) {
+    if (already)
+      await page
+        .locator(".ProseMirror:visible")
+        .evaluate((el) => (el.closest(".editor-scroll")!.scrollTop = 0));
+    await hit.click();
+    await expect(mark).toHaveText("Zebra");
+    await expect(mark).toHaveCount(1);
+    // In sight, clear of the top edge: about a third down.
+    await expect
+      .poll(async () => {
+        const at = await markAt();
+        return at > 0.2 && at < 0.6;
+      })
+      .toBe(true);
+    await expect(page.locator(".ProseMirror:visible")).toBeFocused();
+    await expect(page.locator(".tab-pill-dirty-dot")).toHaveCount(0);
+  }
+  // Typing goes on before the words, outside their bold, and the mark goes.
+  await page.keyboard.type("big ");
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator(".ProseMirror:visible strong")).toHaveText("Zebra");
+  await expect(page.locator(".ProseMirror:visible")).toContainText(
+    /has a big (\*\*)?Zebra/,
+  );
+});
+
+test("a panel switched to slides in 12px from its side of the rail, once; the sidebar opening plays none", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window;
+    w.__devFs = { "/one/a.md": "# A\n" };
+    w.__devPickFolder = "/one";
+  });
+  await openApp(page, {
+    settings: {
+      menuBarShown: false,
+      shortcuts: { showFiles: "mod+shift+y" },
+    },
+    animations: true,
+  });
+  await emit(page, "menu-open-folder");
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  // What the sidebar's body is animated with, from now on.
+  await page.evaluate(() => {
+    const w = window;
+    w.__slides = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args) {
+      if (this.classList.contains("sidebar-body"))
+        w.__slides!.push(JSON.stringify(args[0]));
+      return animate.apply(this, args);
+    };
+  });
+  const slides = () => page.evaluate(() => window.__slides);
+  const mod = MAC ? "Meta" : "Control";
+  // Files → Search: later on the rail, so in from the end, once.
+  await page.locator('[data-rail-id="search"]').click();
+  await expect.poll(slides).toHaveLength(1);
+  expect(JSON.parse((await slides())[0])).toEqual([
+    { opacity: 0, transform: "translateX(12px)" },
+    { opacity: 1, transform: "none" },
+  ]);
+  await expect(page.locator(".search-panel input").first()).toBeFocused();
+  // Back to Files: from the start.
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  await expect.poll(slides).toHaveLength(2);
+  expect(JSON.parse((await slides())[1])[0].transform).toBe(
+    "translateX(-12px)",
+  );
+  // The sidebar put away and opened again: its own slide, none on the body.
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row")).toHaveCount(0);
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  expect(await slides()).toHaveLength(2);
+});
+
+test("a divider between two documents moves both live, keeps the share on release, and Escape puts the old one back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page.addInitScript(() => {
+    const w = window;
+    w.__devFs = { "/w/a.md": "# A\n", "/w/b.md": "# B\n" };
+    // Records the session the window writes (the sizes are what is kept).
+    w.__devInvokeResults = { update_window_session: null };
+  });
+  await openApp(page, { settings: { menuBarShown: false } });
+  await openPath(page, "/w/a.md");
+  await openPath(page, "/w/b.md");
+  await emit(page, "menu-split-right");
+  const islands = page.locator("section.island");
+  await expect(islands).toHaveCount(2);
+  const widths = () =>
+    islands.evaluateAll((all) =>
+      all.map((e) => Math.round(e.getBoundingClientRect().width)),
+    );
+  const saved = () =>
+    page.evaluate(() => {
+      const calls = (window.__devInvokeCalls ?? []) as {
+        cmd: string;
+        session: { layout: { tree: { sizes?: number[] } } | null };
+      }[];
+      return calls
+        .filter(
+          (c) =>
+            c.cmd === "update_window_session" && c.session.layout?.tree.sizes,
+        )
+        .map((c) => c.session.layout!.tree.sizes![0]);
+    });
+  await expect.poll(async () => (await saved()).at(-1)).toBe(0.5);
+  const writes = (await saved()).length;
+  const [left, right] = await widths();
+  const divider = page.locator(".split-divider");
+  const grab = async () => {
+    const box = (await divider.boundingBox())!;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    return at;
+  };
+  // Dragged left: both islands follow while it is held, the session not yet.
+  let at = await grab();
+  await page.mouse.move(at.x - 150, at.y, { steps: 6 });
+  await expect.poll(async () => (await widths())[0]).toBeLessThan(left - 100);
+  const [held, other] = await widths();
+  expect(other).toBeGreaterThan(right + 100);
+  expect(await saved()).toHaveLength(writes);
+  await page.mouse.up();
+  // Let go: the share is kept and saved once.
+  await expect.poll(async () => (await saved()).length).toBe(writes + 1);
+  expect(await widths()).toEqual([held, other]);
+  expect((await saved()).at(-1)).toBeLessThan(0.45);
+  const kept = (await saved()).at(-1);
+  // Escape while held puts the share it had back, and saves nothing.
+  at = await grab();
+  await page.mouse.move(at.x + 200, at.y, { steps: 6 });
+  await expect
+    .poll(async () => (await widths())[0])
+    .toBeGreaterThan(held + 100);
+  await page.keyboard.press("Escape");
+  await expect.poll(widths).toEqual([held, other]);
+  await page.mouse.up();
+  expect(await widths()).toEqual([held, other]);
+  expect(await saved()).toHaveLength(writes + 1);
+  expect((await saved()).at(-1)).toBe(kept);
+});
+
 test.describe("on a phone", () => {
   test.use(PHONE);
 
@@ -649,8 +834,8 @@ test.describe("on a phone", () => {
     await page.locator(".tab-pill").last().locator(".tab-pill-close").tap();
     const text = page.locator(".ProseMirror:visible p", { hasText: "some" });
     await expect(text).toBeVisible();
-    // Long enough for any late focus of its own to have come.
-    await page.waitForTimeout(2000);
+    // Built and come to rest: any late focus of its own has come.
+    await settled(page);
     await cdp?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await expect(editor).not.toBeFocused();
     await text.tap();
@@ -662,7 +847,7 @@ test("a file that takes the preview tab starts with its own history, not the las
   page,
 }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/one/a.md": "# Alpha\n", "/one/b.md": "# Beta\n" };
     w.__devPickFolder = "/one";
   });
@@ -713,7 +898,7 @@ test("Collapse All holds as a folder opens again, things made in the folders bel
   // toolbar is not drawn there (sidebar-frame.css).
   test.skip(true, "the fork's sidebar hides the tree's toolbar");
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/proj/a.md": "# A\n", "/proj/notes/deep/d.md": "# D\n" };
     w.__devPickFolder = "/proj";
   });
@@ -743,7 +928,7 @@ test("New makes things in the folder last clicked, folders on the way too; Colla
   // toolbar is not drawn there (sidebar-frame.css).
   test.skip(true, "the fork's sidebar hides the tree's toolbar");
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {
       "/proj/a.md": "# A\n",
       "/proj/notes/n.md": "# N\n",
@@ -755,12 +940,7 @@ test("New makes things in the folder last clicked, folders on the way too; Colla
   await emit(page, "menu-open-folder");
   const row = (name: string) =>
     page.locator(".tree-row", { hasText: new RegExp(`^${name}$`) });
-  const files = () =>
-    page.evaluate(() =>
-      Object.keys(
-        (window as unknown as { __devFs: Record<string, string> }).__devFs,
-      ),
-    );
+  const files = () => page.evaluate(() => Object.keys(window.__devFs!));
   const make = async (tool: string, name: string) => {
     // The folder's tools show while the pointer is over it.
     await page.locator(".tree-toolbar").hover();
@@ -803,13 +983,70 @@ test("New makes things in the folder last clicked, folders on the way too; Colla
 
   // The folder last clicked gone (moved elsewhere): New goes to the top.
   await page.evaluate(() => {
-    const fs = (window as unknown as { __devFs: Record<string, string> })
-      .__devFs;
+    const fs = window.__devFs!;
     for (const f of Object.keys(fs))
       if (f.startsWith("/proj/notes/deep/")) delete fs[f];
   });
-  await emit(page, "tree-dirs-changed", { dirs: ["/proj/notes"], all: false });
+  await emit(page, "disk-changed", {
+    dirs: ["/proj/notes"],
+    files: [],
+    trees: [],
+    all: false,
+  });
   await expect(row("deep")).toHaveCount(0);
   await make("New File", "top");
   await expect.poll(files).toContain("/proj/top.md");
+});
+
+test("a folder folded from where it stays at the top fades its rows out in the list's box only, none over the sidebar's head", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const fs: Record<string, string> = {};
+    for (let i = 10; i < 50; i++) {
+      fs[`/proj/notes/n${i}.md`] = "# N\n";
+      fs[`/proj/r${i}.md`] = "# R\n";
+    }
+    const w = window;
+    w.__devFs = fs;
+    w.__devPickFolder = "/proj";
+  });
+  await page.setViewportSize({ width: 1200, height: 600 });
+  await openApp(page, { settings: { menuBarShown: false }, animations: true });
+  await emit(page, "menu-open-folder");
+  const row = (name: string) =>
+    page.locator(".tree-row", { has: page.getByText(name, { exact: true }) });
+  await row("notes").click();
+  await expect(row("n49.md")).toBeAttached();
+  const scroller = page.locator(".sidebar-body");
+  await scroller.evaluate((el) => (el.scrollTop = 400));
+  await settled(page);
+  // Each copy as it is put in: whether it lies wholly above the list's
+  // box, and whether that box's clip holds it.
+  await page.evaluate(() => {
+    const w = window;
+    w.__copies = [];
+    const box = document.querySelector(".sidebar-body")!;
+    new MutationObserver((changes) => {
+      const top = box.getBoundingClientRect().top;
+      for (const change of changes)
+        for (const node of change.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (!node.classList.contains("motion-ghost")) continue;
+          const name = node.textContent ?? "";
+          if (node.getBoundingClientRect().bottom <= top + 0.5)
+            w.__copies!.push(`${name}: above the list`);
+          if (!box.contains(node.offsetParent))
+            w.__copies!.push(`${name}: not clipped by the list`);
+        }
+    }).observe(document.querySelector(".file-tree")!, {
+      childList: true,
+      subtree: true,
+    });
+  });
+  // The folder's row, stuck at the top over its own rows.
+  await row("notes").click();
+  await expect(row("n10.md")).toHaveCount(0);
+  const copies = await page.evaluate(() => window.__copies);
+  expect(copies).toEqual([]);
 });

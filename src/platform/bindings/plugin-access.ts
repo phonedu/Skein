@@ -47,7 +47,7 @@ export const commands = {
 	 */
 	plugin_fs_create: (id: string, root: string, path: string, text: string) => __TAURI_INVOKE<null>("plugin_fs_create", { id, root, path, text }),
 	/**
-	 *  A text file and its version; "" and the empty file's version when it isn't
+	 *  A text file and its version; "" and the absent token when it isn't
 	 *  there yet.
 	 */
 	plugin_fs_read_versioned: (id: string, root: string, path: string) => __TAURI_INVOKE<VersionedText>("plugin_fs_read_versioned", { id, root, path }),
@@ -60,7 +60,9 @@ export const commands = {
 	plugin_app_settings: (id: string, vault: string, name: string) => __TAURI_INVOKE<string | null>("plugin_app_settings", { id, vault, name }),
 	/**
 	 *  Writes `text` only if the file is still the version `token` names:
-	 *  false, and nothing written, when it changed since it was read.
+	 *  false, and nothing written, when it changed since it was read. The
+	 *  app's own guarded write (`disk::documents::write_now`): compared right
+	 *  before the rename.
 	 */
 	plugin_fs_write_if: (id: string, root: string, path: string, text: string, token: string) => __TAURI_INVOKE<boolean>("plugin_fs_write_if", { id, root, path, text, token }),
 	/**
@@ -115,6 +117,12 @@ export const commands = {
 	 *  connection is dropped and `plugin_http` answers "cancelled".
 	 */
 	plugin_http_cancel: (id: string, cancelId: string) => __TAURI_INVOKE<void>("plugin_http_cancel", { id, cancelId }),
+	/**
+	 *  Whether the plugin may open `url` as a web page in a tab: the rule its
+	 *  requests are held to, so a page reaches the hosts a fetch does and no
+	 *  others. The window asks here rather than keep a copy of the rule.
+	 */
+	plugin_url_allowed: (id: string, url: string) => __TAURI_INVOKE<boolean>("plugin_url_allowed", { id, url }),
 	/**  What the plugin kept under `key`, or null. */
 	plugin_store_get: (id: string, scope: StoreScope, root: string | null, key: string) => __TAURI_INVOKE<Value | null>("plugin_store_get", { id, scope, root, key }),
 	/**  Keeps `value` under `key`; null takes the key away. */
@@ -390,7 +398,8 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 
 /**
  *  What a read for a change hands over: the text, and a token naming that
- *  version of the file, which the write gives back.
+ *  version of the file (its `disk::version::Version`, as the app's own saves
+ *  compare it), which the write gives back.
  */
 export type VersionedText = {
 	text: string,

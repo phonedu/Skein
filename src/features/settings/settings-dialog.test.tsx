@@ -67,7 +67,13 @@ describe("the settings dialog shell", () => {
   });
 
   it("takes the modal's layer, so nothing draws over it", () => {
-    expect(css).toContain("z-index: var(--z-modal)");
+    const source = readFileSync(
+      "src/features/settings/settings-dialog.tsx",
+      "utf8",
+    );
+    expect(source).toContain('layerRoot("modal")');
+    // A layer's order decides; the panel picks no z-index of its own.
+    expect(css).not.toContain("z-index");
   });
 
   it("draws a 44px glass top bar, and no hairline between nav rows", () => {
@@ -85,7 +91,7 @@ describe("the settings dialog shell", () => {
       /\.settings-dialog-top \{[^}]*border-bottom: 1px solid var\(--ui-border\);/s,
     );
     expect(css).toMatch(
-      /\.settings-dialog-nav \.settings-phone-row \+ \.settings-phone-row::before \{[^}]*display: none;/s,
+      /\.settings-dialog-nav \.settings-phone-row::before \{[^}]*display: none;/s,
     );
   });
 

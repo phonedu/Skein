@@ -1,6 +1,7 @@
 import { drawPreview } from "../../editor/preview-editor";
 import { katexFirstLoad } from "../../editor/math/katex-loader";
-import { cloneEditorContent, nextFrame } from "../../export/standalone-html";
+import { cloneEditorContent } from "../../export/standalone-html";
+import { nextFrame } from "../../utils/next-frame";
 import { CHROME_STYLE_ID, themeChromeCss } from "../../engine/tokens/palette";
 import { withCurrentVariables } from "../../theme/legacy-variables";
 import { adaptTyporaCss } from "../../theme/typora-compat";
@@ -93,6 +94,9 @@ export function setUpFrame(doc: Document, html: string): void {
     if (value !== null) doc.documentElement.setAttribute(name, value);
   }
   doc.documentElement.setAttribute("data-user-theme", "");
+  // A still page with no observer to size the type: the column measures
+  // by its width, as a theme saved from here may (column-container.ts).
+  doc.documentElement.setAttribute("data-column-container", "");
   // As rule text, not cloned <link>s: a built app's sheets would load in
   // the frame only after it was first measured.
   styleIn(doc, "workshop-app").textContent = appCss();

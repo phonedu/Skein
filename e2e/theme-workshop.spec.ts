@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emit, openApp, pasteMarkdown } from "./helpers";
+import { emit, openApp, pasteMarkdown, PHONE } from "./helpers";
 
 // Create › Theme without the AI: a starting theme, its type adjusted beside a
 // page that shows it, then installed as a theme and put in use.
@@ -64,7 +64,7 @@ test("the workshop makes a theme from size and font, with the AI off", async ({
   await dialog.locator(".app-dialog-input").fill("大字主题");
   await dialog.locator(".close-prompt-primary").click();
   await expect(page.getByRole("status")).toContainText(
-    "「大字主题」已安装并启用",
+    "「大字主题」已安装并开启",
   );
   // In use: the window's own document takes it.
   await expect(page.locator("html")).toHaveAttribute("data-user-theme", "");
@@ -234,7 +234,7 @@ test("an installed theme exports, imports back and reopens in the workshop as le
 }) => {
   await openWorkshop(page, false);
   await page.evaluate(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = {};
     w.__devSavePick = "/out/Mine.css";
     w.__devCssPick = "/out/Mine.css";
@@ -260,11 +260,7 @@ test("an installed theme exports, imports back and reopens in the workshop as le
   await card.getByRole("button", { name: "更多: Mine" }).click();
   await page.getByRole("menuitem", { name: "导出…" }).click();
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Object.keys((window as unknown as { __devFs: object }).__devFs),
-      ),
-    )
+    .poll(() => page.evaluate(() => Object.keys(window.__devFs!)))
     .toEqual(["/out/Mine.css", "/out/Mine-dark.css"]);
 
   await card.getByRole("button", { name: "更多: Mine" }).click();
@@ -341,9 +337,66 @@ test("the workshop scrolls as one page, its bar at the tab's edge", async ({
     false,
   );
   // Scrolled to the end, the sample page and the buttons are still in view.
-  await tab.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  // Scrolled again on each look: the sample page, still loading, can grow
+  // the tab after the first scroll.
+  const end = page.locator(".theme-workshop-actions .primary");
+  await expect(async () => {
+    await tab.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(end).toBeInViewport({ timeout: 500 });
+  }).toPass();
   await expect(page.locator(".theme-workshop-preview")).toBeInViewport();
-  await expect(
-    page.locator(".theme-workshop-actions .primary"),
-  ).toBeInViewport();
+});
+
+test.describe("on an Android phone", () => {
+  // Android offers Textus AI, so Create and its workshop: Settings' page.
+  test.use({
+    ...PHONE,
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 16; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("the workshop in Settings is one column the screen's width, and scrolls", async ({
+    page,
+  }) => {
+    await openApp(page, { settings: { textusAi: false } });
+    await page.getByRole("button", { name: "菜单", exact: true }).tap();
+    await page.getByRole("menuitem", { name: /设置/ }).tap();
+    await page
+      .getByRole("region", { name: "外观" })
+      .getByRole("button", { name: "主题" })
+      .tap();
+    await page.getByText("制作你的主题").first().tap();
+    await expect(page.locator(".theme-workshop")).toBeVisible();
+    const width = page.viewportSize()!.width;
+    const box = (await page.locator(".theme-workshop").boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    // Whatever holds it scrolls: its buttons, below the rows, can be reached.
+    const scroller = await page.locator(".theme-workshop").evaluate((el) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const y = getComputedStyle(p).overflowY;
+        if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight)
+          return true;
+      }
+      return false;
+    });
+    expect(scroller).toBe(true);
+  });
+});
+
+test.describe("on an iPhone", () => {
+  test.use(PHONE);
+
+  test("nothing offers the workshop, where Create isn't shown", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "菜单", exact: true }).tap();
+    await page.getByRole("menuitem", { name: /设置/ }).tap();
+    await page
+      .getByRole("region", { name: "外观" })
+      .getByRole("button", { name: "主题" })
+      .tap();
+    await expect(page.locator(".theme-gallery-item").first()).toBeVisible();
+    await expect(page.getByText("制作你的主题")).toHaveCount(0);
+  });
 });

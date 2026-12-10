@@ -3,12 +3,23 @@
 Textus draws its interface with the system's web engine, so the oldest
 engine a user may have is the oldest one the frontend has to work in.
 
-| Platform                             | Engine              | Oldest supported                             |
-| ------------------------------------ | ------------------- | -------------------------------------------- |
-| Windows 10 and 11                    | WebView2 (Chromium) | Chromium 105                                 |
-| macOS 11 and later                   | WKWebView           | the installed Safari's; the build assumes 16 |
-| iPhone and iPad (iOS 16.4 and later) | WKWebView           | Safari 16.4                                  |
-| Linux                                | WebKitGTK           | what the distribution ships                  |
+| Platform                             | Engine                            | Oldest supported                             |
+| ------------------------------------ | --------------------------------- | -------------------------------------------- |
+| Windows 10 and 11                    | WebView2 (Chromium)               | Chromium 105                                 |
+| macOS 11 and later                   | WKWebView                         | the installed Safari's; the build assumes 16 |
+| iPhone and iPad (iOS 16.4 and later) | WKWebView                         | Safari 16.4                                  |
+| Linux                                | WebKitGTK                         | what the distribution ships                  |
+| Android 7 and later                  | Android System WebView (Chromium) | Chromium 105                                 |
+
+## Android
+
+Android System WebView updates from Google Play, apart from Android
+itself, so a current phone runs a current Chromium. A phone without Google
+Play, or with its updates turned off, can keep one from years ago (a
+crash report came from WebView 92). Below 105 the layout falls apart for
+the reasons below, so `platform/old-webview.ts` reads the version from the
+user agent at startup and, below 105, `main.tsx` shows only a page saying
+to update Android System WebView or Chrome (`app/report/WebViewTooOld.tsx`).
 
 ## Why Chromium 105 on Windows
 
@@ -58,7 +69,9 @@ current one, before and after:
   container restarted every few frames. The document column is a
   container, so the editor's context menu, find bar, Insert Table and
   image dialogs were placed against the column, not the window; the AI
-  panel's empty state is one, and its text and icon pulsed.
+  panel's empty state is one, and its text and icon pulsed. (The column is
+  a container now only while a theme or custom CSS measures by it, and on
+  paper: `theme/column-container.ts`.)
   `engine/controls/engine-quirks.ts` measures this at startup and marks `<html>`;
   neither is a container there. The document's type then stays at the
   standard 16.5px instead of growing with a wide column, and the empty
@@ -97,7 +110,7 @@ Still different in Chromium 107, not fixed yet:
 
 ## Keeping it working
 
-`src/engine/controls/engine-support.test.ts`, part of `npm run check`, reads the app's
+`scripts/rules/engine-support.test.ts`, part of `npm run check`, reads the app's
 stylesheets and code and fails on:
 
 - CSS newer than Chromium 105 that isn't inside an `@supports` testing for

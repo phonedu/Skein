@@ -1,5 +1,10 @@
 //! The folder the sidebar is opened on, and the index behind its file-name search.
 
+mod folder_search;
+pub(crate) use folder_search::{
+    forget_outside as forget_searches_outside, forget_under as forget_searches_under,
+};
+
 use crate::ai::project::is_too_broad;
 use crate::walk::{walk, Limits, LIMITS};
 use serde::Serialize;
@@ -83,19 +88,18 @@ pub async fn folder_documents(
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub async fn search_folder_text(
+    window: tauri::WebviewWindow,
     root: String,
     query: String,
 ) -> Result<crate::plugins::workspace::SearchResult, String> {
-    use crate::plugins::workspace::{search_in, MAX_SEARCH_HITS, SEARCH_TIME};
-    read_folder(root, move |root| {
-        search_in(
-            root,
-            &query,
-            MAX_SEARCH_HITS,
-            std::time::Instant::now() + SEARCH_TIME,
-        )
-    })
-    .await
+    let searches = folder_search::of_window(window.label());
+    read_folder(root, move |root| searches.search(root, &query)).await
+}
+
+/// The window labelled `label` is gone: its search state goes with it.
+#[cfg(desktop)]
+pub(crate) fn window_gone(label: &str) {
+    folder_search::window_gone(label);
 }
 
 /// File > Open Folder…: a folder picker. The home folder or a drive root is

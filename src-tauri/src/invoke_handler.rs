@@ -23,11 +23,12 @@ use commands::export::export_pdf_native;
 use commands::export::export_save_dialog;
 #[cfg(desktop)]
 use commands::export::{detect_pandoc, export_via_pandoc, open_pandoc_install_page, reveal_in_dir};
+use commands::fs::listing::{list_dir, list_dirs};
 use commands::fs::{
-    file_mtime_ms, list_dir, migrate_draft_images, open_css_file_dialog, open_file_dialog,
+    create_text_file, file_mtime_ms, migrate_draft_images, open_css_file_dialog, open_file_dialog,
     open_image_file_dialog, open_settings_file_dialog, read_binary_file_base64, read_text_file,
-    save_file_dialog, save_pasted_image, save_settings_file_dialog, write_base64_file,
-    write_text_file,
+    save_file_dialog, save_image_file, save_pasted_image, save_settings_file_dialog,
+    write_base64_file, write_text_file,
 };
 use commands::hub::{hub_discover, hub_pair};
 use commands::image_host::{image_host_key_id, upload_image};
@@ -68,22 +69,32 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         open_image_file_dialog,
         save_file_dialog,
         list_dir,
+        list_dirs,
         commands::folder::index_folder,
         commands::folder::search_folder_text,
         commands::folder::folder_documents,
         read_text_file,
         commands::word_import::open_word_document,
         file_mtime_ms,
+        crate::disk::read_document,
+        crate::disk::write_document,
+        crate::disk::disk_state,
+        crate::disk::hub::windows::disk_follow,
+        crate::disk::hub::windows::disk_window_back,
         commands::picture_size::picture_size,
         read_binary_file_base64,
         write_text_file,
+        create_text_file,
         write_base64_file,
         save_pasted_image,
+        save_image_file,
         commands::fs::dropped::save_dropped_file,
         commands::fs::copy_into::tree_copy_entry,
         commands::fs::drag_out::start_file_drag_out,
         commands::vault::resolve_vault_image,
         commands::vault::resolve_note_link,
+        commands::vault::resolve_note_links,
+        commands::vault::among::resolve_links_among,
         commands::link_root::document_link_root,
         conventions::folder_conventions,
         conventions::project_settings_read,
@@ -227,7 +238,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::tree_ops::tree_trash_entries,
         commands::tree_ops::tree_put_back,
         #[cfg(desktop)]
-        commands::fs::watch::tree_watch,
         #[cfg(desktop)]
         sync::hub::hub_start,
         #[cfg(desktop)]
@@ -276,15 +286,13 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(desktop)]
         menu::set_menu_checks,
         #[cfg(desktop)]
+        menu::set_menu_key_scope,
+        #[cfg(desktop)]
         menu::set_menu_accelerators,
         #[cfg(desktop)]
         tab_drag::take_detached_tab,
         #[cfg(desktop)]
         tab_drag::move_tab_to_new_window,
-        #[cfg(desktop)]
-        tab_drag::list_window_bounds,
-        #[cfg(desktop)]
-        tab_drag::start_window_drag_tracking,
         #[cfg(desktop)]
         tab_drag::start_floating_tab_drag,
         #[cfg(desktop)]
@@ -387,7 +395,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(any(desktop, target_os = "ios"))]
         export_pdf_native,
         commands::links::open_community_page,
-        commands::links::open_sponsor_page,
         commands::links::open_about_link,
         commands::links::open_web_link,
         commands::links::open_tutorials_page,

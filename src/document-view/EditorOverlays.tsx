@@ -67,6 +67,7 @@ export function EditorOverlays({
         settings={settings}
         inTour={inTour}
         openAgentConversation={chat.controls.openAgentConversation}
+        runAiPreset={chat.controls.runAiPreset}
         illustrateParagraph={review.illustrateParagraph}
         triggerCompletion={setup.triggerCompletion}
         triggerGrammarCheck={setup.triggerGrammarCheck}

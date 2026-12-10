@@ -393,6 +393,22 @@
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
+  :root[data-window-chrome="mobile"] .find-replace-bar {
+    top: var(--mobile-top);
+    right: 0;
+    left: 0;
+    gap: 0;
+    padding: 0 4px;
+    /* The field's height and its row's, one place: the chevron takes the
+     row's, so it sits on the field's centre line even where the buttons
+     wrap under a large-size field and the row is only as tall as it. */
+    --find-field-h: max(40px, calc(var(--find-line) + 14px));
+    border: none;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--ui-bg);
+  }
 
   :root[data-window-chrome="mobile"] .tab-bar::-webkit-scrollbar {
     display: none;
@@ -415,6 +431,25 @@
 
   :root[data-window-chrome="mobile"] .tab-pill-dirty-dot {
     margin-right: 8px;
+  }
+  :root[data-window-chrome="mobile"]
+    .find-replace-bar:not([data-wrap])
+    .find-replace-rows {
+    column-gap: 2px;
+  }
+
+  :root[data-window-chrome="mobile"] .find-replace-chevron {
+    width: 44px;
+    height: calc(var(--find-field-h) + 8px);
+  }
+
+  :root[data-window-chrome="mobile"] .find-replace-field {
+    margin-block: 4px;
+    min-height: 0;
+    padding: 0 4px 0 8px;
+    border: none;
+    border-radius: var(--shape-m);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
   }
 
   :root[data-window-chrome="mobile"] .tab-pill:hover:not(.tab-pill-active) {
@@ -457,8 +492,102 @@
     background: none;
   }
 
+  /* ---- Notes at the bottom ---- */
+
+  /* Clear of the keyboard toolbar and the home indicator alike: one height,
+   since a note a little high is still readable. */
+  :root[data-window-chrome="mobile"] .notice-stack {
+    bottom: calc(48px + 14px + var(--safe-bottom));
+    max-width: calc(100vw - 36px);
+  }
+
+  /* ---- Tabs: a row a thumb scrolls. ---- */
+
+  :root[data-window-chrome="mobile"] .tab-bar {
+    gap: 4px;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  :root[data-window-chrome="mobile"] .tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Tabs keep their own width and the row scrolls, rather than all of
+   them squeezing down to unreadable stubs. At its widest the name keeps
+   about 20 letters beside the ×'s fingertip box. */
+  :root[data-window-chrome="mobile"] .tab-pill {
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: 216px;
+    min-height: 40px;
+    padding: 0 0 0 12px;
+    gap: 0;
+    /* The close button's 44pt reaches past the pill's 36. */
+    overflow: visible;
+    font-size: var(--text-secondary);
+  }
+
+  /* A narrow phone: the tab sits between the bar's three 44pt buttons, so its
+   widest is what is left of the screen after them (a long name used to run
+   under the AI button on a 320pt screen), and it starts its name a step
+   closer to its edge, leaving the document's title the room. */
+  @media (max-width: 430px) {
+    :root[data-window-chrome="mobile"] .tab-pill {
+      max-width: min(
+        216px,
+        calc(100vw - 3 * var(--touch-target) - var(--space-4))
+      );
+      padding-left: var(--space-2);
+    }
+  }
+
+  :root[data-window-chrome="mobile"] .tab-pill-dirty-dot {
+    margin-right: 8px;
+  }
+
+  :root[data-window-chrome="mobile"] .tab-pill:hover:not(.tab-pill-active) {
+    background: none;
+  }
+
+  /* Always shown, as Safari's tab close is, and a full fingertip wide. */
+  :root[data-window-chrome="mobile"] .tab-pill-close {
+    flex-shrink: 0;
+    justify-content: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin: -2px 0;
+    padding: 0;
+    opacity: 0.7;
+  }
+
+  /* Over the desktop's hover-only rule: on a tab not in front too, or its
+   room stood empty after a cut name. */
+  :root[data-window-chrome="mobile"] .tab-pill .tab-pill-close {
+    visibility: visible;
+  }
+
+  :root[data-window-chrome="mobile"] .tab-pill-close:hover {
+    background: none;
+  }
+
+  :root[data-window-chrome="mobile"] .tab-bar-add {
+    min-height: var(--touch-target);
+  }
+  :root[data-window-chrome="mobile"] .tab-bar-add > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  :root[data-window-chrome="mobile"]
+    .tab-bar:not([data-overflow])
+    .tab-bar-add:hover {
+    background: none;
+  }
+
   /* The list a fingertip wide; both it and the + square, so no tab
-     scrolling under them shows at their corners. */
+   scrolling under them shows at their corners. */
   :root[data-window-chrome="mobile"] .tab-bar-list {
     width: 44px;
     height: 44px;
@@ -471,112 +600,111 @@
   :root[data-window-chrome="mobile"] .tab-bar[data-overflow] .tab-bar-add {
     right: 44px;
   }
-}
 
-/* A segmented switch under a finger: taller, the unchosen quieter. */
-:root[data-window-chrome="mobile"] .tx-segment {
-  min-height: 36px;
-  font-size: var(--text-secondary);
-  color: var(--ui-muted);
-}
-:root[data-window-chrome="mobile"]
-  .tx-segment:is([aria-selected="true"], [aria-checked="true"]) {
-  color: var(--ui-text);
-  font-weight: 600;
-}
-:root[data-window-chrome="mobile"] .tx-segment.is-icon {
-  min-width: 48px;
-}
+  /* A segmented switch under a finger: taller, the unchosen quieter. */
+  :root[data-window-chrome="mobile"] .tx-segment {
+    min-height: 36px;
+    font-size: var(--text-secondary);
+    color: var(--ui-muted);
+  }
+  :root[data-window-chrome="mobile"]
+    .tx-segment:is([aria-selected="true"], [aria-checked="true"]) {
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+  :root[data-window-chrome="mobile"] .tx-segment.is-icon {
+    min-width: 48px;
+  }
 
-/* ---- A notice: a floating word or two, not a field ---- */
+  /* ---- A notice: a floating word or two, not a field ---- */
 
-/* Only as wide as what it says, centred at the foot: the full-width bar
+  /* Only as wide as what it says, centred at the foot: the full-width bar
    read as an input field rather than a passing word. */
-:root[data-window-chrome="mobile"] .notice-stack {
-  width: auto;
-  max-width: calc(100vw - 2 * var(--space-6));
-  /* Over a sheet: a word about what was just tapped is no use behind it
-     (the style guide's ruling H). */
-  z-index: calc(var(--z-sheet) + 1);
-}
+  :root[data-window-chrome="mobile"] .notice-stack {
+    width: auto;
+    max-width: calc(100vw - 2 * var(--space-6));
+  }
 
-:root[data-window-chrome="mobile"] .notice {
-  width: auto;
-  max-width: 100%;
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--shape-pill);
-  justify-content: center;
-  text-align: center;
-}
+  :root[data-window-chrome="mobile"] .notice {
+    width: auto;
+    max-width: 100%;
+    padding: var(--space-3) var(--space-5);
+    border-radius: var(--shape-pill);
+    justify-content: center;
+    text-align: center;
+  }
 
-:root[data-window-chrome="mobile"] .notice-text {
-  flex: none;
-  justify-content: center;
-  text-align: center;
-}
+  :root[data-window-chrome="mobile"] .notice-text {
+    flex: none;
+    justify-content: center;
+    text-align: center;
+  }
 
-/* The find bar's field takes the same ring as every other trough. */
-:root[data-window-chrome="mobile"] .find-replace-field:focus-within {
-  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent);
-}
+  /* The find bar's field takes the same ring as every other trough. */
+  :root[data-window-chrome="mobile"] .find-replace-field:focus-within {
+    border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  }
 
-/* The phone's buttons are pills: the 8px corner belongs to the desktop's
+  /* The phone's buttons are pills: the 8px corner belongs to the desktop's
    text buttons and the square icon buttons. A split button keeps its two
    halves' inner corners square; a .tx-square keeps its own shape. */
-:root[data-window-chrome="mobile"]
-  .tx-button:not(
-    .tx-square,
-    .quick-ask-split-main,
-    .quick-ask-split-chevron,
-    .is-split,
-    .plugin-action-more
-  ) {
-  border-radius: var(--shape-pill);
-}
+  :root[data-window-chrome="mobile"]
+    .tx-button:not(
+      .tx-square,
+      .quick-ask-split-main,
+      .quick-ask-split-chevron,
+      .is-split,
+      .plugin-action-more
+    ) {
+    border-radius: var(--shape-pill);
+  }
 
-/* The AI page's own words and call, in the style guide's terms: the same
+  /* The AI page's own words and call, in the style guide's terms: the same
    empty family as the library's (a 64 chip, a 20 title over a 15 line),
    and the sign-in as the screen's one fire action. */
-:root[data-window-chrome="mobile"] .agent-panel-sign-in-mark {
-  width: 64px;
-  height: 64px;
-}
+  :root[data-window-chrome="mobile"] .agent-panel-sign-in-mark {
+    width: 64px;
+    height: 64px;
+  }
 
-:root[data-window-chrome="mobile"] .agent-panel-sign-in-mark svg {
-  width: 30px;
-  height: 30px;
-}
+  :root[data-window-chrome="mobile"] .agent-panel-sign-in-mark svg {
+    width: 30px;
+    height: 30px;
+  }
 
-:root[data-window-chrome="mobile"] .agent-panel-sign-in-title {
-  font-size: calc(20px * var(--ui-text-scale, 1));
-  font-weight: 650;
-  letter-spacing: 0.01em;
-}
+  :root[data-window-chrome="mobile"] .agent-panel-sign-in-title {
+    font-size: calc(20px * var(--ui-text-scale, 1));
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
 
-:root[data-window-chrome="mobile"]
-  .agent-panel-sign-in
-  .agent-panel-empty-text {
-  font-size: var(--text-secondary);
-}
+  :root[data-window-chrome="mobile"]
+    .agent-panel-sign-in
+    .agent-panel-empty-text {
+    font-size: var(--text-secondary);
+  }
 
-:root[data-window-chrome="mobile"] .agent-panel-body .agent-panel-sign-in-cta {
-  border-color: var(--ui-accent);
-  background: var(--ui-accent);
-  color: var(--ui-bg);
-}
+  :root[data-window-chrome="mobile"]
+    .agent-panel-body
+    .agent-panel-sign-in-cta {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent);
+    color: var(--ui-bg);
+  }
 
-/* Send, once there are words: the composer's own fire action (the palette's
+  /* Send, once there are words: the composer's own fire action (the palette's
    paper on its accent, as the library's + draws it). */
-:root[data-window-chrome="mobile"]
-  .agent-panel-body
-  .inline-chat-send:not(:disabled) {
-  border-color: var(--ui-accent);
-  background: var(--ui-accent);
-  color: var(--ui-bg);
-}
+  :root[data-window-chrome="mobile"]
+    .agent-panel-body
+    .inline-chat-send:not(:disabled) {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent);
+    color: var(--ui-bg);
+  }
 
-/* The signed-in empty state's line reads at the same size as the sign-in's. */
-:root[data-window-chrome="mobile"] .agent-panel-body .agent-panel-empty-text {
-  font-size: var(--text-secondary);
+  /* The signed-in empty state's line reads at the same size as the sign-in's. */
+  :root[data-window-chrome="mobile"] .agent-panel-body .agent-panel-empty-text {
+    font-size: var(--text-secondary);
+  }
 }

@@ -12,14 +12,15 @@ import { takeDiskText } from "../document/useExternalChangeReload";
 import { migrateDraftImages } from "../editor/images/image-migration";
 import { basename } from "../utils/path";
 import { isDocumentName } from "../files/document-name";
+import { ensureTextusId } from "../utils/document-identity";
+import { tabIsDirty, type DocTab } from "../document/doc-tabs";
 import {
-  readDocText,
   fileExists,
-  statMtime,
-  tabIsDirty,
-  writeDocFile,
-  type DocTab,
-} from "../document/doc-tabs";
+  readDocument,
+  writeDocument,
+  type TabDisk,
+  type WriteResult,
+} from "../document/tab-disk";
 import {
   fileTextFor,
   setTrackedWriter,
@@ -37,12 +38,15 @@ import { explainError } from "../utils/error-explain";
 import { useCallback, useEffect } from "react";
 import type { Serialized } from "./useAutosaveTab";
 
-/** Writes a document, or says why it couldn't and resolves false. */
+/** Writes a document over the version `disk` holds (null: whatever is
+ *  there), or says why it couldn't and resolves null. */
 type WriteOrReport = (
   path: string,
   content: string,
+  disk: TabDisk | null,
+  expect: TabDisk["version"] | null,
   from?: string | null,
-) => Promise<boolean>;
+) => Promise<WriteResult | null>;
 
 /** Writing a document's file, or saying why it couldn't, and a draft's
  *  first file (or a document's new one) adopted by its tab. */
@@ -56,19 +60,22 @@ export function useFileWrites({
   imageFolder: string;
 }) {
   const { liveTabs, updateTab } = tabState;
-  // Writes a document, or says why it couldn't and resolves false; the tab
+  // Writes a document, or says why it couldn't and resolves null; the tab
   // stays dirty, so nothing is lost. A tracked document's file gets its
   // original, its changes going beside it; `from` is where it was tracked.
-  const writeOrReport = useCallback(
-    async (
-      path: string,
-      content: string,
-      from: string | null = path,
-    ): Promise<boolean> => {
+  const writeOrReport = useCallback<WriteOrReport>(
+    async (path, content, disk, expect, from = path) => {
       try {
-        await writeDocFile(path, fileTextFor(from, content), true);
-        await writeRevisions(path, content, from);
-        return true;
+        // A file this save makes gets its identity; one already there keeps
+        // what it has (the tab's text carries it), and is not backfilled.
+        const text = fileTextFor(from, content);
+        const withId = /\.(md|markdown|mdx)$/i.test(path)
+          ? ensureTextusId(text, null).text
+          : text;
+        const written = await writeDocument(path, withId, disk, expect);
+        if (written.kind === "saved")
+          await writeRevisions(written.path, content, from);
+        return written;
       } catch (err) {
         const lines = [
           fill(t.saveFailedMessage, { name: basename(path) }),
@@ -80,7 +87,7 @@ export function useFileWrites({
           title: t.saveFailedTitle,
           tone: "error",
         });
-        return false;
+        return null;
       }
     },
     [t],
@@ -89,11 +96,26 @@ export function useFileWrites({
   // A draft's first file, or a document's new one: written, its images
   // brought along, and the tab pointed at it. The model has the path at
   // once, so an autosave right behind this one doesn't save it again.
+  // `claimed`: `picked` was just made for it (createTextFile), so it is new.
   const adoptFile = useCallback(
-    async (tab: DocTab, picked: string, auto: boolean): Promise<boolean> => {
+    async (
+      tab: DocTab,
+      picked: string,
+      auto: boolean,
+      claimed = false,
+    ): Promise<boolean> => {
       // Saved over a file already there: not a new one to plugins.
-      const existed = await fileExists(picked);
-      if (!(await writeOrReport(picked, tab.content, tab.path))) return false;
+      const existed = !claimed && (await fileExists(picked));
+      // Its own line endings go along to the new file.
+      const first = await writeOrReport(
+        picked,
+        tab.content,
+        tab.disk,
+        null,
+        tab.path,
+      );
+      if (first?.kind !== "saved") return false;
+      let { disk } = first;
       void session.addRecentFile(picked);
       if (!existed) announceFileCreated(picked);
       // Pasted images in a first-saved draft move into its image folder with
@@ -107,8 +129,18 @@ export function useFileWrites({
           tab.path,
         );
         if (migration.migrated) {
-          content = migration.content;
-          await writeDocFile(picked, content, true);
+          const again = await writeDocument(
+            picked,
+            /\.(md|markdown|mdx)$/i.test(picked)
+              ? ensureTextusId(migration.content, null).text
+              : migration.content,
+            disk,
+            disk?.version ?? null,
+          );
+          if (again.kind === "saved") {
+            content = migration.content;
+            disk = again.disk;
+          }
         }
         if (migration.failed.length > 0) {
           void showMessage(
@@ -133,7 +165,7 @@ export function useFileWrites({
         path: picked,
         importedFrom: undefined,
         savedContent: content,
-        diskMtime: await statMtime(picked),
+        disk,
         ...(shown !== (live ?? tab.content)
           ? { content: shown, reloadKey: tab.reloadKey + 1 }
           : {}),
@@ -170,17 +202,17 @@ export function useSaveToPath({
   serialized: Serialized;
 }) {
   const { liveTabs, updateTab } = tabState;
-  // Into the model at once, so a save right behind this one compares
-  // against this write's mtime and doesn't see it as external.
+  // Into the model at once, so a save right behind this one writes over
+  // this write's version.
   const commitSaved = useCallback(
-    async (tabId: string, path: string, content: string, auto: boolean) => {
-      const patch = { savedContent: content, diskMtime: await statMtime(path) };
-      const was = liveTabs().find((tab) => tab.id === tabId)?.diskMtime;
-      placesSaved(path, was ?? null, patch.diskMtime);
-      updateTab(tabId, patch);
+    (tabId: string, content: string, disk: TabDisk, auto: boolean) => {
+      const tab = liveTabs().find((tb) => tb.id === tabId);
+      if (tab?.path)
+        placesSaved(tab.path, tab.disk?.version ?? null, disk.version);
+      updateTab(tabId, { savedContent: content, disk });
       // Plugins listening for saves (version history) are told.
       emitPluginEvent("didSave", {
-        path,
+        path: tab?.path ?? "",
         text: content,
         trigger: auto ? "auto" : "manual",
       });
@@ -189,45 +221,54 @@ export function useSaveToPath({
     [updateTab, liveTabs],
   );
 
-  // "conflict": the file changed on disk and the user didn't overwrite it
-  // (kept it, or took its text).
-  // `auto`: the prompt starts on Cancel, since the user didn't ask to save.
+  // What the user says to a save the disk refused: write anyway (over the
+  // version now there), or not ("conflict"), having taken the disk's text
+  // or kept the tab's. `auto`: the prompt starts on Cancel, since the user
+  // didn't ask to save.
+  const askOverConflict = useCallback(
+    async (
+      tabId: string,
+      path: string,
+      refused: Exclude<WriteResult, { kind: "saved" }>,
+      auto: boolean,
+    ): Promise<{ overwrite: TabDisk["version"] | null } | "conflict"> => {
+      if (refused.kind === "gone") {
+        const recreate = await showConfirm(t.fileGoneOnDiskMessage, {
+          title: t.fileGoneOnDiskTitle,
+          okLabel: t.fileGoneOnDiskRecreate,
+          cancelLabel: t.cancel,
+          focusCancel: auto,
+        });
+        return recreate ? { overwrite: null } : "conflict";
+      }
+      // Overwrite it with this text, or take the other text instead.
+      const choice = await showChoice(t.fileChangedOnDiskMessage, {
+        title: t.fileChangedOnDiskTitle,
+        okLabel: t.fileChangedOnDiskOverwrite,
+        altLabel: t.fileChangedOnDiskReload,
+        cancelLabel: t.cancel,
+        focusCancel: auto,
+      });
+      if (choice === "ok") return { overwrite: refused.version };
+      if (choice === "alt") {
+        const disk = await readDocument(path).catch(() => null);
+        const live = liveTabs().find((tb) => tb.id === tabId);
+        if (disk && live)
+          takeDiskText(live, disk.content, disk.disk, liveTabs, updateTab);
+      }
+      return "conflict";
+    },
+    [liveTabs, updateTab, t],
+  );
+
+  // A save writes only over the version the tab holds: a file another app
+  // changed or removed since is asked about, never written over. The tab's
+  // path is read once, right before each write; a file the app moved while
+  // this waited (the tree, a plugin) is followed there by the backend.
   const saveToPath = useCallback(
     async (tabId: string, auto: boolean): Promise<SaveOutcome> => {
       const tab = liveTabs().find((tb) => tb.id === tabId);
       if (!tab?.path) return "skipped";
-      // Changed, moved or deleted on disk since it was read: ask before
-      // writing, so a file renamed elsewhere isn't recreated under its old name.
-      if (tab.diskMtime !== null) {
-        const current = await statMtime(tab.path);
-        if (current !== tab.diskMtime) {
-          if (current === null) {
-            const recreate = await showConfirm(t.fileGoneOnDiskMessage, {
-              title: t.fileGoneOnDiskTitle,
-              okLabel: t.fileGoneOnDiskRecreate,
-              cancelLabel: t.cancel,
-              focusCancel: auto,
-            });
-            if (!recreate) return "conflict";
-          } else {
-            // Overwrite it with this text, or take the other text instead.
-            const choice = await showChoice(t.fileChangedOnDiskMessage, {
-              title: t.fileChangedOnDiskTitle,
-              okLabel: t.fileChangedOnDiskOverwrite,
-              altLabel: t.fileChangedOnDiskReload,
-              cancelLabel: t.cancel,
-              focusCancel: auto,
-            });
-            if (choice === "alt") {
-              const disk = await readDocText(tab.path).catch(() => null);
-              const live = liveTabs().find((tb) => tb.id === tabId);
-              if (disk !== null && live)
-                takeDiskText(live, disk, current, liveTabs, updateTab);
-            }
-            if (choice !== "ok") return "conflict";
-          }
-        }
-      }
       // Changed by a plugin: what the editor now holds, as it writes files;
       // with no rendered editor (source mode), the plugin's text, which the
       // tab takes too.
@@ -236,18 +277,27 @@ export function useSaveToPath({
         tab.content,
         auto ? "auto" : "manual",
       );
+      const now = liveTabs().find((tb) => tb.id === tabId);
+      if (!now?.path) return "skipped";
       const content =
-        changed === null
-          ? tab.content
-          : changed.inEditor
-            ? (liveTabs().find((tb) => tb.id === tabId)?.content ?? tab.content)
-            : changed.text;
+        changed === null || changed.inEditor ? now.content : changed.text;
       if (changed && !changed.inEditor) updateTab(tabId, { content });
-      if (!(await writeOrReport(tab.path, content))) return "failed";
-      await commitSaved(tabId, tab.path, content, auto);
-      return "saved";
+      let expect = now.disk?.version ?? null;
+      for (;;) {
+        const at = liveTabs().find((tb) => tb.id === tabId);
+        if (!at?.path) return "skipped";
+        const written = await writeOrReport(at.path, content, at.disk, expect);
+        if (!written) return "failed";
+        if (written.kind === "saved") {
+          commitSaved(tabId, content, written.disk, auto);
+          return "saved";
+        }
+        const answer = await askOverConflict(tabId, at.path, written, auto);
+        if (answer === "conflict") return "conflict";
+        expect = answer.overwrite;
+      }
     },
-    [liveTabs, updateTab, t, writeOrReport, commitSaved],
+    [liveTabs, updateTab, writeOrReport, commitSaved, askOverConflict],
   );
 
   // A tracked document's original moved with nothing unsaved in it: its file
@@ -257,8 +307,14 @@ export function useSaveToPath({
       const tab = liveTabs().find((tb) => tb.path === path);
       if (!tab || tabIsDirty(tab)) return;
       void serialized(tab.id, async () => {
-        if (await writeOrReport(path, tab.content))
-          await commitSaved(tab.id, path, tab.content, true);
+        const written = await writeOrReport(
+          path,
+          tab.content,
+          tab.disk,
+          tab.disk?.version ?? null,
+        );
+        if (written?.kind === "saved")
+          commitSaved(tab.id, tab.content, written.disk, true);
       });
     });
     return () => setTrackedWriter(null);

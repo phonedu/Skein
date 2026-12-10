@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { matchFiles, searchEntries } from "./file-search";
+import {
+  inScope,
+  matchFiles,
+  searchEntries,
+  type SearchScope,
+} from "./file-search";
 import { isDocumentName } from "./document-name";
 import { publish, type PluginsSnapshot } from "../plugins/store/plugin-records";
 import { nameCollator } from "../utils/name-order";
 import { pinyinEngine } from "../utils/pinyin";
+import { standIn } from "../utils/stand-in";
 
 await pinyinEngine.load();
 
@@ -22,7 +28,7 @@ const index = searchEntries(
   nameCollator("en"),
 );
 
-const names = (query: string, scope?: "all" | "documents", limit?: number) =>
+const names = (query: string, scope?: SearchScope, limit?: number) =>
   matchFiles(index, query, scope, limit).map((entry) => entry.name);
 
 describe("file name search", () => {
@@ -44,6 +50,16 @@ describe("file name search", () => {
   it("leaves other files out with the documents-only filter", () => {
     expect(names("cover", "documents")).toEqual([]);
     expect(names("chapter", "documents")).toHaveLength(3);
+  });
+
+  it("keeps only Markdown files with the Markdown-only filter", () => {
+    expect(names("章", "documents")).toHaveLength(2);
+    expect(names("章", "markdown")).toEqual(["第一章 草稿.md"]);
+    expect(names("cover", "markdown")).toEqual([]);
+    for (const name of ["a.md", "b.MARKDOWN", "c.mdx"])
+      expect(inScope(name, "markdown")).toBe(true);
+    for (const name of ["d.txt", "e.text", "f.png", ".md"])
+      expect(inScope(name, "markdown")).toBe(false);
   });
 
   it("matches Chinese names", () => {
@@ -117,7 +133,7 @@ describe("isDocumentName", () => {
     const quarto = (status: string) =>
       publish({
         allOn: true,
-        records: [
+        records: standIn<PluginsSnapshot["records"]>([
           {
             id: "a.quarto",
             status,
@@ -127,12 +143,30 @@ describe("isDocumentName", () => {
               },
             },
           },
-        ] as unknown as PluginsSnapshot["records"],
+        ]),
       });
     quarto("on");
     expect(isDocumentName("report.QMD")).toBe(true);
     quarto("off");
     expect(isDocumentName("report.qmd")).toBe(false);
     publish({ records: [] });
+  });
+});
+
+describe("a large folder's pinyin", () => {
+  it("is worked out between keys, and the query asked again once it is in", async () => {
+    const files = Array.from({ length: 20_000 }, (_, i) => ({
+      path: `/w/${i}`,
+      rel: i === 19_999 ? "城市更新.md" : `note 访谈记录 ${i}.md`,
+    }));
+    const big = searchEntries(files, nameCollator("en"));
+    let ready: () => void = () => {};
+    const asked = new Promise<void>((resolve) => (ready = resolve));
+    const find = () =>
+      matchFiles(big, "chengshi", "all", undefined, ready).map((e) => e.name);
+    // The first key isn't held up for every name's readings.
+    expect(find()).toEqual([]);
+    await asked;
+    expect(find()).toEqual(["城市更新.md"]);
   });
 });

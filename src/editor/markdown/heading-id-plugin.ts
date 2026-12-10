@@ -1,3 +1,4 @@
+import { afterComposition } from "../../utils/ime";
 import { numberRepeats } from "./link-target";
 import {
   ParserReady,
@@ -10,6 +11,7 @@ import { Plugin, PluginKey, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { shownText } from "./link-source";
+import { writesInto } from "../changed-ranges";
 import { headingSlug } from "./link-target";
 
 const isHeading = (node: ProseNode) => node.type.name === "heading";
@@ -19,25 +21,11 @@ const isHeading = (node: ProseNode) => node.type.name === "heading";
  *  page's `#anchor` lands. */
 const headingId = (node: ProseNode) => headingSlug(shownText(node));
 
-/** Whether `tr` wrote into a heading, or removed or added one. */
+/** Whether `tr` wrote into a heading, or removed or added one: what it
+ *  wrote, worked out once per transaction (doc-index.ts), looked at in the
+ *  documents before and after it. */
 export function touchesHeading(tr: Transaction): boolean {
-  let found = false;
-  tr.mapping.maps.forEach((map, i) => {
-    if (found) return;
-    const before = tr.docs[i];
-    const after = tr.docs[i + 1] ?? tr.doc;
-    map.forEach((oldStart, oldEnd, newStart, newEnd) => {
-      if (found) return;
-      const look = (doc: ProseNode, from: number, to: number) =>
-        doc.nodesBetween(from, to, (node) => {
-          if (isHeading(node)) found = true;
-          return !found && !node.isTextblock;
-        });
-      look(before, oldStart, oldEnd);
-      if (!found) look(after, newStart, newEnd);
-    });
-  });
-  return found;
+  return writesInto(tr, isHeading);
 }
 
 const key = new PluginKey<number>("heading-id");
@@ -90,6 +78,10 @@ export function withHeadingIds(doc: ProseNode, idOf: IdOf): ProseNode {
   doc.forEach((child, offset) => children.push(rebuild(child, offset)));
   return doc.copy(Fragment.fromArray(children));
 }
+
+/** `doc` with the ids the editor's parser gives its headings. */
+export const withDocumentHeadingIds = (doc: ProseNode): ProseNode =>
+  withHeadingIds(doc, headingId);
 
 const HeadingIdsParsed = createTimer("HeadingIdsParsed");
 
@@ -149,9 +141,11 @@ export const headingIdPlugin = $prose(() => {
           if (view.isDestroyed) return;
           // Not mid-composition: the attr change would redraw the heading under the
           // input method.
-          if (view.composing) return later();
-          synced = key.getState(view.state);
-          sync(view);
+          afterComposition(() => {
+            if (view.isDestroyed) return;
+            synced = key.getState(view.state);
+            sync(view);
+          });
         }, SYNC_DELAY_MS);
       };
       sync(view);

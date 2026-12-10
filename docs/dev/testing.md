@@ -57,9 +57,10 @@ the bug was found in one: write it as an editor integration test, and
 check that it fails without the fix.
 
 `src/app/key-table.test.ts` holds one table of every shortcut, with who
-answers it on each platform: the native menu (read from
-`src-tauri/src/menu.rs` and `menu/build.rs`), the window's handler
-(`useGlobalShortcuts.ts`) or the editor (asked key by key). A new shortcut
+answers it on each platform: a menu item (`menu.json`, the native bar's
+on a Mac, the key router's elsewhere), the window's bindings
+(`windowBindings` in `useGlobalShortcuts.ts`) or the editor (asked key by
+key). A new shortcut
 goes into that table; the test fails if two features claim one key, or if
 a key the macOS menu takes reaches nothing.
 
@@ -67,19 +68,14 @@ a key the macOS menu takes reaches nothing.
 
 CI has three layers (`.github/workflows/ci.yml`):
 
-| When                                     | What runs                                                                                                                                                                                              | Required                      |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| Every pull request (forks too)           | `check` (types, lint, formats, repo checks and build, beside the unit tests in 2 shards); the whole e2e suite in Chromium (2 shards) and in WebKit (3 shards); Rust on Linux when `src-tauri/` changed | check, e2e, native, ci-config |
-| A push to `main` (a merged pull request) | `check`, Rust and the Linux app build; the browsers' cache refreshed. No e2e: it ran on the pull request                                                                                               | -                             |
-| Before a release (the version bump's PR) | everything: the above, plus Rust on macOS and Windows and the iOS simulator                                                                                                                            | all of them                   |
+| When                                      | What runs                                                                                                                                                            | Required |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Every pull request (forks too)            | `static`, `unit` (2 shards), `e2e` (Chromium 2 shards, WebKit 3), `rust-linux`, whatever the change                                                                  | `ci`     |
+| A push to `main` (a merged pull request)  | `static`, `unit`, `rust-linux` (it writes the Rust cache); the browsers' cache refreshed. No e2e: it ran on the pull request                                         | -        |
+| The version bump's PR, nightly, a release | the full suite: the above plus Rust and unit tests on macOS and Windows, the iOS simulator, the Android APK, WebKit's width sweep and a11y scan, the docs round trip | `ci`     |
 
-A change to GitHub's settings, the license or the root Markdown alone
-checks only their format (`light` in `scripts/ci-changes.mjs`).
-Documentation alone (`docs`) checks format, links and the source files
-the developer docs name (`scripts/check-links.mjs`) and the unit tests that read `docs/`, with no
-build or e2e. A run with no test in it
-fails; a test that passes only on its retry is listed as flaky, a warning
-on the pull request, and goes on the watch list.
+A run with no test in it
+fails, and so does a test that fails once: nothing is run again.
 
 A contributor runs **`npm run check`** before pushing, and the e2e flows
 near what they changed.
@@ -89,19 +85,18 @@ near what they changed.
 | `npm run check`: types, lint, unit tests, formats               | locally, CI                        | every pull request                  |
 | e2e flows in Chromium (`npm run test:e2e`)                      | locally (4 workers), CI (2 shards) | every pull request                  |
 | e2e flows in WebKit (`E2E_WEBKIT=1`)                            | locally, CI                        | every pull request                  |
-| Stopwatch flows (`@perf`, `npm run test:perf`)                  | locally                            | when timing is the point; never CI  |
+| Stopwatch flows (`bench/frames/`, `npm run test:perf`)          | locally                            | when timing is the point; never CI  |
 | Benchmarks (`bench:large-doc`, `bench:plugins`, `bench:motion`) | one machine                        | before a release that touches speed |
 
 The e2e flows run as the machine they are on: on a Mac the browser
 reports a Mac, so ⌘ is the shortcut key and `HOME` and `END` in
 `e2e/helpers.ts` are its keys. Native menus and window chrome are checked
-in the real app. Screenshot baselines are Linux's alone and are
-skipped on a Mac (`ignoreSnapshots` in `playwright.config.ts`); keep them
-few - each one shows a whole screen someone would notice changing.
+in the real app. The suite compares no screenshots: layout is checked as
+numbers (boxes, counts), which hold in every engine and on every machine.
 
 A flow that takes more than about 15 seconds says so with `test.slow()` and
-a line on why; a check of timing or frames is `@perf`, never a plain
-assertion.
+a line on why; a check of timing or frames is a stopwatch flow in
+`bench/frames/`, never a plain assertion in `e2e/`.
 
 ## Running each layer
 
@@ -153,7 +148,9 @@ instead).
 
 Files on disk are in memory: `window.__devFs` (a folder, path to text) and
 `window.__devFiles` (single documents), set from an init script before
-`openApp`.
+`openApp`. Everything the app and the dev shim put on `window` is typed in
+`src/dev/dev-window.d.ts`; a value a spec leaves there for itself is typed
+in `e2e/window.d.ts`, and a probe module types its own probe beside it.
 
 ### The official plugins
 
@@ -193,29 +190,35 @@ run by hand:
 
 ```sh
 E2E_WEBKIT=1 npm run test:e2e          # adds the WebKit project (npx playwright install webkit once)
-npm run test:perf                      # the stopwatch flows (@perf: frame budgets, slides) - never in CI
-npm run bench:motion                   # frame timing of every animation and scroll (e2e/bench/)
+npm run test:perf                      # the stopwatch flows (bench/frames/: frame budgets, slides) - never in CI
+npm run bench:motion                   # frame timing of every animation and scroll (bench/motion/)
+npm run bench:engine                   # the window's gestures frame by frame, WebKit and Chromium
 npm run bench:large-doc                # large documents (below)
+npm run bench:typing                   # every key's latency in very large documents (below)
 npm run bench:plugins                  # the official plugins on a large folder (below)
 scripts/smoke-linux.sh --build         # the built Linux app and its .deb
 npm run screenshots:readme             # regenerate the README screenshots (e2e/shots/readme/)
 npm run screenshots:website            # the website's app screenshots (e2e/shots/website/)
+SHOTS_OUT=<dir> npm run screenshots:panels  # every panel, light and dark, three widths (e2e/shots/panels/): the before and after of a UI change
 cd src-tauri && cargo test --lib live_eval -- --ignored --nocapture --test-threads=1
                                        # real Anthropic API (costs money - docs/design/ai-eval.md)
 ```
 
 A flow that times itself (a frame budget, a slide checked frame by frame)
-is tagged `{ tag: "@perf" }`: it depends on how busy the machine is, so CI
-leaves it out (`grepInvert` in `playwright.config.ts`) and it never blocks a
-pull request or a release. Write e2e flows that check what happened, not
-how fast.
+goes in `bench/frames/`, not `e2e/`: it depends on how busy the machine is,
+so CI leaves it out and it never blocks a pull request or a release. Its
+title still ends in `@perf`. Write e2e flows that check what happened, not
+how fast. Everything under `bench/` - benchmarks, stopwatch flows, the
+real-WebKit runner - runs with `playwright.bench.config.ts`, one project
+per folder (`motion`, `engine`, `perf`, `frames`, `webkit-host`).
 
 The save round trip (`src/document-view/save-roundtrip*.test.ts`, see
 [markdown-roundtrip.md](markdown-roundtrip.md#the-round-trip-test)) is part
 of `npm test`. It tests platform-independent code, so CI runs it only in
-the `unit` shards, and on a pull request only when the change can reach
-saving; the native jobs' `npm test` skips it with
-`TEXTUS_SKIP_ROUNDTRIP=1`. Locally `npm run check` always runs it - on the
+the `unit` shards; the native jobs' `npm test` skips it with
+`TEXTUS_SKIP_ROUNDTRIP=1`. On a pull request the shards skip the round trip
+over the repository's own docs (`TEXTUS_SKIP_DOCS_ROUNDTRIP=1`, 91 s); the
+nightly run and the full suite run it. Locally `npm run check` always runs it - on the
 help guides in English, Chinese and Japanese, all ten languages with
 `TEXTUS_ROUNDTRIP_ALL=1`.
 
@@ -223,7 +226,7 @@ Layout and motion are checked as numbers in the engine's unit tests (the
 solver, the tab strip, the row insets, the drop zones): an e2e flow checks
 what a user sees happen - where a tab lands, which island it joins - not
 pixels or styles. There are no screenshot baselines. Every flow runs in
-WebKit too (`E2E_WEBKIT=1`), in CI's `e2e-webkit` job, which the `e2e`
+WebKit too (`E2E_WEBKIT=1`), in CI's `e2e webkit` shards, which the `ci`
 check requires; the width sweep (`fit-sweep.spec.ts`) and the
 accessibility scan (`a11y.spec.ts`) run there only in the full suite
 (`E2E_FULL=1`), Chromium running them on every pull request. `playwright.webview.config.ts` runs the flows in an old Chromium you
@@ -238,10 +241,24 @@ WebKitGTK on a laptop - and prints each one's dropped frames, long tasks,
 forced layouts and style and layout time. Run it on `main` and on your
 branch, on a quiet machine (other builds or test runs skew it), and
 compare. `BENCH_CPU=1` runs it at full speed, `BENCH_TRACE=1` also saves a
-Chromium trace of each scenario; the header of `e2e/bench/motion.bench.ts`
-has the rest. Animations only move `opacity` and `transform`
+Chromium trace of each scenario; the header of `bench/motion/motion.bench.ts`
+has the rest.
+
+`npm run bench:engine` measures the window engine's gestures (dragging an
+island, tabs making room, the sidebar's and a split's resize, the sidebar
+and the AI opening) with a long document open, on a production build with
+the dev shim on (`scripts/bench-engine-build.mjs`), in WebKit and Chromium.
+Each gesture is timed as it is and, in Chromium, with the CPU slowed
+`BENCH_CPU` times (4) and traced; a separate pass counts, frame by frame,
+the inline style writes by property, layout reads after a write, React
+commits and observer callbacks. Results go to `test-results/engine-bench/`
+(`BENCH_OUT`); `BENCH_GESTURES` picks some, `BENCH_TRACE=1` keeps the
+traces. Headless frames are not a 120 Hz display's: compare the layout
+counts and costs per frame, before and after a change.
+
+Animations only move `opacity` and `transform`
 ([design-language.md](../design/design-language.md#10-motion---in-force)); the unit test
-`src/engine/motion/motion-properties.test.ts` reads every stylesheet and fails on
+`scripts/rules/motion-properties.test.ts` reads every stylesheet and fails on
 anything else.
 
 CI also builds the iOS app for the simulator, unsigned, on macOS (the `ios`
@@ -254,55 +271,42 @@ device is a manual step on a Mac.
 
 ## How CI is laid out
 
-`.github/workflows/ci.yml` runs at two depths. A pull request into `main`
-runs the quick suite: `check`, the e2e flows, and `native` on Linux when
-the change reaches Rust; a push to `main` runs it again without the e2e
-flows, which the pull request ran. The full suite - every job below on every
-platform, whatever changed - runs on the pull request that changes the
-version, and again on the tagged commit before a release is built
-(`release.yml` calls `ci.yml`) unless that pull request's run already
-passed on the same tree (`scripts/ci-tested.mjs`). Run the e2e flows locally before a pull request
-that reaches the browser. The required checks are `check`, `e2e`, `native`
-and `ci-config`; `e2e` and `native` are one-line jobs that pass when every
-job they stand for passed, or when all of them were skipped.
+`.github/workflows/ci.yml` runs at two depths. Every pull request runs
+the quick suite, the same whatever it changed. The full suite runs on the
+pull request that changes the version, every night on `main` (a failure
+mails the workflow's last editor), by hand (`gh workflow run ci.yml`), and
+on the tagged commit before a release is built (`release.yml` calls
+`ci.yml`) unless the version bump's run already passed on the same tree
+(`scripts/ci-tested.mjs`). The one required check is `ci`: it passes when
+every job passed, or was skipped because the run isn't the full suite.
 
-| Job                                    | Runs                                                                                                                                                               | When                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| `changes`                              | `scripts/ci-changes.mjs`: which of the jobs below to run                                                                                                           | always                                                 |
-| `ci-config`                            | `scripts/guard-ci-config.mjs`: fails a change to CI or test configuration                                                                                          | a pull request from a fork; skipped (passed) otherwise |
-| `check-static`                         | types, lint, `format:check`, `npm run check:repo`, then `vite build` of the app and of the playground; for a light change only `format:check` and the README check | always                                                 |
-| `unit (1/2)` and `unit (2/2)`          | `vitest run --shard=N/2`; `check` passes only when they and `check-static` do                                                                                      | not for a light or documentation change                |
-| `e2e (1/2)` and `e2e (2/2)`            | `npm run test:e2e -- --shard=N/2`, with a pinned textus-plugins checkout                                                                                           | a pull request, the full suite                         |
-| `e2e webkit (1/3)` … `(3/3)`           | every flow in WebKit, the width sweep and a11y scan only in the full suite; `e2e` passes only when they do                                                         | a pull request, the full suite                         |
-| `browser cache (chromium)`, `(webkit)` | the Playwright browser fetched and cached when this version's is missing                                                                                           | a push to `main`                                       |
-| `native (ubuntu-22.04)`                | `npm run check:native`, then Android's `cargo clippy` with warnings as errors (`aarch64-linux-android`, the image's default NDK)                                   | the change reaches Rust                                |
-| `native (macos-26)`                    | `npm test`, then `npm run check:native`                                                                                                                            | the full suite                                         |
-| `native (windows-2025)`                | `npm run check:native`                                                                                                                                             | the full suite                                         |
-| `native (windows-2025, unit tests)`    | `npm test`                                                                                                                                                         | the full suite                                         |
-| `ios`                                  | the unsigned iOS simulator build, started in the simulator (not required)                                                                                          | the full suite                                         |
+| Job                                      | Runs                                                                                                                         | When                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `changes`                                | `scripts/ci-changes.mjs`: whether this is the full suite                                                                     | always                                                 |
+| `ci-config`                              | `scripts/guard-ci-config.mjs`: fails a change to CI or test configuration                                                    | a pull request from a fork; skipped (passed) otherwise |
+| `static`                                 | types, lint, `format:check`, `npm run check:repo`, then `vite build` of the app and of the playground                        | always                                                 |
+| `unit (1/2)` and `unit (2/2)`            | `vitest run --shard=N/2`; the docs round trip only in the full suite                                                         | always                                                 |
+| `e2e chromium (N/2)`, `e2e webkit (N/3)` | every flow, with a pinned textus-plugins checkout; WebKit's width sweep and a11y scan only in the full suite                 | a pull request, the full suite                         |
+| `browser cache (chromium)`, `(webkit)`   | the Playwright browser fetched and cached when this version's is missing                                                     | a push to `main`                                       |
+| `rust-linux`                             | `npm run check:native`, Android's `cargo clippy`, then the debug app built and driven under xvfb (`scripts/drive-linux.mjs`) | always                                                 |
+| `native (macos-26)`                      | `npm test`, then `npm run check:native`                                                                                      | the full suite                                         |
+| `native (windows-2025)`                  | `npm run check:native`                                                                                                       | the full suite                                         |
+| `native (windows-2025, unit tests)`      | `npm test`                                                                                                                   | the full suite                                         |
+| `ios`, `android`                         | the unsigned iOS simulator build started in the simulator; the debug APK                                                     | the full suite                                         |
+| `ci`                                     | the required check over all of the above                                                                                     | always                                                 |
 
-macOS, Windows and iOS run only in the full suite; in the quick one
-`native` is the Linux job alone. A release builds only once the full suite
-passed on its tree, on the version bump's pull request or on the tag
-([releasing.md](releasing.md#what-the-workflow-does)).
+Some choices that keep a pull request's checks short:
 
-`scripts/ci-changes.mjs` has the rules for "reaches"; the header of
-`ci.yml` sums them up. A light change - only GitHub's settings and
-templates (not its workflows), the license, the Markdown at the root or
-the pictures in `docs/images/` -
-runs `check`'s formatting and README checks alone, merged too. Some choices that keep a pull request's checks short:
-
-- The e2e flows are spread over two shards test by test, not file by file
+- The e2e flows are spread over shards test by test, not file by file
   (`fullyParallel` in `playwright.config.ts`), and each shard runs two
-  workers: a runner has four cores. A shard takes two to three and a half
-  minutes. Locally the suite runs one worker unless you pass `--workers`.
-- The unit tests run once per platform, but not twice on Linux: `check`
-  already runs them on the same image the Linux native job uses. On
-  Windows they get a job of their own, because there both they and the
-  Rust build are slowest; on macOS they stay in the Rust job, as macOS
-  runners are the scarce ones.
-- `check` builds with `vite build`, not `npm run build`: the `tsc` in front
-  of the latter has just run in `npm run check`.
+  workers: a runner has four cores. A shard's test step takes six to nine
+  minutes. Locally the suite runs four workers.
+- The unit tests run once per platform, but not twice on Linux. On Windows
+  they get a job of their own, because there both they and the Rust build
+  are slowest; on macOS they stay in the Rust job, as macOS runners are the
+  scarce ones.
+- `static` builds with `vite build`, not `npm run build`: the `tsc` in
+  front of the latter has just run.
 - Rust builds without debug info (`CARGO_PROFILE_DEV_DEBUG=0`): smaller
   caches to restore, and less to link.
 - Rust builds and the Playwright browser are cached from `main` only. A pull
@@ -316,7 +320,7 @@ npm run bench:large-doc                       # every document, a few minutes
 PERF_DOCS=zh-5k PERF_LABEL=after npm run bench:large-doc
 ```
 
-`e2e/perf/large-doc.perf.ts` opens generated documents (`e2e/perf/large-docs.ts`:
+`bench/perf/large-doc.perf.ts` opens generated documents (`bench/perf/large-docs.ts`:
 Chinese and English, 1k to 20k top-level blocks with formulas, diagrams,
 code, images, tables and HTML, plus 200k characters of plain text) in
 Chromium and measures opening, memory (JS heap, DOM nodes and layout
@@ -324,9 +328,50 @@ objects after a garbage collection, on opening and after scrolling), typing in t
 p50/p95, with each plugin's share), IME commits, scrolling end to end, a
 jump to the last heading, a save and a tab switch. It asserts nothing and is not part of
 `test:e2e` or CI. Results print to the console and land in
-`test-results/perf/`; the documents are written to `e2e/perf/fixtures/` for
+`test-results/perf/`; the documents are written to `bench/perf/fixtures/` for
 opening by hand in the real app, where WebKitGTK, WKWebView and WebView2
 can only be timed by eye. Compare runs on the same machine only.
+
+## Typing benchmark
+
+```sh
+npm run bench:typing                                   # the mixed million-character document, Chromium
+TYPING_ENGINE=webkit TYPING_DOCS=shuihu,mixed-1000k npm run bench:typing
+TYPING_CPU=4 TYPING_CASES="middle,table-cell" TYPING_PROFILE=middle npm run bench:typing
+```
+
+`bench/perf/typing.perf.ts` types into a large document in every place and
+mode a writer types in (start, middle, end, a long paragraph, a list, a
+table cell, code, after a formula, Enter, Backspace held, a paste, undo,
+select all, saving, the outline open, source mode, Source and Preview, a
+split, Chinese pinyin in Chromium) and times each key from its event to the
+end of the frame that shows it, with the key's own task, the frame, the
+ProseMirror dispatch and each plugin's share, React commits and DOM
+mutations per key. Documents: the books in `software/testcases`
+(`TYPING_BOOKS`) or a generated mixed document of any size
+(`bench/perf/mixed-doc.ts`, which `node bench/perf/mixed-doc.ts <dir> <chars>`
+also writes to disk). It runs the production build (`node
+scripts/bench-engine-build.mjs` first); `TYPING_CPU=4` also caps the heap
+at 1 GB, `TYPING_PROFILE` keeps a CPU profile of the cases named. Results
+land in `test-results/typing/`. Not in CI.
+
+## Find benchmark
+
+```sh
+node scripts/bench-engine-build.mjs
+npx playwright test -c playwright.bench.config.ts --project=perf find.perf.ts     # WebKit, the 1.8-million-character document
+BENCH_ENGINE=chromium BENCH_CPU=4 npx playwright test -c playwright.bench.config.ts --project=perf find.perf.ts
+```
+
+`bench/perf/find.perf.ts` opens the find bar on a generated mixed document
+(`FIND_DOC=mixed-<k>k`, `FIND_QUERY`) and times typing the query, Enter and
+Shift+Enter through the matches, Replace, and Replace All with its undo and
+redo (`FIND_REPEAT` times), each from its event to the frame that shows it,
+with the renderer process's resident memory before, at its most and after;
+a renderer the engine kills for its memory is recorded as such. It runs the
+production build in WebKit by default (`BENCH_ENGINE`); `BENCH_CPU=4`
+throttles Chromium and caps the heap at 1 GB; `FIND_PROFILE=1` keeps
+Chromium CPU profiles. Results land in `test-results/find/`. Not in CI.
 
 ## Plugin benchmark
 
@@ -335,7 +380,7 @@ npm run bench:plugins                          # none, each official plugin, all
 PERF_PLUGINS=none,tasks PERF_LABEL=after npm run bench:plugins
 ```
 
-`e2e/perf/plugins.perf.ts` opens a folder of 5,000 notes (`e2e/perf/large-folder.ts`:
+`bench/perf/plugins.perf.ts` opens a folder of 5,000 notes (`bench/perf/large-folder.ts`:
 front matter, wikilinks, tags, dated tasks) with the 20k-block document in
 front, links, tags, tasks and drawn blocks among its paragraphs. For no
 plugin, each official plugin from the textus-plugins checkout alone, and
@@ -345,17 +390,159 @@ tasks) and switching to a small note, with the errors logged. Plugins'
 frames are kept in the page's process, as in WebKit. Results land in
 `test-results/perf/`; `PERF_NOTES` sets the folder's size.
 
+A slow drive (SMB, a NAS) on any disk: in a debug build each disk call the
+folder walks and the plugins' index make waits `TEXTUS_DEV_DISK_LATENCY_MS`
+first (`src-tauri/src/walk/io.rs`), for `npm run tauri dev` by hand, and
+`cargo test --lib slow_drive_timings -- --ignored --nocapture` times the
+index at 49 and 500 notes. A release build has no such wait.
+
+## Memory benchmark
+
+```sh
+node scripts/bench-engine-build.mjs
+npx playwright test -c playwright.bench.config.ts --project=perf memory.perf.ts                     # WebKit (Playwright's)
+BENCH_ENGINE=chromium npx playwright test -c playwright.bench.config.ts --project=perf memory.perf.ts
+BENCH_ENGINE=chromium BENCH_CPU=4 npx playwright test -c playwright.bench.config.ts --project=perf memory.perf.ts
+npx playwright test -c playwright.bench.config.ts --project=webkit-host memory                      # the app's WebKit (macOS)
+MEM_SCENARIOS=replace MEM_CYCLES=20 npx playwright test -c playwright.bench.config.ts --project=webkit-host memory
+```
+
+Three scenarios (`bench/perf/memory-scenarios.ts`), each sampled after its
+steps once the page has been idle 3 s (and, in Chromium, after a garbage
+collection):
+
+- `replace`: a document of `MEM_CHARS` (1,000,000) characters; `MEM_CYCLES`
+  (8) times Replace All 的 → 之, undo, redo, then Replace All 之 → 的, so the
+  history grows by two Replace All events a cycle.
+- `tabs`: `MEM_TABS` (50) documents of `MEM_TAB_CHARS` (100,000)
+  characters opened one after another, then all closed.
+- `session`: `MEM_ROUNDS` (6) rounds of a document of `MEM_SESSION_CHARS`
+  (300,000) characters opened, typed into, a Replace All and its undo, three
+  zoom steps in and out, scrolled to the end, saved and closed.
+
+Each sample holds the page process's memory - resident MB from `ps` in
+Playwright, and in the WebKit runner the web content process's footprint
+(Activity Monitor's figure), resident size and threads - beside what the
+page holds (`bench/perf/memory-probe.ts`): DOM elements, Chromium's JS
+heap (through CDP), each live editor's document size and undo history
+(events, Replace All replacements, characters kept to put back), and the
+app's table of caches
+and kept state. That table is `window.__textusMemory()` in a development or
+bench build: a holder lists itself with `holdsMemory(name, size)`
+(`src/utils/memory-table.ts`) and says its entries and the characters or
+bytes it keeps; every `BoundedCache` (`src/utils/bounded-cache.ts`) lists
+itself by its name, and a per-tab store lists itself there too. Results land in
+`test-results/memory/` (Playwright) and `test-results/webkit/` (runner).
+Not CI.
+
+## Speed benchmark
+
+```sh
+node scripts/bench-engine-build.mjs
+npx playwright test -c playwright.bench.config.ts --project=perf speed.perf.ts                      # WebKit (Playwright's)
+BENCH_ENGINE=chromium npx playwright test -c playwright.bench.config.ts --project=perf speed.perf.ts
+BENCH_ENGINE=chromium BENCH_CPU=4 npx playwright test -c playwright.bench.config.ts --project=perf speed.perf.ts
+npx playwright test -c playwright.bench.config.ts --project=webkit-host speed                       # the app's WebKit (macOS)
+```
+
+`bench/perf/speed-scenarios.ts`, with real input (Playwright's wheel and
+keyboard; the runner's native trackpad scroll events and key presses):
+
+- `scroll`: `SPEED_EVENTS` (300) wheel steps of 40 px down a mixed document
+  of `SPEED_CHARS` (1,000,000) characters; every frame's interval meanwhile.
+- `tree`: the same down the file tree of a folder of `SPEED_FILES` (3,000)
+  notes.
+- `open`: a file of `SPEED_OPEN_CHARS` (750,000) characters dropped on the
+  window: until its first line shows, and until no frame has taken over
+  50 ms for a second.
+- `search`: "fieldwork 4" typed into the sidebar's Search a key every
+  150 ms over 500 notes of 2,000 characters: each key to its frame, and the
+  hits after the last key. The folder is the dev shim's, searched in the
+  page, so the backend's own speed isn't in it.
+
+Results land in `test-results/speed/` and `test-results/webkit/`. Not CI.
+
+## The real-WebKit runner
+
+```sh
+node scripts/bench-engine-build.mjs                                   # the frontend it loads
+npx playwright test -c playwright.bench.config.ts --project=webkit-host               # every scenario (macOS)
+npx playwright test -c playwright.bench.config.ts --project=webkit-host zoom-pictures # one
+```
+
+Playwright's WebKit is its own build, not the one the macOS app runs in,
+and the two differ where it matters for scrolling and zoom: under CSS
+`zoom` on an ancestor, the app's WKWebView reports to `ResizeObserver` a
+growth that Playwright's WebKit and Chromium don't. A pinch below pictures
+with the old picture hold (59349742f) jumped about 900 px in WKWebView and
+6 px in both Playwright engines, so the e2e flows never saw it.
+`bench/webkit/` runs the built frontend in a real WKWebView instead:
+
+- `host/main.swift` is a small macOS program (built on first use by
+  `build-host.sh` into `node_modules/.cache/webkit-host/`, with the Xcode
+  command line tools) that opens a WKWebView in an off-screen window,
+  serves the frontend from `BENCH_DIST` (by default the bench build: the
+  production build with the dev Tauri shim on) under its own scheme as
+  Tauri does, and takes JSON commands on stdin: evaluate a script and
+  return its JSON, a native trackpad scroll event (with its phase, and
+  Control or Command held), a native trackpad pinch (the page gets
+  `gesturestart`/`gesturechange`/`gestureend` from WebKit itself), resize
+  the window, and the page's web content process's memory (footprint,
+  resident size, threads). The page's console errors go to stderr.
+- `host.ts` drives it from Node (`WebKitHost.open`, `evaluate(fn, arg)`,
+  `wheel`, `pinch`, `resize`, `memory`); `app.ts` opens the app as the e2e
+  flows do (onboarding done, English), opens a document by a drop and waits
+  for the page to rest.
+- The scenarios are `bench/webkit/*.run.ts`, Playwright tests that use the
+  host instead of a browser (`playwright.bench.config.ts --project=webkit-host`), one at a
+  time, never in CI. Each records what it measured in
+  `test-results/webkit/<name>.jsonl`.
+
+`zoom-pictures.run.ts` pinches below six pictures and checks the character
+under the fingers lands within 3 px of where it was. To see a scenario fail
+on an old behaviour, build the frontend with some files as an old commit
+had them (nothing on disk changes) and point the runner at that build:
+
+```sh
+BENCH_DIST=node_modules/.cache/engine-bench-old \
+  BENCH_FROM=59349742f:src/engine/controls/scroll-hold.ts node scripts/bench-engine-build.mjs
+BENCH_DIST=$PWD/node_modules/.cache/engine-bench-old \
+  npx playwright test -c playwright.bench.config.ts --project=webkit-host zoom-pictures   # fails: the page jumps ~900 px
+```
+
+`BENCH_FROM` takes `<commit>:<path>` pairs, comma-separated, and works for
+every benchmark that runs the bench build.
+
+## Scroll writes per frame
+
+A development or bench build counts every write to a scroller's position
+(`scrollTop`, `scrollLeft`, `scrollTo`, `scrollBy`, and the scrollers a
+`scrollIntoView` moved), per animation frame and per scroller, with the
+writer's function and line (`src/dev/scroll-writes.ts`; a production build
+leaves it out). Start and stop it from a test with the page functions in
+`e2e/scroll-writes.ts`:
+
+```ts
+await page.evaluate(startScrollWrites); // or host.evaluate in the WebKit runner
+// ... the change ...
+const writes = await page.evaluate(stopScrollWrites);
+// writes.maxPerFrame: the most writes one scroller took in one frame
+// writes.frames: [{ frame, scroller, count, writers }], writes.byWriter
+```
+
+A whole-page change (a zoom, a width change, a picture loading) should
+write each scroller once in a frame; two writers answering the same change
+show as two. The runner's zoom scenario records it: one write on this
+branch, six (one per picture) with the old picture hold.
+
 ## Flaky tests
 
-On CI, a Playwright test that fails is run once more. If the second run
-passes, the job stays green and the test is reported as **flaky**: the
-`list` reporter names it in the summary at the end of the log, and the
-`github` reporter adds an annotation to the run. Locally there is no retry,
-so a failure on your machine is always a failure. The setting is `retries`
-in `playwright.config.ts`.
-
-A flaky test is still a bug - in the test, or in the app. Don't ignore the
-annotation. To find out how flaky a test is, run it many times:
+A Playwright test is never run again after a failure, on CI or locally
+(`retries: 0` in `playwright.config.ts`): a test that fails only sometimes
+fails the pull request. It is a bug - in the test, or in the app - and is
+fixed at its cause: a test waits for the state it means (`settled`,
+`expect.poll`, a locator's own waiting), never for a fixed time. To find
+out how flaky a test is, run it many times:
 
 ```sh
 PLAYWRIGHT_PORT=1445 npx playwright test e2e/menu-edit.spec.ts \
@@ -461,7 +648,7 @@ starters send nothing; templates name the menu items as the menus do).
 
 The real frontend in Chromium against the Vite dev server, with the dev
 Tauri shim (`dev/tauri-shim.ts`) standing in for the backend. Each test
-drives a flow and compares a screenshot: first run, the sidebar lesson, a
+drives a flow and checks what it leaves (no screenshots are compared): first run, the sidebar lesson, a
 document in light and dark (including the table-header regression, #15),
 split view, zen mode, the AI panel, an agent reply with a reasoned edit, the
 sentence picker and a comment (accepting only some sentences is checked in
@@ -488,7 +675,7 @@ also needs the screen unlocked.
 
 `scripts/drive-linux.mjs <binary>` drives the debug build through
 `tauri-driver` (WebKitWebDriver): it starts on a document, takes typing and
-saves it to disk. CI's `linux-app` job runs it under xvfb.
+saves it to disk. CI's `rust-linux` job runs it under xvfb.
 
 `scripts/smoke-ios-sim.sh <Textus.app>` does the same for iOS in the
 simulator: past onboarding, so the window loads its plugins and menus as at

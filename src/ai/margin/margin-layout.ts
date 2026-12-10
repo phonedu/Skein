@@ -1,6 +1,7 @@
 import type { Plural } from "../../i18n/plural";
 import { scaledPx } from "../../engine/tokens/chrome-scale";
-import { watchContentZoom } from "../../engine/zoom/tab-zoom";
+import { onZoomLayout } from "../../engine/zoom/tab-zoom";
+import { ownerOf, watchSize } from "../../engine/scroll/scroll-owner";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useCloseOnOutsideClick } from "../../utils/hooks/useCloseOnOutsideClick";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -105,6 +106,26 @@ export interface Placed {
    *  layer's coordinates. */
   ax: number;
   ay: number;
+}
+
+/** How a card's connector is drawn: "hot" while the pointer is on its card
+ *  or on its passage in the text (or it is the selected item), "far" when
+ *  the cards above pushed it well below its passage, else "". A group's
+ *  one line answers to any of its members. Hot wins over far, so a pushed
+ *  card still stands out under the pointer. */
+export function linkState(
+  p: Placed,
+  placed: readonly Placed[],
+  hot: string | null,
+  focused: string | null,
+  farPx: number,
+): "hot" | "far" | "" {
+  const own = (key: string | null) =>
+    p.group === null
+      ? key === p.item.key
+      : placed.some((q) => q.group === p.group && q.item.key === key);
+  if (own(hot) || own(focused)) return "hot";
+  return p.drift > farPx ? "far" : "";
 }
 
 /** marginRoom for this editor as it is laid out now, every width as drawn:
@@ -299,16 +320,23 @@ export function useMarginRoom(
       setNoMargin(next);
       onNoMarginRef.current(next);
     };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(scrollEl);
-    ro.observe(contentEl);
-    ro.observe(view.dom);
+    // The column narrowed or widened rewraps the text above the reader:
+    // its scroll owner holds the reading place through it, here and as
+    // the window, the panels or the text width resize it.
+    const owner = ownerOf(scrollEl);
+    if (owner) owner.change("margin", check);
+    else check();
+    const how = { resized: check, rewraps: true };
+    const unwatch = owner
+      ? [scrollEl, contentEl, view.dom].map((el) => watchSize(el, how))
+      : [];
     // A column held to a width for cards keeps its size through a zoom, so
-    // no resize says the zoom changed.
-    const stopZoom = watchContentZoom(check);
+    // no resize says the zoom changed: checked inside the zoom, before the
+    // page is held by it. Its own tab's zoom: zoom not together moves
+    // that, not the window's.
+    const stopZoom = onZoomLayout(check, contentEl);
     return () => {
-      ro.disconnect();
+      for (const off of unwatch) off();
       stopZoom();
     };
   }, [view, scrollEl, contentEl, onNoMarginRef, cards]);

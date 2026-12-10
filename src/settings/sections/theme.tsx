@@ -3,7 +3,13 @@ import { Byline } from "../pages/CatalogRow";
 import { Segmented } from "../../engine/controls/Segmented";
 import { fill } from "../../i18n/fill";
 import { requestCreate, requestWorkshop } from "../../ai/chat/create-request";
+import { extensionsTabs } from "../pages/extensions-tab";
+
+/** The workshop lives in Extensions › Create, which only shows where Textus
+ *  AI is offered (not on iOS): elsewhere nothing offers it. */
+const workshopShown = extensionsTabs().includes("create");
 import { useRef, useState } from "react";
+import { isEffectiveDark } from "../../theme/imported-theme";
 import { useSettings, THEME_MODES } from "../../prefs/SettingsContext";
 import { BUILTIN_CONTENT_THEMES } from "../../prefs/builtin-themes";
 import type { Strings } from "../../i18n/strings";
@@ -93,7 +99,7 @@ async function exportThemeCss(t: Strings, customCss: string): Promise<void> {
   ]
     .filter(Boolean)
     .join("\n");
-  const css = `/* Textus theme - exported from Settings > Extensions > Themes.
+  const css = `/* Textus theme - exported from Settings › Appearance › Themes.
    Edit it, then bring it back with Import CSS… there.
    #write is the document; .milkdown wraps it. */
 
@@ -160,7 +166,7 @@ function useThemeAction() {
   return { busy, error, run };
 }
 
-/** Settings › Appearance: which form (light, dark) and which theme; a
+/** Settings › Appearance › Basics: which form (light, dark) and which theme; a
  *  theme is added from CSS in the theme store's "⋯". */
 export function ThemeSection({ t }: { t: Strings }) {
   const { settings, setSettings } = useSettings();
@@ -276,10 +282,15 @@ export function ThemesTab({ t }: { t: Strings }) {
       <ExtensionsTabLayout
         t={t}
         intro={t.extensionsIntroThemes}
-        primary={{
-          label: t.createMakeTheme,
-          onSelect: () => requestCreate("", "theme", undefined, "settings"),
-        }}
+        primary={
+          workshopShown
+            ? {
+                label: t.createMakeTheme,
+                onSelect: () =>
+                  requestCreate("", "theme", undefined, "settings"),
+              }
+            : undefined
+        }
         query={query}
         onQuery={setQuery}
         actions={[
@@ -307,6 +318,11 @@ export function ThemesTab({ t }: { t: Strings }) {
                   name={theme.name}
                   description={copy?.description}
                   previews={copy?.previews}
+                  sampleOf={{
+                    id: theme.id,
+                    hasDark: theme.hasDark,
+                    dark: isEffectiveDark(settings.theme),
+                  }}
                   byline={
                     copy ? (
                       <ThemeByline t={t} theme={copy} />
@@ -340,14 +356,16 @@ export function ThemesTab({ t }: { t: Strings }) {
                       {t.themeGalleryUse}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="tx-button text-button settings-inline-button"
-                    disabled={busy}
-                    onClick={() => requestWorkshop(theme.id)}
-                  >
-                    {t.themeEditInWorkshop}
-                  </button>
+                  {workshopShown && (
+                    <button
+                      type="button"
+                      className="tx-button text-button settings-inline-button"
+                      disabled={busy}
+                      onClick={() => requestWorkshop(theme.id)}
+                    >
+                      {t.themeEditInWorkshop}
+                    </button>
+                  )}
                   <ThemeCardMore
                     t={t}
                     name={theme.name}

@@ -3,12 +3,13 @@
 //! (no new TLS handshake each time) and HTTP/2 carries several at once; a
 //! request given a `cancelId` stops when the plugin cancels it.
 
-use super::access::{refused, running, url_allowed};
+use super::access::{downgrades, refused, running, url_allowed};
 use super::state;
+use crate::locks::locked;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -58,10 +59,6 @@ type Pending = HashMap<(String, String), (u64, oneshot::Sender<()>)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Default::default);
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
 
-fn locked<T>(map: &Mutex<T>) -> MutexGuard<'_, T> {
-    map.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 /// The plugin's client; a new one once its grants or the proxy change.
 fn client_for(id: &str, granted: &[String]) -> Result<reqwest::Client, String> {
     let proxy = aicompat::http::proxy_url();
@@ -71,11 +68,15 @@ fn client_for(id: &str, granted: &[String]) -> Result<reqwest::Client, String> {
             return Ok(kept.client.clone());
         }
     }
-    // A redirect must stay within what was granted too.
+    // A redirect must stay within what was granted too, and never from
+    // HTTPS to plain HTTP: the plugin then gets the redirect itself.
     let redirect_grants = granted.to_vec();
     let client = crate::net::public_client(Duration::from_secs(10), Duration::from_secs(60))?
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() > 5 || !url_allowed(&redirect_grants, attempt.url()) {
+            if attempt.previous().len() > 5
+                || !url_allowed(&redirect_grants, attempt.url())
+                || downgrades(attempt.previous(), attempt.url())
+            {
                 attempt.stop()
             } else {
                 attempt.follow()
@@ -110,6 +111,22 @@ pub async fn plugin_http(
         .unwrap_or_default();
     let cancel_id = request.cancel_id.clone();
     cancellable(&id, cancel_id, send(&id, &granted, request)).await
+}
+
+/// Whether the plugin may open `url` as a web page in a tab: the rule its
+/// requests are held to, so a page reaches the hosts a fetch does and no
+/// others. The window asks here rather than keep a copy of the rule.
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub fn plugin_url_allowed(app: tauri::AppHandle, id: String, url: String) -> bool {
+    let Ok(url) = reqwest::Url::parse(&url) else {
+        return false;
+    };
+    let state = state::read(&app);
+    state
+        .plugins
+        .get(&id)
+        .is_some_and(|p| url_allowed(&p.granted, &url))
 }
 
 /// `work`, or "cancelled" as soon as the plugin cancels `cancel_id`

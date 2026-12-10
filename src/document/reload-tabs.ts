@@ -1,9 +1,12 @@
+import type { TabDisk } from "./tab-disk";
 import { useEffect, useRef } from "react";
-import { androidBridge } from "../platform/android-bridge";
+import { createSubscribers } from "../utils/store";
+import { pageRemadeInPlace } from "../platform/capabilities";
 import { drafts } from "../platform/ipc";
 import { tabIsDirty, type DocTab, type HelpDoc } from "./doc-tabs";
 import type { PluginTabView } from "../plugins/app-bridge";
 import { writeTabOrder } from "./tab-order";
+import { BATCH_WRITE_MS } from "../utils/timing";
 
 /**
  * What a window has open, kept in its sessionStorage: a reload of the page
@@ -14,9 +17,6 @@ import { writeTabOrder } from "./tab-order";
  */
 
 const KEY = "textus-reload-tabs";
-
-/** How long the tabs rest before they are written down again. */
-const WRITE_MS = 1000;
 
 /** One tab as kept: a saved document by its path alone, read again from
  *  disk; one with unsaved text, or none of its own, with its text; a
@@ -29,7 +29,8 @@ export interface KeptTab {
   helpDoc?: HelpDoc;
   draftTitle?: string;
   sourceMode?: boolean;
-  text?: { content: string; savedContent: string; diskMtime: number | null };
+  /** `disk` is missing in what a build before versions kept. */
+  text?: { content: string; savedContent: string; disk?: TabDisk | null };
 }
 
 interface KeptTabs {
@@ -59,7 +60,7 @@ export function keptTabs(
           text: {
             content: tab.content,
             savedContent: tab.savedContent,
-            diskMtime: tab.diskMtime,
+            disk: tab.disk,
           },
         }),
     };
@@ -73,11 +74,9 @@ export function keptTabs(
   };
 }
 
-/** Android may make the page anew without a reload (a font or display
- *  size changed), with an empty sessionStorage: the app's process keeps the
- *  tabs instead, asked through its own commands (not the Android bridge,
- *  which a web page opened in the app sees too). */
-const processKeeps = () => androidBridge() !== null;
+/** Where the page may be made anew without a reload, the app's process
+ *  keeps the tabs instead, asked through its own commands. */
+const processKeeps = () => pageRemadeInPlace;
 
 function session(): Storage | null {
   try {
@@ -94,6 +93,19 @@ export function writeKeptTabs(kept: KeptTabs): void {
   writeTabOrder(kept.tabs, kept.active);
 }
 
+/** Each tab's text as written down last, by tab: the next write leaves
+ *  what is unchanged, so a pause in typing writes the document typed in,
+ *  not every unsaved document's whole text again. */
+const textsWritten = new Map<string, KeptTab["text"]>();
+const textKey = (id: string) => `${KEY}:text:${id}`;
+
+const sameText = (a: KeptTab["text"], b: KeptTab["text"]) =>
+  !!a &&
+  !!b &&
+  a.content === b.content &&
+  a.savedContent === b.savedContent &&
+  a.disk?.version === b.disk?.version;
+
 function writeKept(kept: KeptTabs): void {
   if (processKeeps()) {
     void drafts.keepPageTabs(JSON.stringify(kept)).catch(() => {});
@@ -102,8 +114,23 @@ function writeKept(kept: KeptTabs): void {
   const storage = session();
   if (!storage) return;
   try {
-    storage.setItem(KEY, JSON.stringify(kept));
+    // The list without the texts; each text under its tab's own key, the
+    // tab marked as having one.
+    const listed = kept.tabs.map(({ text, ...tab }) =>
+      text && tab.id ? { ...tab, textKept: true } : tab,
+    );
+    const withText = new Set<string>();
+    for (const tab of kept.tabs) {
+      if (!tab.text || !tab.id) continue;
+      withText.add(tab.id);
+      if (sameText(textsWritten.get(tab.id), tab.text)) continue;
+      storage.setItem(textKey(tab.id), JSON.stringify(tab.text));
+      textsWritten.set(tab.id, tab.text);
+    }
+    forgetTextsBut(storage, withText);
+    storage.setItem(KEY, JSON.stringify({ ...kept, tabs: listed }));
   } catch {
+    forgetTextsBut(storage, new Set());
     try {
       // Without their ids too, so their drafts stay for the next launch.
       const paths = kept.tabs.map((tab) => ({
@@ -118,6 +145,19 @@ function writeKept(kept: KeptTabs): void {
   }
 }
 
+/** The texts of tabs other than `keep` let go. */
+function forgetTextsBut(storage: Storage, keep: ReadonlySet<string>) {
+  const prefix = textKey("");
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (!key?.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    if (keep.has(id)) continue;
+    storage.removeItem(key);
+    textsWritten.delete(id);
+  }
+}
+
 /** The tabs this page had before it was reloaded, or null for a new one. */
 export async function readKeptTabs(): Promise<KeptTabs | null> {
   try {
@@ -126,22 +166,39 @@ export async function readKeptTabs(): Promise<KeptTabs | null> {
       : session()?.getItem(KEY);
     if (!raw) return null;
     const kept = JSON.parse(raw) as KeptTabs;
-    return Array.isArray(kept.tabs) && kept.tabs.length > 0 ? kept : null;
+    if (!Array.isArray(kept.tabs) || kept.tabs.length === 0) return null;
+    return { ...kept, tabs: kept.tabs.map(withItsText) };
   } catch {
     return null;
   }
+}
+
+/** A listed tab with the text kept under its own key put back. */
+function withItsText(listed: KeptTab & { textKept?: boolean }): KeptTab {
+  const { textKept, ...tab } = listed;
+  if (!textKept || !tab.id) return tab;
+  const raw = session()?.getItem(textKey(tab.id));
+  return raw ? { ...tab, text: JSON.parse(raw) as KeptTab["text"] } : tab;
 }
 
 // Until the launch-time restore has put the kept tabs back, the window's
 // tabs are its blank start, not something to write over them.
 let restored = false;
 const whenRestored = new Set<() => void>();
+const restoredNow = createSubscribers();
 
+/** The launch's restore is done: the window's documents and islands are
+ *  back (startup-restore.ts). */
 export function keptTabsRestored(): void {
   restored = true;
   for (const done of whenRestored) done();
   whenRestored.clear();
+  restoredNow.publish();
 }
+
+/** Whether the launch's restore is done, kept current in a component. */
+export const startupRestored = (): boolean => restored;
+export const subscribeStartupRestored = restoredNow.subscribe;
 
 /** Calls `done` once the launch-time restore has opened everything it
  *  opens (at once if it has); returns the cancel. */
@@ -171,7 +228,7 @@ export function useKeepTabs(
     const timer = setTimeout(() => {
       const now = latest.current;
       writeKeptTabs(keptTabs(now.liveTabs(), now.activeTabId, now.withText));
-    }, WRITE_MS);
+    }, BATCH_WRITE_MS);
     return () => clearTimeout(timer);
   }, [tabs, activeTabId, withText]);
 

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { fs } from "../platform/ipc";
+import { useEffect, useState } from "react";
 import { isFarUrl } from "../platform/far-files";
-import { listenToThisWindow, unlistenAll } from "../platform/events";
+import { follow, onDiskChanged } from "../platform/disk-changes";
 import { createSubscribers } from "../utils/store";
+import { parentDir, slashed } from "../utils/path";
 
 /** The tree's folders that are open, each counted once per row showing it;
  *  what the disk watch follows. */
@@ -29,71 +29,63 @@ export class OpenFolders {
   }
 }
 
-/** What the watch sends (src-tauri/src/commands/fs/watch.rs `DirsChanged`). */
-interface DirsChanged {
-  dirs: string[];
-  all: boolean;
+/** Of the open folders, the one each changed folder shows in: itself, or
+ *  the nearest open one above it (a folder made there, a new one with
+ *  files made in it). */
+export function foldersShowing(
+  open: readonly string[],
+  changed: readonly string[],
+): string[] {
+  const byKey = new Map(open.map((dir) => [slashed(dir), dir]));
+  const out = new Set<string>();
+  for (const dir of changed)
+    for (let at: string | null = slashed(dir); at; at = parentDir(at)) {
+      const shown = byKey.get(at);
+      if (shown) {
+        out.add(shown);
+        break;
+      }
+    }
+  return [...out];
 }
 
-/** The watch's calls, numbered: growing across the page loading again, as
- *  the backend passes over one older than the last it had. */
-let watchCalls = Date.now();
-
-/** Open folders gathered this long before the watch is told. */
-const SETTLE_MS = 50;
-
 /**
- * The open folders read again as other apps change them on disk: `refresh`
- * with the folders changed. Returns a count bumped when every open folder
- * must be read again: the system lost track, or where nothing watches (a
- * phone, a remote folder, the system's limit reached), each time the window
- * comes back to the front.
+ * The open folders read again as files change on disk: `refresh` with the
+ * folders changed. The backend follows them (platform/disk-changes.ts) and
+ * says what changed, whether another app or the app did it; where the
+ * system can't report a change (a network drive, a phone) it looks itself.
+ * Returns a count bumped when every open folder must be read again: the
+ * system lost track. A far folder (a phone's pick, a plugin's), which the
+ * backend never sees, is read again as the window comes to the front.
  */
 export function useDiskWatch(
   open: OpenFolders,
   refresh: (...dirs: string[]) => void,
 ): number {
   const [count, setCount] = useState(0);
-  const live = useRef(false);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let asked = 0;
-    const tell = () => {
-      const dirs = open.list();
-      const near = dirs.filter((dir) => !isFarUrl(dir));
-      const ask = ++asked;
-      fs.watchFolders(near, ++watchCalls).then(
-        (ok) => {
-          if (ask === asked) live.current = ok && near.length === dirs.length;
-        },
-        () => {
-          if (ask === asked) live.current = false;
-        },
-      );
-    };
-    const changed = () => {
-      clearTimeout(timer);
-      timer = setTimeout(tell, SETTLE_MS);
-    };
-    const stopOpen = open.subscribe(changed);
-    changed();
+    const following = follow();
+    const tell = () => following.set({ dirs: open.list(), files: [] });
+    const stopOpen = open.subscribe(tell);
+    tell();
+    const stopChanges = onDiskChanged(({ dirs, all }) => {
+      if (all) {
+        setCount((n) => n + 1);
+        return;
+      }
+      const shown = foldersShowing(open.list(), dirs);
+      if (shown.length) refresh(...shown);
+    });
     const onFocus = () => {
-      if (!live.current) setCount((n) => n + 1);
+      const far = open.list().filter(isFarUrl);
+      if (far.length) refresh(...far);
     };
     window.addEventListener("focus", onFocus);
-    const stopEvents = unlistenAll(
-      listenToThisWindow<DirsChanged>("tree-dirs-changed", ({ payload }) => {
-        if (payload.all) setCount((n) => n + 1);
-        else if (payload.dirs.length) refresh(...payload.dirs);
-      }),
-    );
     return () => {
-      clearTimeout(timer);
       stopOpen();
-      stopEvents();
+      stopChanges();
+      following.stop();
       window.removeEventListener("focus", onFocus);
-      live.current = false;
-      void fs.watchFolders([], ++watchCalls).catch(() => {});
     };
   }, [open, refresh]);
   return count;

@@ -64,32 +64,31 @@ test("a block pulled by its handle moves where it is let go, in one undo step", 
     "Second",
     "Third",
   ]);
-});
 
-test("a block let go: its copy flies to where it landed, then goes @perf", async ({
-  page,
-}) => {
-  await openApp(page, { settings: { language: "en" }, animations: true });
-  await pasteMarkdown(page, "First\n\nSecond\n\nThird");
-  await hover(page, "First");
-  const grip = (await page
+  // A formula is drawn after its hidden source: over the drawing, the
+  // handle is the formula's, not the paragraph's below it.
+  await pasteMarkdown(page, "\n\n$$\nE = mc^2\n$$\n\nBelow");
+  const formula = page.locator(`${editor} > .math-block-rendered`);
+  const drawn = (await formula.boundingBox())!;
+  await page.mouse.move(drawn.x + 20, drawn.y + drawn.height / 2);
+  await expect(page.locator(handle)).toBeVisible();
+  const mathGrip = (await page
     .locator(`${handle} .block-handle-grip`)
     .boundingBox())!;
-  const third = (await block(page, "Third").boundingBox())!;
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  expect(mathGrip.y).toBeLessThan(drawn.y + drawn.height);
+  const below = (await block(page, "Below").boundingBox())!;
+  await page.mouse.move(
+    mathGrip.x + mathGrip.width / 2,
+    mathGrip.y + mathGrip.height / 2,
+  );
   await page.mouse.down();
-  await page.mouse.move(third.x + 40, third.y + third.height - 2, { steps: 8 });
+  await page.mouse.move(below.x + 40, below.y + below.height - 2, {
+    steps: 8,
+  });
   await page.mouse.up();
-  const ghost = page.locator(".block-drag-lift");
-  expect(
-    await ghost.evaluate((el) => el.getAnimations().length),
-  ).toBeGreaterThan(0);
-  await expect(ghost).toHaveCount(0);
-  await expect(page.locator(`${editor} > p`)).toHaveText([
-    "Second",
-    "Third",
-    "First",
-  ]);
+  expect((await sourceOf(page)).endsWith("Below\n\n$$\nE = mc^2\n$$")).toBe(
+    true,
+  );
 });
 
 test("a block pulled slowly past its neighbours never flips back and forth", async ({
@@ -281,6 +280,30 @@ test("⋮⋮ alone in the margin turns its block into another kind or deletes it
   expect(await sourceOf(page)).toBe("## Middle\n\n- Omega");
 });
 
+test("a list item's menu duplicates and deletes the item (#896)", async ({
+  page,
+}) => {
+  await openApp(page, { settings: { language: "en" } });
+  await pasteMarkdown(page, "Intro\n\n- one\n- two");
+  const item = async (text: string) => {
+    const box = (await page
+      .locator(`${editor} li`, { hasText: text })
+      .first()
+      .boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await expect(page.locator(handle)).toBeVisible();
+    await page.locator(`${handle} .block-handle-grip`).click();
+  };
+  await item("one");
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await settled(page);
+  expect(await sourceOf(page)).toBe("Intro\n\n- one\n- one\n- two");
+  await item("two");
+  await page.getByRole("menuitem", { name: "Delete Block" }).click();
+  await settled(page);
+  expect(await sourceOf(page)).toBe("Intro\n\n- one\n- one");
+});
+
 test("the handles come with the fold caret over a block's line, and stay away while typing", async ({
   page,
 }) => {
@@ -391,14 +414,16 @@ test.describe("under a finger", () => {
 
     // Held still, then pulled below the last block.
     const end = (await block(page, "Third").boundingBox())!;
-    await grip.evaluate(
-      async (el, to) => {
-        const { left, top, width, height } = el.getBoundingClientRect();
-        const x = left + width / 2;
-        const from = top + height / 2;
-        const at = (type: string, y: number) =>
+    const g = (await grip.boundingBox())!;
+    const x = g.x + g.width / 2;
+    const from = g.y + g.height / 2;
+    const to = end.y + end.height - 2;
+    // Pressed on the grip; after that the finger's events go to the window.
+    const finger = (type: string, y: number) =>
+      grip.evaluate(
+        (el, [type, x, y]) =>
           (type === "pointerdown" ? el : window).dispatchEvent(
-            new PointerEvent(type, {
+            new PointerEvent(type as string, {
               bubbles: true,
               cancelable: true,
               pointerType: "touch",
@@ -406,20 +431,18 @@ test.describe("under a finger", () => {
               isPrimary: true,
               button: 0,
               buttons: type === "pointerup" ? 0 : 1,
-              clientX: x,
-              clientY: y,
+              clientX: x as number,
+              clientY: y as number,
             }),
-          );
-        at("pointerdown", from);
-        await new Promise((r) => setTimeout(r, 600));
-        for (let step = 1; step <= 10; step++) {
-          at("pointermove", from + ((to - from) * step) / 10);
-          await new Promise((r) => setTimeout(r, 20));
-        }
-        at("pointerup", to);
-      },
-      end.y + end.height - 2,
-    );
+          ),
+        [type, x, y] as const,
+      );
+    await finger("pointerdown", from);
+    // Lifted: the block carries a copy of its grip.
+    await expect(page.locator(".block-drag-grip")).toBeAttached();
+    for (let step = 1; step <= 10; step++)
+      await finger("pointermove", from + ((to - from) * step) / 10);
+    await finger("pointerup", to);
     await expect(page.locator(`${editor} > p`)).toHaveText([
       "Second",
       "Third",
@@ -477,7 +500,7 @@ test("zoomed in, the blocks making room slide from where they were drawn", async
   // Second steps up past the room, its slide starting where it was drawn:
   // the zoom not counted twice.
   const startsAt = await block(page, "Second").evaluate((el) => {
-    const flight = el.getAnimations().find((a) => a.id === "flip");
+    const flight = el.getAnimations().find((a) => a.id === "slide");
     if (!flight) return null;
     flight.pause();
     flight.currentTime = 0;

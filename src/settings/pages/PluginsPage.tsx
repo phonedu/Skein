@@ -46,6 +46,9 @@ import { pluginMatches } from "../../plugins/store/plugin-records";
 import { PluginIcon } from "./PluginArt";
 import { useSettings } from "../../prefs/SettingsContext";
 import { madeByAi } from "../../ai/chat/creations";
+import { basename } from "../../utils/path";
+import { canInstallFromMarket } from "../../platform/capabilities";
+import { InAppOnly } from "../../engine/controls/InAppOnly";
 
 /**
  * Settings › Extensions › Plugins. Nothing comes installed: one switch for
@@ -220,14 +223,18 @@ export function PluginsPage({ t }: SettingsPageProps) {
         )
       }
       available={
-        <AvailablePlugins
-          t={t}
-          catalog={catalog}
-          query={query}
-          installed={installed}
-          actionFor={actionFor}
-          onOpen={(i) => setOpenItem(i.id)}
-        />
+        canInstallFromMarket ? (
+          <AvailablePlugins
+            t={t}
+            catalog={catalog}
+            query={query}
+            installed={installed}
+            actionFor={actionFor}
+            onOpen={(i) => setOpenItem(i.id)}
+          />
+        ) : (
+          <InAppOnly t={t} />
+        )
       }
       footer={<ListYours t={t} />}
     />
@@ -347,7 +354,7 @@ async function installPluginFiles(
   const failed: string[] = [];
   for (const path of paths)
     await installPlugin(path).catch((e: unknown) =>
-      failed.push(`${path.split(/[\\/]/).pop()}: ${errorText(e)}`),
+      failed.push(`${basename(path)}: ${errorText(e)}`),
     );
   if (failed.length) throw new Error(failed.join("\n"));
   return null;

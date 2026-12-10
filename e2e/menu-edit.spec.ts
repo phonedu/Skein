@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MAC, emit, openApp, pasteMarkdown, settled } from "./helpers";
 import { openPath } from "./plugin-helpers";
-import { STORY, streamRevise } from "./revise-mock";
+import { edits, STORY, streamRevise } from "./revise-mock";
 
 // On a Mac, ⌘Z, ⇧⌘Z and ⌘A reach the app as the native Edit menu's events
 // (menu.rs MAC_EDIT_ITEMS): these send those same events, so the islands
@@ -15,7 +15,6 @@ const text = (page: Page, i: number) =>
 
 test("the Edit menu's Undo, Redo and Select All act on the document in use", async ({
   page,
-  browserName,
 }) => {
   await page.setViewportSize({ width: 1200, height: 760 });
   await openApp(page, { settings: { menuBarShown: false } });
@@ -44,15 +43,15 @@ test("the Edit menu's Undo, Redo and Select All act on the document in use", asy
     // WebKit's selection text ends with the block's line break.
     .poll(() => page.evaluate(() => String(getSelection()).trim()))
     .toBe("beta");
-  // WebKit's highlight painted by the app over that document alone, gone
-  // once the caret moves; Chromium draws its own.
+  // The highlight painted by the app over that document alone, on every
+  // engine, gone once the caret moves.
   const painted = () =>
     page.evaluate(() =>
       [...(CSS.highlights.get("select-all") ?? [])].map((r) =>
         String(r).trim(),
       ),
     );
-  expect(await painted()).toEqual(browserName === "webkit" ? ["beta"] : []);
+  expect(await painted()).toEqual(["beta"]);
   await page.keyboard.press("ArrowRight");
   await expect.poll(painted).toEqual([]);
   await emit(page, "menu-select-all");
@@ -101,7 +100,7 @@ test("a source view let go for memory comes back with its undo, caret and place"
 }) => {
   const lines = Array.from({ length: 120 }, (_, i) => `line ${i}`);
   await page.addInitScript((text) => {
-    (window as unknown as Record<string, unknown>).__devFs = {
+    window.__devFs = {
       "/work/a.md": text,
       "/work/b.md": "# B\n",
     };
@@ -164,7 +163,7 @@ test("a find bar left open comes back with its tab, the page where it was read",
   const lines = Array.from({ length: 80 }, (_, i) => `line ${i}`);
   await page.addInitScript(
     (text) => {
-      (window as unknown as Record<string, unknown>).__devFs = {
+      window.__devFs = {
         "/work/a.md": text,
         "/work/b.md": "# B\n",
       };
@@ -203,7 +202,7 @@ test("a find match is brought to the page's middle, the caret followed, and the 
   const lines = Array.from({ length: 80 }, (_, i) => `line ${i}`);
   await page.addInitScript(
     (text) => {
-      (window as unknown as Record<string, unknown>).__devFs = {
+      window.__devFs = {
         "/work/a.md": text,
       };
     },
@@ -376,11 +375,125 @@ test.describe("the app-drawn menu (Windows, Linux)", () => {
     await expect(row(page, "Zen Mode")).toBeVisible();
     await row(page, "Mode").hover();
     // The bar's View list is the first; Mode's submenu stands beside it.
-    await expect(menus(page)).toHaveCount(2);
-    const [first, second] = await Promise.all(
-      [0, 1].map((i) => menus(page).nth(i).boundingBox()),
+    await expect(menus(page)).toHaveCount(3);
+    const [first, second, third] = await Promise.all(
+      [0, 1, 2].map((i) => menus(page).nth(i).boundingBox()),
     );
     expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
+    expect(third!.x).toBeGreaterThanOrEqual(second!.x + second!.width);
+    // The keys are still in the first list (it opens with its first row
+    // focused): Escape folds the sections the pointer opened, then closes it.
+    await page.keyboard.press("Escape");
+    await expect(menus(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menus(page)).toHaveCount(0);
+  });
+
+  const centre = async (target: ReturnType<Page["locator"]>) => {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  test("the window's Menu button opens on the press; held and let go over a row, it chooses it", async ({
+    page,
+  }) => {
+    await openApp(page, { settings: { menuBarShown: false, language: "en" } });
+    const button = page.getByRole("button", { name: "Menu" });
+    const at = await centre(button);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await expect(menus(page)).toHaveCount(1);
+    await page.mouse.up();
+    await expect(menus(page)).toHaveCount(1);
+    // Pressed again: closed.
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(menus(page)).toHaveCount(0);
+    // Held, moved onto a group row and let go: that row is chosen, its
+    // list opens beside the first.
+    await page.mouse.down();
+    await expect(menus(page)).toHaveCount(1);
+    const group = await centre(row(page, "Edit"));
+    await page.mouse.move(group.x, group.y, { steps: 6 });
+    await page.mouse.up();
+    await expect(menus(page)).toHaveCount(2);
+  });
+
+  test("a menu bar title opens on the press, another title the pointer moves onto takes over, and a held press lets go on a row to choose it", async ({
+    page,
+  }) => {
+    await openApp(page, { settings: { menuBarShown: true, language: "en" } });
+    await docs(page).first().click();
+    await page.keyboard.type("alpha");
+    await expect(docs(page).first()).toContainText("alpha");
+    await settled(page);
+    const bar = page.getByRole("menubar");
+    const edit = bar.getByRole("menuitem", { name: "Edit" });
+    const format = bar.getByRole("menuitem", { name: "Format" });
+    const at = await centre(edit);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await expect(edit).toHaveAttribute("aria-expanded", "true");
+    await page.mouse.up();
+    await expect(edit).toHaveAttribute("aria-expanded", "true");
+    // With a list open, the pointer on another title switches to it.
+    const next = await centre(format);
+    await page.mouse.move(next.x, next.y, { steps: 4 });
+    await expect(format).toHaveAttribute("aria-expanded", "true");
+    await expect(edit).toHaveAttribute("aria-expanded", "false");
+    // Pressed again: closed.
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(menus(page)).toHaveCount(0);
+    // Held on Edit, let go over Undo: undone, the list closed.
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await expect(row(page, "Undo")).toBeVisible();
+    // Straight down: across the other titles it would switch lists, as a
+    // native menu bar's does.
+    const undo = await centre(row(page, "Undo"));
+    await page.mouse.move(at.x, undo.y, { steps: 6 });
+    await page.mouse.up();
+    await expect(menus(page)).toHaveCount(0);
+    await expect(docs(page).first()).not.toContainText("alpha");
+  });
+
+  test("a submenu opens on hover, a straight move down to the next group switches to it, and the second Escape closes the menu", async ({
+    page,
+  }) => {
+    await openApp(page, { settings: { menuBarShown: false, language: "en" } });
+    await page.getByRole("button", { name: "Menu" }).click();
+    const groups = menus(page).first().locator('[aria-haspopup="menu"]');
+    await groups.nth(0).hover();
+    await expect(groups.nth(0)).toHaveAttribute("aria-expanded", "true");
+    await expect(menus(page)).toHaveCount(2);
+    // Beside its parent, not over or under it, and the one on top at its
+    // middle.
+    const [parent, sub] = await Promise.all(
+      [0, 1].map((i) => menus(page).nth(i).boundingBox()),
+    );
+    expect(sub!.x).toBeGreaterThanOrEqual(parent!.x + parent!.width);
+    expect(
+      await page.evaluate(
+        ([x, y]) =>
+          !!document
+            .elementFromPoint(x, y)
+            ?.closest('[data-floating-menu][class*="submenu"]'),
+        [sub!.x + sub!.width / 2, sub!.y + sub!.height / 2],
+      ),
+    ).toBe(true);
+    // Straight down onto the next group: its submenu takes over.
+    const from = (await groups.nth(0).boundingBox())!;
+    const to = (await groups.nth(1).boundingBox())!;
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
+    await page.mouse.move(x, to.y + to.height / 2, { steps: 5 });
+    await expect(groups.nth(1)).toHaveAttribute("aria-expanded", "true");
+    await expect(groups.nth(0)).toHaveAttribute("aria-expanded", "false");
+    await expect(menus(page)).toHaveCount(2);
+    // Escape folds the submenu the pointer opened; the next closes the menu.
+    await page.keyboard.press("Escape");
+    await expect(menus(page)).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(menus(page)).toHaveCount(0);
   });
@@ -415,8 +528,10 @@ test.describe("the phone's menu", () => {
 test("a look at the source and back keeps the document's undo and its caret", async ({
   page,
 }) => {
+  // The app's own timers moved on at once, not waited out (page.clock).
+  await page.clock.install();
   await page.addInitScript(() => {
-    (window as unknown as Record<string, unknown>).__devFs = {
+    window.__devFs = {
       "/work/a.md": "# A\n\nThe first line.\n",
     };
   });
@@ -428,7 +543,7 @@ test("a look at the source and back keeps the document's undo and its caret", as
   await page.keyboard.press("End");
   await page.keyboard.type(" ONE");
   // Past the editor's undo grouping (500 ms): the two words undo apart.
-  await page.waitForTimeout(700);
+  await page.clock.fastForward(700);
   await page.keyboard.type(" TWO");
   await expect(line).toHaveText("The first line. ONE TWO");
   await emit(page, "menu-toggle-source-mode");
@@ -457,32 +572,66 @@ test("Find Next from the menu reaches its match while the AI writes, and the pag
     [STORY, ...filler, "The needle is here."].join("\n\n"),
   );
   await emit(page, "menu-toggle-agent-panel");
-  await streamRevise(
-    page,
-    [
-      {
-        id: "s1",
-        args: {
-          action: "replace",
-          anchor: "搬到窗边",
-          text: "移至窗边，又寻来一盏台灯照着，慢慢地拆",
-        },
-      },
-    ],
-    { chunk: 2, every: 40, hold: "慢慢" },
-  );
+  // A line of STORY rewritten.
+  await streamRevise(page, edits("story-line").calls, {
+    every: 40,
+    hold: "慢慢",
+  });
   const composer = page.locator(".agent-panel-view textarea");
   await composer.fill("Classical Chinese, please");
   await composer.press("Enter");
-  await expect(page.locator(".pending-reading").first()).toBeAttached();
+  // The sentence being rewritten is marked in its place as it streams.
+  await expect(
+    page.locator('.ProseMirror [data-call="s1"]').first(),
+  ).toBeAttached();
   await docs(page).first().locator("p", { hasText: "Filler line 0." }).click();
   await emit(page, "menu-find-replace");
   await page.keyboard.type("needle");
-  // Past the reader's last key: the jump is the menu's alone.
-  await page.waitForTimeout(1000);
+  // The search as typed done, and where it moved the page come to rest:
+  // the jump after is the menu's alone.
+  await expect(page.locator(".find-replace-count")).toHaveText("1 / 1");
+  await settled(page);
   await emit(page, "menu-find-next");
   const needle = docs(page).first().locator("p", { hasText: "needle" });
   await expect(needle).toBeInViewport();
   await settled(page);
   await expect(needle).toBeInViewport();
+});
+
+test("the quick pick opens with its shortcut, its one field has the focus and a caret", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  // The motion on: normal runs hide every caret.
+  await openApp(page, {
+    settings: { menuBarShown: false, language: "en" },
+    animations: true,
+  });
+  await docs(page).first().click();
+  await page.keyboard.press("ControlOrMeta+Shift+p");
+  const field = page.locator(".quick-pick-input");
+  await expect(field).toBeFocused();
+  // The panel is the field: its full width, no box of its own beside a
+  // hairline, and a caret that is drawn.
+  const look = await field.evaluate((e) => {
+    const style = getComputedStyle(e);
+    return {
+      caret: style.caretColor,
+      sides: [
+        style.borderTopWidth,
+        style.borderLeftWidth,
+        style.borderRightWidth,
+        style.borderBottomWidth,
+      ],
+      wide: e.getBoundingClientRect().width,
+      panel: e.closest(".quick-pick")!.getBoundingClientRect().width,
+    };
+  });
+  expect(look.caret).not.toBe("rgba(0, 0, 0, 0)");
+  expect(look.sides).toEqual(["0px", "0px", "0px", "1px"]);
+  expect(look.panel - look.wide).toBeLessThan(4);
+  await page.keyboard.type("bold");
+  await expect(page.locator(".quick-pick-item").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
 });

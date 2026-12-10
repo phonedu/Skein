@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { useKeyed } from "../../../utils/hooks/useKeyed";
 import { animate } from "../../motion/motion";
 import { frameClock, type FramePart } from "../../frame/clock";
 import { dropStripPlaces, setStripPlaces, stripOrigin } from "./tab-strips";
@@ -6,6 +14,8 @@ import {
   dragSlots,
   incomingSlots,
   moved,
+  seatedSlots,
+  slides,
   stripLength,
   stripSlots,
   type Slot,
@@ -13,6 +23,8 @@ import {
 
 /** The key the pill riding in from another window is placed by. */
 export const INCOMING = "\u0000incoming";
+/** The key of the `i`th room standing in the row (seated). */
+export const roomKey = (i: number) => `${INCOMING}:${i}`;
 
 /** How far the row holding `strip` is scrolled. */
 const scrollOf = (strip: React.RefObject<HTMLElement | null>): number =>
@@ -137,10 +149,13 @@ function useStripDrag({
 export function useTabStrip({
   strip,
   pane,
-  ids,
-  widths,
+  ids: givenIds,
+  widths: givenWidths,
   gap,
+  room,
   incomingX,
+  incomingAt,
+  incomingCount = 1,
 }: {
   strip: React.RefObject<HTMLElement | null>;
   /** Its pane (null: a row of no island), for a drag to find its tabs. */
@@ -150,21 +165,29 @@ export function useTabStrip({
    *  until the row is measured. */
   widths: readonly number[] | null;
   gap: number;
+  /** The length the widths were fitted to. */
+  room: number;
   /** The incoming tab's centre, in the viewport; null when none. */
   incomingX: number | null;
+  /** Or the place among the tabs where `incomingCount` rooms stand still,
+   *  their widths last in `widths`; null when none. */
+  incomingAt: number | null;
+  incomingCount?: number;
 }) {
+  const { ids, widths, tabWidths } = useStripRow(givenIds, givenWidths);
   const { name, keyOf, lay, stripRef } = useStripClock(strip);
-  const refs = useRef(new Map<string, (el: HTMLElement | null) => void>());
+  const { refs, attach } = useStripRefs(keyOf);
   // The row as last laid out, and the strip's start in the viewport as a
   // tab rides in.
   const was = useRef<{
     ids: readonly string[];
-    incoming: Slot | null;
+    widths: readonly number[];
+    room: number;
+    gap: number;
+    incoming: Slot[] | null;
     startAt: number | null;
-  }>({ ids, incoming: null, startAt: null });
+  }>({ ids, widths: [], room, gap, incoming: null, startAt: null });
   const scrolled = useCallback(() => scrollOf(strip), [strip]);
-
-  const tabWidths = widths?.slice(0, ids.length) ?? null;
 
   useLayoutEffect(() => {
     if (!widths || !tabWidths) return;
@@ -175,9 +198,12 @@ export function useTabStrip({
     if (strip.current) strip.current.style.minWidth = `${stripLength(slots)}px`;
     // Tabs gone from the row let go of their refs.
     for (const id of refs.current.keys())
-      if (id !== INCOMING && !ids.includes(id)) refs.current.delete(id);
+      if (!id.startsWith(INCOMING) && !ids.includes(id))
+        refs.current.delete(id);
     const before = was.current;
     const changed = before.ids.join("\n") !== ids.join("\n");
+    const shape = { ids, widths: tabWidths, room, gap };
+    const slide = slides(before, shape);
     if (incomingX !== null && widths.length > ids.length) {
       was.current.startAt ??= (stripOrigin(pane) ?? 0) - scrolled();
       const ride = incomingSlots(
@@ -189,25 +215,91 @@ export function useTabStrip({
       lay([...ride.slots, ride.incoming], [...ids, INCOMING], true);
       // It rides on the pointer: no slide of its own.
       frameClock.place(keyOf(INCOMING), box(ride.incoming));
-      was.current = { ...was.current, ids, incoming: ride.incoming };
+      was.current = { ...was.current, ...shape, incoming: [ride.incoming] };
+      return;
+    }
+    if (incomingAt !== null && widths.length > ids.length) {
+      const rooms = widths.slice(ids.length, ids.length + incomingCount);
+      const seat = seatedSlots(tabWidths, rooms, incomingAt, gap);
+      const keys = rooms.map((_, i) => roomKey(i));
+      const order = [...ids];
+      order.splice(seat.at, 0, ...keys);
+      // Shown at once where the others make room: they don't ride in.
+      keys.forEach((key, i) => {
+        if (!before.incoming?.[i])
+          frameClock.place(keyOf(key), box(seat.incoming[i]!));
+      });
+      lay(seat.slots, order, true);
+      was.current = { ...was.current, ...shape, incoming: seat.incoming };
       return;
     }
     was.current.startAt = null;
     // Let go over the row: the tab that arrived starts where it was drawn.
-    const arrived =
-      before.incoming && ids.find((id) => !before.ids.includes(id));
-    if (arrived) frameClock.place(keyOf(arrived), box(before.incoming!));
-    lay(slots, ids, changed || !!before.incoming);
+    const arrived = before.incoming
+      ? ids.filter((id) => !before.ids.includes(id))
+      : [];
+    arrived.forEach((id, i) => {
+      const from = before.incoming?.[i];
+      if (from) frameClock.place(keyOf(id), box(from));
+    });
+    lay(slots, ids, slide || !!before.incoming);
     for (const id of ids)
-      if (changed && !arrived && !before.ids.includes(id) && before.ids.length)
+      if (
+        changed &&
+        !arrived.length &&
+        !before.ids.includes(id) &&
+        before.ids.length
+      )
         popIn(strip.current, keyOf(id));
-    was.current = { ...was.current, ids, incoming: null };
-    // tabWidths is widths' head: the join keeps the effect to real changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids.join("\n"), widths?.join(","), gap, incomingX, lay, keyOf, pane]);
+    was.current = { ...was.current, ...shape, incoming: null };
+  }, [
+    ids,
+    widths,
+    tabWidths,
+    gap,
+    room,
+    incomingX,
+    incomingAt,
+    incomingCount,
+    lay,
+    keyOf,
+    pane,
+    strip,
+    scrolled,
+    refs,
+  ]);
 
   useStripCleanup(name, pane, scrolled);
 
+  const { dragTo, dragEnd, slotOf } = useStripDrag({
+    ids,
+    tabWidths,
+    gap,
+    keyOf,
+    lay,
+  });
+
+  return { attach, stripRef, dragTo, dragEnd, slotOf };
+}
+
+/** The row's tabs and widths, laid out again on real changes, not as the
+ *  lists are built again each render. */
+function useStripRow(
+  givenIds: readonly string[],
+  givenWidths: readonly number[] | null,
+) {
+  const ids = useKeyed(givenIds, givenIds.join("\n"));
+  const widths = useKeyed(givenWidths, givenWidths?.join(",") ?? "none");
+  const tabWidths = useMemo(
+    () => widths?.slice(0, ids.length) ?? null,
+    [widths, ids.length],
+  );
+  return { ids, widths, tabWidths };
+}
+
+/** The refs placing the tabs' pills, one per tab for its life in the row. */
+function useStripRefs(keyOf: (id: string) => string) {
+  const refs = useRef(new Map<string, (el: HTMLElement | null) => void>());
   /** The ref placing tab `id`'s pill. */
   const attach = useCallback(
     (id: string) => {
@@ -223,16 +315,7 @@ export function useTabStrip({
     },
     [keyOf],
   );
-
-  const { dragTo, dragEnd, slotOf } = useStripDrag({
-    ids,
-    tabWidths,
-    gap,
-    keyOf,
-    lay,
-  });
-
-  return { attach, stripRef, dragTo, dragEnd, slotOf };
+  return { refs, attach };
 }
 
 function box(slot: Slot) {

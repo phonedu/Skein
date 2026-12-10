@@ -4,13 +4,13 @@ import {
   type EditorState,
   type Transaction,
 } from "@milkdown/kit/prose/state";
-import type { Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
+import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { isEnclosureName } from "../marks/enclosure-runs";
 import { wrapInLinkSource } from "../marks/span-commands";
 import { caretAt, stateWithLiveSelection } from "../live-selection";
-import { isImeKeyEvent } from "./ime";
+import { isImeKey } from "../../utils/ime";
 import { toggleCodeSpan } from "./code-toggle";
 
 export { toggleCodeSpan };
@@ -21,6 +21,7 @@ import {
   spanCovering,
   mergedContent,
   outOfSpans,
+  takeOffAll,
   type FormatSpec,
 } from "./format-merge";
 
@@ -146,6 +147,7 @@ export function toggleFormat(view: EditorView, spec: FormatSpec): boolean {
   // position one step behind.
   const state = stateWithLiveSelection(view);
   const off =
+    (state.selection.empty ? null : takeOffAll(state, spec)) ??
     toggleOff(state, spec) ??
     wrapInLinkSource(state, spec.delim.repeat(spec.rung));
   if (off) {
@@ -207,13 +209,6 @@ export function toggleFormat(view: EditorView, spec: FormatSpec): boolean {
   return true;
 }
 
-/** The textblock `pos` sits in, inside any spans; null when it is in none. */
-function textblockAt($pos: ResolvedPos): ProseNode | null {
-  for (let d = $pos.depth; d > 0; d--)
-    if ($pos.node(d).isTextblock) return $pos.node(d);
-  return null;
-}
-
 /** Both ends of the selection in one textblock, at any depth of spans. */
 function sameTextblock(state: EditorState): boolean {
   const { $from, $to } = state.selection;
@@ -237,22 +232,17 @@ function wrapMerged(
   range: { from: number; to: number },
   spec: FormatSpec,
 ): { from: number; size: number } | null {
-  const from = outOfSpans(state, range.from, -1, spec);
-  const to = outOfSpans(state, range.to, 1, spec);
-  const $from = state.doc.resolve(from);
+  let from = outOfSpans(state, range.from, -1, spec);
+  let to = outOfSpans(state, range.to, 1, spec);
+  // One end in another style's span (half in bold, made italic): that span
+  // is taken in whole, nested inside the new one.
+  let $from = state.doc.resolve(from);
   const $to = state.doc.resolve(to);
-  const parent = $from.parent;
-  // A selection inside another span nests the new one there, as the source
-  // editor writes it inside the delimiters it is already between. Code and
-  // enclosures have no spans to nest in: their text is source.
-  const block = textblockAt($from);
-  if (
-    !$from.sameParent($to) ||
-    !block ||
-    block.type.spec.code ||
-    isEnclosureName(block.type.name) ||
-    !(parent === block || parent.type.name === "md_span")
-  )
+  const shared = $from.sharedDepth(to);
+  if ($from.depth > shared) from = $from.before(shared + 1);
+  if ($to.depth > shared) to = $to.after(shared + 1);
+  $from = state.doc.resolve(from);
+  if (!$from.sameParent(state.doc.resolve(to)) || !holdsSpans($from.parent))
     return null;
   const content = mergedContent(state.doc.slice(from, to).content, spec);
   if (!content) return null;
@@ -318,7 +308,7 @@ export const formatShortcutPlugin = $prose(
       props: {
         handleKeyDown(view, event) {
           if (backquoteKey(event)) {
-            if (isImeKeyEvent(view, event)) return false;
+            if (isImeKey(event, view)) return false;
             const done = event.shiftKey
               ? toggleFormat(view, STRIKETHROUGH)
               : toggleCodeSpan(view);
@@ -327,7 +317,7 @@ export const formatShortcutPlugin = $prose(
           }
           if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
           if (event.key.toLowerCase() === "k" && !event.shiftKey) {
-            if (isImeKeyEvent(view, event) || !insertLink(view)) return false;
+            if (isImeKey(event, view) || !insertLink(view)) return false;
             event.preventDefault();
             return true;
           }
@@ -335,7 +325,7 @@ export const formatShortcutPlugin = $prose(
             event.key.toLowerCase()
           ];
           if (!spec) return false;
-          if (isImeKeyEvent(view, event)) return false;
+          if (isImeKey(event, view)) return false;
           // Taken even where nothing applies: the browser's own bold would
           // write tags the editor has no mark for.
           toggleFormat(view, spec);

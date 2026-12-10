@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// Whether `path` is the temp file a write renames into place (`tmp_path`).
-#[cfg(desktop)]
+#[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) fn is_temp_name(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -25,140 +25,40 @@ pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
     })
 }
 
-fn tmp_path(target: &Path) -> PathBuf {
-    let name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_name = format!(".{name}.{stamp}-{seq}.tmp");
-    target.with_file_name(tmp_name)
-}
-
-/// Makes a completed rename in `target`'s directory durable. Best effort:
-/// some filesystems refuse to fsync a directory.
-fn sync_parent_dir(target: &Path) {
-    #[cfg(unix)]
-    if let Some(dir) = target.parent() {
-        let dir = if dir.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            dir
-        };
-        if let Ok(handle) = std::fs::File::open(dir) {
-            let _ = handle.sync_all();
-        }
-    }
-    // Windows has no directory handles to sync; NTFS journals the rename.
-    #[cfg(not(unix))]
-    let _ = target;
-}
-
-/// The real path to write (symlinks are written through) and the permissions
-/// to keep. A read-only file is refused rather than replaced.
-fn existing_target(target: &Path) -> std::io::Result<(PathBuf, Option<std::fs::Permissions>)> {
-    let real = match std::fs::canonicalize(target) {
-        Ok(real) => real,
-        Err(_) => return Ok((target.to_path_buf(), None)),
-    };
-    let permissions = std::fs::metadata(&real)?.permissions();
-    if permissions.readonly() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            format!("{} is read-only", real.display()),
-        ));
-    }
-    Ok((real, Some(permissions)))
-}
-
-/// `by`: the label of the window whose save it is, when one asked for it.
-fn write_via_temp(
-    target: &Path,
-    contents: &[u8],
-    secret: bool,
-    by: Option<&str>,
-) -> std::io::Result<()> {
-    // Secrets always get a fresh owner-only file; anything else keeps what
-    // the file it replaces had.
-    let (real, permissions) = if secret {
-        (target.to_path_buf(), None)
-    } else {
-        existing_target(target)?
-    };
-    let target = real.as_path();
-    let tmp = tmp_path(target);
-    // A file replaced (a save) is not news to the saving window's tree; a
-    // new one is, and so is a save to the other windows' trees.
-    #[cfg(desktop)]
-    if permissions.is_some() {
-        crate::commands::fs::watch::note_own_write(target, by);
-    }
-    #[cfg(not(desktop))]
-    let _ = by;
-    let result = (|| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        if secret {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        #[cfg(not(unix))]
-        let _ = secret;
-        let mut file = options.open(&tmp)?;
-        file.write_all(contents)?;
-        if let Some(permissions) = permissions {
-            file.set_permissions(permissions)?;
-        }
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, target)
-    })();
-    match result {
-        Ok(()) => {
-            sync_parent_dir(target);
-            Ok(())
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
-            Err(e)
-        }
-    }
-}
-
 /// Sync version, for the handful of call sites that aren't already async.
 pub fn write_sync(target: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    write_via_temp(target, contents.as_ref(), false, None)
+    write_via_temp(target, |file| file.write_all(contents.as_ref()), Over::Kept)
+}
+
+/// The contents `fill` writes, through a temp file, over the empty file
+/// at `target` this process claimed for its name (create_new).
+pub(crate) fn fill_claimed_sync(
+    target: &Path,
+    fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    write_via_temp(target, fill, Over::Claimed)
 }
 
 /// For credentials and API keys: the temp file is created owner-only (0600)
 /// from the start, so the secret is never world-readable.
 pub fn write_secret_sync(target: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    write_via_temp(target, contents.as_ref(), true, None)
+    write_via_temp(
+        target,
+        |file| file.write_all(contents.as_ref()),
+        Over::Secret,
+    )
 }
 
 /// Async version, on the blocking pool: fsync can take tens of milliseconds
 /// on macOS and mustn't stall the runtime.
 pub async fn write(target: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    write_by(target, contents, None).await
-}
-
-/// `write`, for the window labelled `by` when a window asked for it: the
-/// other windows' trees still hear of it.
-pub async fn write_by(
-    target: &Path,
-    contents: impl AsRef<[u8]>,
-    by: Option<String>,
-) -> std::io::Result<()> {
     let target = target.to_path_buf();
     let contents = contents.as_ref().to_vec();
-    tokio::task::spawn_blocking(move || write_via_temp(&target, &contents, false, by.as_deref()))
-        .await
-        .map_err(std::io::Error::other)?
+    tokio::task::spawn_blocking(move || {
+        write_via_temp(&target, |file| file.write_all(&contents), Over::Kept)
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 /// Creates `<temp dir>/<prefix><random><suffix>` with `create`, which must
@@ -293,6 +193,15 @@ impl Drop for TempDir {
     }
 }
 
+mod keep_meta;
+mod rename;
+mod stage;
+pub(crate) use rename::{rename_new, rename_or_respell, respelled, same_file};
+#[cfg(test)]
+use stage::tmp_path;
+use stage::write_via_temp;
+pub(crate) use stage::{stage, Over};
+
 #[cfg(test)]
 mod tests;
 
@@ -317,31 +226,11 @@ pub(crate) fn move_or_copy(from: &std::path::Path, to: &std::path::Path) -> std:
     }
 }
 
-/// Whether `a` and `b` are one file (one name differing only in case on a
-/// disk that doesn't tell case apart).
-pub(crate) fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
-    let (Ok(a), Ok(b)) = (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) else {
-        // The other name isn't there at all: nothing to overwrite.
-        return true;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        a.dev() == b.dev() && a.ino() == b.ino()
-    }
-    // Windows' disks don't tell case apart.
-    #[cfg(not(unix))]
-    {
-        let _ = (a, b);
-        true
-    }
-}
-
 /// A user's file or folder moved to `to`: renamed, or onto another disk
 /// copied (links as links) with the original then put in the Trash. With no
 /// Trash the copy is taken back and the original stays.
 pub(crate) fn move_entry(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    let Err(error) = std::fs::rename(from, to) else {
+    let Err(error) = rename_or_respell(from, to) else {
         return Ok(());
     };
     // Something already at `to` is never copied over, nor taken back.
@@ -349,11 +238,15 @@ pub(crate) fn move_entry(from: &std::path::Path, to: &std::path::Path) -> std::i
         return Err(error);
     }
     copy_whole(from, to)?;
-    if try_trash(from) {
+    let Err(why) = try_trash(from) else {
+        crate::disk::moves::note(from, to);
+        crate::disk::hub::announce(&[from, to]);
         return Ok(());
-    }
+    };
     take_back(to);
-    Err(error)
+    // Why the original couldn't go (a share with no Trash: `noTrash`), not
+    // the rename's "Cross-device link", which says nothing to the user.
+    Err(std::io::Error::other(why))
 }
 
 /// `from` copied to `to` as it is: a folder with all inside, a link as a link.
@@ -387,7 +280,9 @@ pub(crate) fn copy_whole(from: &std::path::Path, to: &std::path::Path) -> std::i
     if std::fs::symlink_metadata(to).is_ok() {
         return Err(std::io::ErrorKind::AlreadyExists.into());
     }
-    copy_entry(from, to).inspect_err(|_| take_back(to))
+    copy_entry(from, to).inspect_err(|_| take_back(to))?;
+    crate::disk::hub::announce(&[to]);
+    Ok(())
 }
 
 /// A copy made here, removed when the move can't finish.
@@ -402,15 +297,15 @@ fn take_back(copy: &std::path::Path) {
     };
 }
 
-/// Whether `path` went to the Trash; false where there is none (and in
+/// `path` to the Trash, or why not: `noTrash` where there is none (and in
 /// tests, whose files aren't the user's).
-pub(crate) fn try_trash(path: &std::path::Path) -> bool {
+pub(crate) fn try_trash(path: &std::path::Path) -> Result<(), String> {
     #[cfg(all(desktop, not(test)))]
-    return trash::delete(path).is_ok();
+    return crate::commands::trash_place::trash_one(path).map(drop);
     #[cfg(any(not(desktop), test))]
     {
         let _ = path;
-        false
+        Err(crate::errors::error("noTrash"))
     }
 }
 
@@ -421,9 +316,10 @@ pub(crate) fn to_trash(path: &std::path::Path) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
     }
-    // Tests' own temporary files aren't sent to the user's Trash.
+    // The tree's Trash. Tests' own temporary files aren't sent to the
+    // user's Trash.
     #[cfg(all(desktop, not(test)))]
-    return trash::delete(path).map_err(|e| e.to_string());
+    return crate::commands::trash_place::trash_one(path).map(drop);
     #[cfg(any(not(desktop), test))]
     {
         if path.is_dir() {
@@ -457,8 +353,9 @@ pub(crate) fn user_file_to_trash(
     shown: Option<&std::path::Path>,
 ) -> Result<(), String> {
     may_trash(path, shown)?;
+    // The tree's way, so a drive with no Trash says `noTrash` here too.
     #[cfg(desktop)]
-    return trash::delete(path).map_err(|e| e.to_string());
+    return crate::commands::trash_place::trash_one(path).map(drop);
     #[cfg(not(desktop))]
     Err(crate::errors::error("noTrash"))
 }

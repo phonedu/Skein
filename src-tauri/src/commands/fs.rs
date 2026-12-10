@@ -5,43 +5,11 @@ use tokio::fs;
 pub(crate) mod copy_into;
 pub(crate) mod drag_out;
 pub(crate) mod dropped;
+pub(crate) mod listing;
 mod pictures;
 mod secrets;
-#[cfg(desktop)]
-pub(crate) mod watch;
 pub(crate) use pictures::*;
-use secrets::not_a_secret;
-
-#[derive(Serialize)]
-#[cfg_attr(test, derive(specta::Type))]
-pub struct DirEntryInfo {
-    name: String,
-    path: String,
-    is_dir: bool,
-    /// Last modified, in ms since the epoch, for the tree's sort by date;
-    /// None where the system doesn't say.
-    modified_ms: Option<f64>,
-    /// Hidden: a name starting with a dot, or on Windows a file marked hidden or
-    /// system (desktop.ini).
-    hidden: bool,
-    /// Left out by a `.gitignore` or as build output, as the file search
-    /// leaves it out; the tree shows it dimmed.
-    ignored: bool,
-}
-
-/// Whether Windows marks `meta` hidden or system; never elsewhere.
-#[cfg(windows)]
-fn marked_hidden(meta: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const HIDDEN: u32 = 0x2;
-    const SYSTEM: u32 = 0x4;
-    meta.file_attributes() & (HIDDEN | SYSTEM) != 0
-}
-
-#[cfg(not(windows))]
-fn marked_hidden(_meta: &std::fs::Metadata) -> bool {
-    false
-}
+pub(crate) use secrets::not_a_secret;
 
 /// The file types File > Open offers: Markdown first, then text, Word and any
 /// file. None on macOS, where NSOpenPanel has no type menu, so no filter means
@@ -158,42 +126,6 @@ pub(crate) fn require_non_empty(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Lists the immediate children of a directory; the frontend asks again per
-/// expanded folder. One blocking read off the async runtime, so a slow
-/// network mount doesn't stall the app.
-#[tauri::command]
-#[cfg_attr(test, specta::specta)]
-pub async fn list_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
-    require_non_empty(&path)?;
-    tauri::async_runtime::spawn_blocking(move || list_dir_now(Path::new(&path)))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-fn list_dir_now(dir: &Path) -> Result<Vec<DirEntryInfo>, String> {
-    let reader = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
-    let ignored = crate::walk::ignored_in(dir);
-    let mut items: Vec<DirEntryInfo> = Vec::new();
-    for entry in reader {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let is_dir = entry.file_type().map_err(|e| e.to_string())?.is_dir();
-        let name = entry.file_name().to_string_lossy().to_string();
-        let path = entry.path();
-        let meta = entry.metadata().ok();
-        let modified_ms = meta.as_ref().and_then(crate::walk::modified_ms);
-        items.push(DirEntryInfo {
-            hidden: name.starts_with('.') || meta.as_ref().is_some_and(marked_hidden),
-            name,
-            ignored: ignored(&path, is_dir),
-            path: path.to_string_lossy().to_string(),
-            is_dir,
-            modified_ms,
-        });
-    }
-    items.sort_by_cached_key(|item| (!item.is_dir, item.name.to_lowercase()));
-    Ok(items)
-}
-
 /// Millisecond mtime of a file, or None if it doesn't exist; the frontend
 /// compares it to detect external modifications.
 #[tauri::command]
@@ -238,33 +170,89 @@ pub async fn read_binary_file_base64(
 }
 
 /// Persists an image pasted into the editor. Saved documents get it in their
-/// image folder with a relative src; unsaved drafts use the app's assets folder, absolute.
+/// image folder with a relative src; unsaved drafts use the app's assets
+/// folder, absolute. The picture is the request's body: its bytes as they
+/// are where the webview sends a body (desktop, iOS), base64 where its IPC
+/// carries only JSON (Android, whose webview can't read a request's body).
+/// Where it goes is in the headers (`doc-path`, percent-encoded, none for a
+/// draft; `ext`; `folder`). Not generated (specta can't type a raw body):
+/// its TypeScript side is `fs.savePastedImage`.
 #[tauri::command]
-#[cfg_attr(test, specta::specta)]
 pub async fn save_pasted_image(
     app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<SavedImage, String> {
+    let bytes = body_bytes(request.body())?;
+    let header = |name: &str| -> Option<String> {
+        let value = request.headers().get(name)?.to_str().ok()?;
+        percent_encoding::percent_decode_str(value)
+            .decode_utf8()
+            .ok()
+            .map(|v| v.into_owned())
+    };
+    let doc_path = header("doc-path").filter(|p| !p.is_empty());
+    let ext = header("ext").unwrap_or_default();
+    let folder = header("folder").unwrap_or_default();
+    save_new_image(&app, doc_path, &ext, &folder, move |dir, name| {
+        write_new_file_sync(dir, name, &bytes, false)
+    })
+    .await
+}
+
+/// A request body's bytes: raw, or a base64 string where the IPC is JSON.
+fn body_bytes(body: &tauri::ipc::InvokeBody) -> Result<Vec<u8>, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        tauri::ipc::InvokeBody::Json(serde_json::Value::String(text)) => {
+            STANDARD.decode(text).map_err(|e| e.to_string())
+        }
+        tauri::ipc::InvokeBody::Json(_) => Err("expected the picture's bytes".to_string()),
+    }
+}
+
+/// `save_pasted_image` of a picture file on disk (dropped or picked from a
+/// file manager), copied there by the backend: its bytes never cross to the
+/// webview and back as base64. Its TypeScript side is `fs.saveImageFile`.
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub async fn save_image_file(
+    app: tauri::AppHandle,
     doc_path: Option<String>,
-    data_base64: String,
+    source: String,
     ext: String,
     folder: String,
 ) -> Result<SavedImage, String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    require_non_empty(&source)?;
+    not_a_secret(&app, &source)?;
+    save_new_image(&app, doc_path, &ext, &folder, move |dir, name| {
+        copy_new_file_sync(dir, name, Path::new(&source))
+    })
+    .await
+}
 
+/// Where a new picture of `doc_path` goes, written there by `write` (on the
+/// blocking pool) under a fresh `image-<time>.<ext>`, and the src to link it by.
+async fn save_new_image(
+    app: &tauri::AppHandle,
+    doc_path: Option<String>,
+    ext: &str,
+    folder: &str,
+    write: impl FnOnce(&Path, &str) -> std::io::Result<String> + Send + 'static,
+) -> Result<SavedImage, String> {
     if !ext.chars().all(|c| c.is_ascii_alphanumeric()) || ext.is_empty() {
         return Err("invalid extension".to_string());
     }
-    let bytes = STANDARD.decode(&data_base64).map_err(|e| e.to_string())?;
-
     let (folder, conventions) = match doc_path.as_deref() {
         Some(doc) => match crate::conventions::attachment_folder(Path::new(doc)) {
             Some((folder, conventions)) => (Some(folder), Some(conventions)),
-            None => (Some(ImageFolder::resolve(Path::new(doc), &folder)?), None),
+            None => (Some(ImageFolder::resolve(Path::new(doc), folder)?), None),
         },
         None => (None, None),
     };
     let dir = match &folder {
         Some(folder) => folder.dir.clone(),
-        None => draft_assets_dir(&app)?,
+        None => draft_assets_dir(app)?,
     };
     fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
 
@@ -272,8 +260,11 @@ pub async fn save_pasted_image(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
-    let name = write_new_file(&dir, &format!("image-{stamp}.{ext}"), &bytes, false)
+    let first = format!("image-{stamp}.{ext}");
+    let into = dir.clone();
+    let name = tokio::task::spawn_blocking(move || write(&into, &first))
         .await
+        .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
 
     let embed = conventions.as_ref().and_then(|c| {
@@ -361,7 +352,6 @@ pub(super) async fn migrate_images(
 #[cfg_attr(test, specta::specta)]
 pub async fn write_text_file(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
     path: String,
     contents: String,
 ) -> Result<(), String> {
@@ -374,10 +364,48 @@ pub async fn write_text_file(
                 .map_err(|e| e.to_string())?;
         }
     }
-    let by = Some(window.label().to_string());
-    crate::atomic::write_by(Path::new(&path), contents, by)
+    crate::atomic::write(Path::new(&path), contents)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Writes `contents` to a new file at `path`, never over one: a name taken,
+/// even by a file that can't be read, is refused with `exists`. How an
+/// untitled draft's autosave claims its name - a check and then a write
+/// could replace a file the check couldn't see or another app made between.
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub async fn create_text_file(
+    app: tauri::AppHandle,
+    path: String,
+    contents: String,
+) -> Result<(), String> {
+    require_non_empty(&path)?;
+    not_a_secret(&app, &path)?;
+    create_new_text(Path::new(&path), contents.as_bytes()).await
+}
+
+async fn create_new_text(path: &Path, contents: &[u8]) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .await
+        .map_err(crate::errors::exists_or)?;
+    let written = async {
+        file.write_all(contents).await?;
+        file.sync_all().await
+    }
+    .await;
+    if let Err(e) = written {
+        drop(file);
+        // Made here a moment ago, so no one else's file goes.
+        let _ = fs::remove_file(path).await;
+        return Err(e.to_string());
+    }
+    crate::disk::hub::announce(&[path]);
+    Ok(())
 }
 
 /// A file's bytes, sent as base64: what a plugin's export format made, at
@@ -386,7 +414,6 @@ pub async fn write_text_file(
 #[cfg_attr(test, specta::specta)]
 pub async fn write_base64_file(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
     path: String,
     data: String,
 ) -> Result<(), String> {
@@ -396,8 +423,7 @@ pub async fn write_base64_file(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|e| e.to_string())?;
-    let by = Some(window.label().to_string());
-    crate::atomic::write_by(Path::new(&path), bytes, by)
+    crate::atomic::write(Path::new(&path), bytes)
         .await
         .map_err(|e| e.to_string())
 }
@@ -424,3 +450,18 @@ pub async fn move_picture_to_trash(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod picture_body_tests {
+    use super::body_bytes;
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn a_pictures_bytes_come_raw_or_as_base64() {
+        let raw = InvokeBody::Raw(vec![137, 80, 78, 71]);
+        assert_eq!(body_bytes(&raw).unwrap(), vec![137, 80, 78, 71]);
+        let android = InvokeBody::Json(serde_json::Value::String("iVBORw==".into()));
+        assert_eq!(body_bytes(&android).unwrap(), vec![137, 80, 78, 71]);
+        assert!(body_bytes(&InvokeBody::Json(serde_json::json!([1, 2]))).is_err());
+    }
+}

@@ -17,6 +17,7 @@ test("skein.collect: capture lands the form's line as an inbox note", async ({
   // The folder, picked and really opened (a plugin's file commands need
   // an open folder - [noFolder] otherwise), before the plugins come on.
   await page.addInitScript(() => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     const w = window as unknown as Record<string, unknown>;
     w.__devFs = { "/proj/one.md": "# One\n" };
     w.__devPickFolder = "/proj";
@@ -32,6 +33,7 @@ test("skein.collect: capture lands the form's line as an inbox note", async ({
 
   // The command, the way its Plugins-menu item reaches the app.
   await page.waitForFunction(() =>
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (
       window as unknown as { __devListening: (n: string) => boolean }
     ).__devListening("menu-plugin-command"),
@@ -48,6 +50,7 @@ test("skein.collect: capture lands the form's line as an inbox note", async ({
   // without `type` - a capture is a card of the loop from the moment it
   // is saved.
   const note = await page.evaluate(() => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     const files = (window as unknown as { __devFs?: Record<string, string> })
       .__devFs;
     const path = Object.keys(files ?? {}).find((p) =>
@@ -73,6 +76,7 @@ test("skein.collect: the confirm center's frame takes the host's colours", async
   );
   await page.setViewportSize({ width: 1280, height: 760 });
   await page.addInitScript(() => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     const w = window as unknown as Record<string, unknown>;
     w.__devFs = { "/proj/one.md": "# One\n" };
     w.__devPickFolder = "/proj";
@@ -83,6 +87,7 @@ test("skein.collect: the confirm center's frame takes the host's colours", async
   });
   await emit(page, "menu-open-folder");
   await page.waitForFunction(() =>
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (
       window as unknown as { __devListening: (n: string) => boolean }
     ).__devListening("menu-plugin-command"),
@@ -161,6 +166,7 @@ unused:
 ---
 `;
   await page.addInitScript(() => {
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     const w = window as unknown as Record<string, unknown>;
     w.__devPickFolder = "/work";
   });
@@ -174,12 +180,14 @@ unused:
     language: "zh",
   });
   await page.waitForFunction(() =>
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (
       window as unknown as { __devListening: (n: string) => boolean }
     ).__devListening("menu-open-folder"),
   );
   await emit(page, "menu-open-folder");
   await page.waitForFunction(() =>
+    // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
     (
       window as unknown as { __devListening: (n: string) => boolean }
     ).__devListening("menu-plugin-command"),
@@ -193,9 +201,9 @@ unused:
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const files = (
-          window as unknown as { __devFs?: Record<string, string> }
-        ).__devFs;
+        const files =
+          // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
+          (window as unknown as { __devFs?: Record<string, string> }).__devFs;
         return Object.keys(files ?? {}).some((p) =>
           /asset-library\/_reviews\/\d{4}-\d{2}\.md$/.test(p),
         );

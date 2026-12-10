@@ -1,3 +1,4 @@
+import { watchContentZoom } from "../../engine/zoom/tab-zoom";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
@@ -13,9 +14,9 @@ import { boxIn, handlePlace } from "./block-handle-place";
 import { GRIP_ICON_HTML } from "../../engine/controls/icons";
 import { foldCaret, labelFoldCaret } from "../fold/block-fold";
 import { headingFold } from "../fold/heading-fold";
-import { TOUCH_SLOP_PX } from "../../utils/gesture";
-import { canHaptic } from "../../platform/capabilities";
-import { nativeFiles } from "../../platform/native-files";
+import { holdStill } from "../../engine/drag/hold-drag";
+import { BLOCK_TOOLS_DWELL_MS } from "../../utils/timing";
+import { taskBoxReach } from "../markdown/task-box";
 import "./block-handles.css";
 
 /** Room a list item's marker takes left of its text, in ems. */
@@ -24,13 +25,6 @@ const MARKER_EM: Record<string, number> = {
   ordered_list: 1.6,
 };
 
-/** How long a finger rests on ⋮⋮ before the block lifts. */
-const HOLD_MS = 450;
-
-/** How long the mouse rests on a block before its tools come: one passing
- *  over on its way elsewhere brings nothing. */
-const DWELL_MS = 100;
-
 /**
  * ⋮⋮ in the margin beside the block the mouse rests on, with the block's
  * fold caret: clicked, its menu; pulled, it moves the block. Gone while
@@ -38,7 +32,7 @@ const DWELL_MS = 100;
  * edited. Under a finger, ⋮⋮ alone stands by the block with the caret:
  * tapped, its menu; held, the block lifts to be moved.
  */
-function blockHandlesPlugin(grip: boolean) {
+export function blockHandlesPlugin(grip: boolean) {
   return new Plugin<Pulled | null>({
     key: pulled,
     // A block being pulled, as this editor shows it: a class set on its
@@ -99,6 +93,8 @@ class BlockHandles {
   private touch = false;
   private readonly area: HTMLElement;
 
+  private readonly stopZoom: () => void;
+
   constructor(
     private readonly view: EditorView,
     private readonly withGrip: boolean,
@@ -115,14 +111,31 @@ class BlockHandles {
     this.area.addEventListener("pointermove", this.onMove);
     this.area.addEventListener("pointerleave", this.onLeave);
     view.dom.addEventListener("keydown", this.leave);
+    view.dom.addEventListener("focus", this.onFocus);
     this.grip.addEventListener("click", this.onClick);
     this.grip.addEventListener("pointerdown", this.onGrip);
     this.fold.addEventListener("click", this.onFold);
+    this.stopZoom = watchContentZoom(this.zoomed, this.root);
   }
+
+  // A zoom that rewraps the text (a column as wide as its pane) moves the
+  // blocks: the handle is left beside none until placed again - by the
+  // pointer's next move, or under a finger at once.
+  private readonly zoomed = () => {
+    if (this.dragging) return;
+    if (this.touch) this.update();
+    else this.hide();
+  };
 
   private readonly onFold = (e: MouseEvent) => {
     e.preventDefault();
     if (this.block) headingFold(this.view, this.block.pos)?.toggle();
+  };
+
+  // Under a finger the handle follows the focus too: it comes back to the
+  // editor (a menu closed) with no transaction for `update` to hear.
+  private readonly onFocus = () => {
+    if (this.touch) this.update();
   };
 
   private readonly onPress = (e: PointerEvent) => {
@@ -145,7 +158,7 @@ class BlockHandles {
     // Shown already: they follow from block to block at once.
     if (this.block || this.caret) return this.reveal();
     clearTimeout(this.dwell);
-    this.dwell = setTimeout(() => this.reveal(), DWELL_MS);
+    this.dwell = setTimeout(() => this.reveal(), BLOCK_TOOLS_DWELL_MS);
   };
 
   /** The block on the mouse's line, from the margin across, if any. */
@@ -158,9 +171,11 @@ class BlockHandles {
       left: Math.min(Math.max(x, content.left + 2), content.right - 2),
       top: y,
     });
+    const shown = drawnBlockAt(this.view, y);
     const around =
-      at &&
-      blockAround(this.view.state.doc, at.inside >= 0 ? at.inside : at.pos);
+      shown ??
+      (at &&
+        blockAround(this.view.state.doc, at.inside >= 0 ? at.inside : at.pos));
     if (!around) return null;
     const block = itemOnLine(this.view, around, y);
     const dom = this.view.nodeDOM(block.pos);
@@ -244,7 +259,7 @@ class BlockHandles {
       boxIn(this.root, dom),
       lineHeight,
       { w: this.handle.offsetWidth, h: this.handle.offsetHeight },
-      task ? 0 : (MARKER_EM[list] ?? 0) * fontSize,
+      task ? taskBoxReach(dom) : (MARKER_EM[list] ?? 0) * fontSize,
     );
     this.handle.style.translate = `${x}px ${y}px`;
   }
@@ -304,29 +319,7 @@ class BlockHandles {
     // A finger: a tap is the menu, a rest lifts the block. The tap is
     // read from the finger itself: the click a web view makes of it may
     // land on the text instead.
-    const from = { x: e.clientX, y: e.clientY };
-    const stop = () => {
-      clearTimeout(timer);
-      window.removeEventListener("pointermove", moved);
-      window.removeEventListener("pointerup", tapped);
-      window.removeEventListener("pointercancel", stop);
-    };
-    const tapped = () => {
-      stop();
-      this.openMenu();
-    };
-    const moved = (m: PointerEvent) => {
-      if (Math.hypot(m.clientX - from.x, m.clientY - from.y) > TOUCH_SLOP_PX)
-        stop();
-    };
-    const timer = setTimeout(() => {
-      stop();
-      if (canHaptic) nativeFiles.haptic();
-      drag(true);
-    }, HOLD_MS);
-    window.addEventListener("pointermove", moved);
-    window.addEventListener("pointerup", tapped);
-    window.addEventListener("pointercancel", stop);
+    holdStill(e, { held: () => drag(true), tapped: () => this.openMenu() });
   };
 
   update() {
@@ -356,10 +349,27 @@ class BlockHandles {
     this.area.removeEventListener("pointermove", this.onMove);
     this.area.removeEventListener("pointerleave", this.onLeave);
     this.view.dom.removeEventListener("keydown", this.leave);
+    this.view.dom.removeEventListener("focus", this.onFocus);
     clearTimeout(this.dwell);
+    this.stopZoom();
     this.handle.remove();
     openEditors.delete(this.view);
   }
+}
+
+/** The block whose drawing is on line `y`: a formula or a diagram is drawn
+ *  after its hidden source, in a widget at its end, which the pointer's
+ *  place reads as the start of the block below. Null on any other line. */
+function drawnBlockAt(view: EditorView, y: number): HandledBlock | null {
+  for (const el of view.dom.children) {
+    const r = el.getBoundingClientRect();
+    if (y < r.top || y >= r.bottom) continue;
+    const pos = view.posAtDOM(el, 0);
+    if (view.nodeDOM(pos) === el) return null;
+    const node = view.state.doc.resolve(pos).nodeBefore;
+    return node?.isBlock ? { pos: pos - node.nodeSize, node } : null;
+  }
+  return null;
 }
 
 /** In a list's margin (its markers) the pointer's line reads as the list

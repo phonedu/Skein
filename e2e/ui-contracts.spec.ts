@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emit, openApp } from "./helpers";
+import { emit, openApp, settled } from "./helpers";
 import { openPath } from "./plugin-helpers";
 
 /**
@@ -90,6 +90,7 @@ test.describe("the desktop shell", () => {
 
   test("keeps the file tree's row and marks", async ({ page }) => {
     await page.addInitScript(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       w.__devFs = { "/proj/a.md": "# A\n", "/proj/notes/n.md": "# N\n" };
       w.__devPickFolder = "/proj";
@@ -130,6 +131,7 @@ test.describe("the desktop shell", () => {
     page,
   }) => {
     await page.addInitScript(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       w.__devFiles = {
         "/work/n.md": `---
@@ -155,6 +157,7 @@ status: inbox
       .poll(() =>
         page.evaluate(
           () =>
+            // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
             (window as unknown as { __devFiles: Record<string, string> })
               .__devFiles["/work/n.md"],
         ),
@@ -221,6 +224,7 @@ status: inbox
     page,
   }) => {
     await page.addInitScript(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       w.__devFs = { "/proj/a.md": "# A\n" };
       w.__devPickFolder = "/proj";
@@ -290,7 +294,7 @@ status: inbox
     for (const name of pages) {
       await page.getByRole("button", { name, exact: true }).first().click();
       // Lists that load after the page mounts (skills, providers) settle.
-      await page.waitForTimeout(900);
+      await settled(page);
       const report = await page.evaluate(() => {
         const dialog = document.querySelector(".settings-dialog")!;
         const content = dialog.querySelector(".settings-dialog-content")!;
@@ -355,7 +359,7 @@ status: inbox
       .getByRole("button", { name: "同步", exact: true })
       .first()
       .click();
-    await page.waitForTimeout(500);
+    await settled(page);
     const gap = await page.evaluate(() => {
       const blocks = [
         ...document.querySelectorAll(".settings-legacy-page > *"),
@@ -416,6 +420,7 @@ test.describe("the phone shell", () => {
 
   test("opens the file page's actions from the phone's ⋯", async ({ page }) => {
     await page.addInitScript(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       const files = { "/proj/work/note.md": "# note\n" };
       w.__devFs = files;
@@ -461,6 +466,7 @@ test.describe("the phone shell", () => {
     page,
   }) => {
     await page.addInitScript(() => {
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       const w = window as unknown as Record<string, unknown>;
       const files = {
         "/proj/work/note.md": "# note\n",
@@ -607,6 +613,7 @@ test.describe("the phone shell", () => {
     // pages bounced forever.
     const back = () =>
       page.evaluate(() =>
+        // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
         (window as unknown as { textusBack: () => boolean }).textusBack(),
       );
     await back();
@@ -679,7 +686,7 @@ test.describe("the phone shell", () => {
     // Settings' first group takes the page name already in the bar: its
     // head is not drawn (Appearance, Images); a later group keeps its own.
     await page.getByRole("button", { name: "设置", exact: true }).tap();
-    await page.getByRole("button", { name: "外观", exact: true }).tap();
+    await page.getByRole("button", { name: "基础", exact: true }).tap();
     await expect(page.locator(".settings-phone-page")).toBeVisible();
     const firstHead = await page
       .locator(
@@ -688,6 +695,9 @@ test.describe("the phone shell", () => {
       .first()
       .evaluate((el) => getComputedStyle(el).display);
     expect(firstHead).toBe("none");
+    // The theme gallery is its own page.
+    await page.getByRole("button", { name: "返回", exact: true }).tap();
+    await page.getByRole("button", { name: "主题", exact: true }).tap();
     // A page action whose only pill source is the phone rule (the theme
     // gallery's Install buttons start square): drawn, and round.
     const install = page

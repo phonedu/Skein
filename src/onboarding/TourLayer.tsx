@@ -8,7 +8,9 @@ import {
 } from "react";
 import { holeAround, placeCard, type Box } from "./tour-place";
 import { useGlide, useTargetBox, type TourFrame } from "./tour-glide";
+import { usePresenceProps } from "../engine/motion/usePresence";
 import "./TourLayer.css";
+import { useKeyScope } from "../utils/keys/useKeyScope";
 
 /** The hole's corner radius: --shape-m, as the ring's. */
 const RADIUS = 14;
@@ -103,23 +105,18 @@ function useTourView(
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     window.addEventListener("resize", measure);
-    // Not an Esc something else took (completion, find, a menu, the IME),
-    // nor one in a text the step has the learner type in.
-    const escape = (e: KeyboardEvent) =>
-      e.key === "Escape" &&
-      !e.defaultPrevented &&
-      !e.isComposing &&
-      !(e.target as HTMLElement | null)?.closest?.(
-        "input, textarea, [contenteditable='true']",
-      ) &&
-      onEscape();
-    window.addEventListener("keydown", escape);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
-      window.removeEventListener("keydown", escape);
     };
-  }, [card, onEscape]);
+  }, [card]);
+  // A layer: an Esc nothing else took (completion, find, a menu, the IME
+  // are theirs), nor one in a text the step has the learner type in.
+  useKeyScope(true, {
+    close: onEscape,
+    escapeFrom: (target) =>
+      !target?.closest("input, textarea, [contenteditable='true']"),
+  });
   return { view, cardSize };
 }
 
@@ -129,6 +126,11 @@ function useTourView(
  * hole and the card glide to the next part together. `open` leaves the
  * window undimmed (a step that sends the learner elsewhere).
  */
+/** The lit part's box and the one the card keeps clear of beside it. */
+function useTargetBoxes(target: string | null, beside: string | null) {
+  return [useTargetBox(target), useTargetBox(beside)] as const;
+}
+
 export function TourLayer({
   target,
   beside,
@@ -147,12 +149,13 @@ export function TourLayer({
   onEscape: () => void;
   children: ReactNode;
 }) {
-  const box = useTargetBox(target);
-  const besideBox = useTargetBox(beside ?? null);
+  const [box, besideBox] = useTargetBoxes(target, beside ?? null);
   const card = useRef<HTMLDivElement>(null);
   const path = useRef<SVGPathElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   const { view, cardSize } = useTourView(card, onEscape);
+  // Ended, it fades out as it faded in (OnboardingLayers keeps it).
+  const presence = usePresenceProps<HTMLDivElement>();
 
   // The ring round the part the step is about, and only it; what that part
   // opened (the sidebar) stays undimmed beside it, cut back where the two
@@ -201,7 +204,7 @@ export function TourLayer({
   );
 
   return (
-    <div className="tour-layer">
+    <div className="tour-layer" {...presence}>
       {/* Kept while open, hidden: mounted again it would wait for the next
           draw to dim anything. */}
       <svg

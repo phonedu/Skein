@@ -56,6 +56,7 @@ it("lists a plugin's page once when a command of the same name opens it", () => 
         origin: "dev",
         granted: [],
         manifest,
+        // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
       } as unknown as PluginRecord,
     ],
   });

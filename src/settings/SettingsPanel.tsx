@@ -70,7 +70,7 @@ const SEARCHED_SUBPAGES: [Subpage, Category][] = [
 /** The Extensions tabs the search reads, each as a page of its own, where
  *  the page has them. */
 const searchedTabs = (): ExtensionsTab[] =>
-  extensionsTabs().filter((tab) => tab === "themes");
+  extensionsTabs().filter((tab) => tab === tab);
 
 /** A searchable page's key: "editor", "editor/themes",
  *  "extensions/tab:themes". */
@@ -180,9 +180,7 @@ export function SettingsPanel({
       </SettingsIndexing.Provider>
     );
   };
-  const tabTitles: Partial<Record<ExtensionsTab, string>> = {
-    themes: t.extensionsTabThemes,
-  };
+  const tabTitles: Partial<Record<ExtensionsTab, string>> = {};
 
   const renderSubpage = (s: Subpage) =>
     s === "about" ? (

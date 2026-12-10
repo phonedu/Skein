@@ -12,7 +12,6 @@ import { ShortcutsPage } from "./pages/shortcuts";
 import { ImagesPage } from "./pages/images";
 import { ExportPage } from "./pages/export";
 import { PrivacyPage } from "./pages/privacy";
-import { ProvidersPage } from "./pages/providers";
 import { MemoryPage } from "./pages/memory";
 import { ChatPage } from "./pages/chat";
 import { McpPage } from "./pages/mcp";
@@ -54,7 +53,7 @@ export function SettingsContent(props: {
     settings.textusAi ? (
       page
     ) : (
-      <p className="tx-list-note">{props.t.textusAiOffHint}</p>
+      <p className="tx-list-note">{props.t.textusAiOffPage}</p>
     );
   if (props.page.id === "general") {
     return <GeneralPage t={props.t} />;
@@ -82,9 +81,6 @@ export function SettingsContent(props: {
   }
   if (props.page.id === "privacy") {
     return <PrivacyPage t={props.t} />;
-  }
-  if (props.page.id === "providers") {
-    return ai(<ProvidersPage t={props.t} />);
   }
   if (props.page.id === "memory") {
     return ai(

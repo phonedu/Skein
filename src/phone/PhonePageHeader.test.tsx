@@ -23,6 +23,7 @@ const folder = {
   openFolder: vi.fn(),
   openFolderDialog: vi.fn(),
   closeFolder: vi.fn(),
+  // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 } as unknown as OpenFolder;
 
 const renderHeader = () => {

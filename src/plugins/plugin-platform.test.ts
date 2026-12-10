@@ -11,14 +11,18 @@ vi.mock("../platform/capabilities", () => ({
   get isIOSApp() {
     return here.ios;
   },
+  get hasTextusAi() {
+    return false;
+  },
 }));
 vi.mock("../platform/window-chrome", () => ({
   platformName: () => (here.android ? "android" : "ios"),
 }));
 
-import { runsHere } from "./plugin-platform";
+import { desktopOnly, offeredHere, runsHere } from "./plugin-platform";
 
 const withPlatforms = (...platforms: PluginManifest["platforms"][number][]) =>
+  // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
   ({ platforms }) as unknown as PluginManifest;
 
 describe("where a plugin runs", () => {
@@ -45,5 +49,26 @@ describe("where a plugin runs", () => {
     expect(runsHere(withPlatforms("desktop"))).toBe(true);
     expect(runsHere(withPlatforms("android"))).toBe(false);
     expect(runsHere(withPlatforms("ios"))).toBe(false);
+  });
+});
+
+describe("the store's computer-only mark", () => {
+  it("goes on a plugin whose platforms leave out ios and android", () => {
+    expect(desktopOnly(withPlatforms("desktop"))).toBe(true);
+    expect(desktopOnly(withPlatforms("desktop", "android"))).toBe(false);
+    expect(desktopOnly(withPlatforms("desktop", "ios"))).toBe(false);
+  });
+
+  it("offers a plugin here only when it runs here without Textus AI", () => {
+    here.android = false;
+    here.ios = true;
+    expect(offeredHere(withPlatforms("ios"), false)).toBe(true);
+    const needsAi = {
+      platforms: ["ios"],
+      needsTextusAi: true,
+      // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
+    } as unknown as PluginManifest;
+    expect(offeredHere(needsAi, false)).toBe(false);
+    expect(offeredHere(needsAi, true)).toBe(true);
   });
 });

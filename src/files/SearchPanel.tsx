@@ -6,11 +6,10 @@ import { useSettings } from "../prefs/SettingsContext";
 import { FileIcon } from "../engine/controls/file-icons";
 import { basename } from "../utils/path";
 import { FileSearch } from "./FileSearch";
+import type { SearchHitPlace } from "./tree-shared";
 import "./FileTree.css";
 import "./search-panel.css";
-
-/** How long typing pauses before the documents are read for the text. */
-const TEXT_DELAY_MS = 250;
+import { FOLDER_SEARCH_REST_MS } from "../utils/timing";
 
 interface TextHit {
   path: string;
@@ -46,7 +45,7 @@ export function SearchPanel({
   front,
 }: {
   root: string;
-  onOpen: (path: string, line?: number) => void;
+  onOpen: (path: string, at?: SearchHitPlace) => void;
   focusRequest: boolean;
   onFocusHandled: () => void;
   /** The document in front, whose headings are searched too. */
@@ -102,7 +101,7 @@ function useTextSearch(root: string, query: string): TextState {
             tooBroad: isError(err, "tooBroad"),
           }),
       );
-    }, TEXT_DELAY_MS);
+    }, FOLDER_SEARCH_REST_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -137,7 +136,7 @@ function TextMatches({
 }: {
   root: string;
   query: string;
-  onOpen: (path: string, line?: number) => void;
+  onOpen: (path: string, at?: SearchHitPlace) => void;
 }) {
   const { t } = useSettings();
   const state = useTextSearch(root, query);
@@ -145,8 +144,11 @@ function TextMatches({
   const groups = useMemo(() => {
     const byPath = new Map<string, TextHit[]>();
     if (state.kind === "ready")
-      for (const hit of state.hits)
-        byPath.set(hit.path, [...(byPath.get(hit.path) ?? []), hit]);
+      for (const hit of state.hits) {
+        const group = byPath.get(hit.path);
+        if (group) group.push(hit);
+        else byPath.set(hit.path, [hit]);
+      }
     return [...byPath.values()];
   }, [state]);
   // Marked with what they were found for, not what is typed since.
@@ -188,7 +190,9 @@ function TextMatches({
               type="button"
               className="tree-row search-text-line"
               // Search counts lines from 1, a place from 0.
-              onClick={() => onOpen(hit.path, hit.line - 1)}
+              onClick={() =>
+                onOpen(hit.path, { line: hit.line - 1, found: needle })
+              }
             >
               <span className="tx-truncate search-text-snippet">
                 {marked(hit.text, needle)}

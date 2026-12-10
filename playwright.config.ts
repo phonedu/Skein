@@ -7,29 +7,22 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const port = Number(process.env.PLAYWRIGHT_PORT) || 1430;
 
-// The frame claims' own checks go with the frame flows (@perf).
-const ignored = process.env.TEXTUS_PERF
-  ? ["shots/**"]
-  : ["shots/**", "frames/claims.spec.ts"];
+// Screenshot generators run on their own; measurements (benchmarks and
+// stopwatch flows) are in bench/, with playwright.bench.config.ts.
+const ignored = ["shots/**"];
 
 export default defineConfig({
   testDir: "./e2e",
-  // Screenshot generators run on their own.
-  testIgnore: ["shots/**"],
-  // Stopwatch tests (@perf: frame budgets, frame-by-frame slides) depend on
-  // the machine's load: they run with `npm run test:perf`, never in CI.
-  grepInvert: process.env.TEXTUS_PERF ? undefined : /@perf/,
-  grep: process.env.TEXTUS_PERF ? /@perf/ : undefined,
+  testIgnore: ignored,
   timeout: 30_000,
   // Tests share nothing, so tests rather than files spread over workers and
   // shards, which keeps the shards even.
   fullyParallel: true,
   // Four locally: the whole run in minutes; CI's runners take two.
   workers: process.env.CI ? 2 : 4,
-  // On CI a test that passes only on its retry is listed apart (flaky, a
-  // warning on the pull request by the github reporter) without blocking
-  // a merge; locally a failure is a failure.
-  retries: process.env.CI ? 1 : 0,
+  // No retries, on CI either: a test that fails once is a bug, in the test
+  // or in the app.
+  retries: 0,
   reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: {
     baseURL: `http://localhost:${port}`,
@@ -38,7 +31,7 @@ export default defineConfig({
     locale: "zh-CN",
     timezoneId: "Asia/Shanghai",
     colorScheme: "light",
-    // A failed attempt on CI leaves its trace, a retry that passed too.
+    // A failure on CI leaves its trace.
     trace: process.env.CI ? "retain-on-failure" : "off",
   },
   projects: [
@@ -51,7 +44,7 @@ export default defineConfig({
       },
     },
     // The same flows in Playwright's WebKit, with E2E_WEBKIT=1 (CI's
-    // e2e-webkit job sets it on every pull request). The width sweep and
+    // e2e webkit shards set it on every pull request). The width sweep and
     // the accessibility scan there only in the full suite (E2E_FULL=1):
     // Chromium runs them on every pull request.
     ...(process.env.E2E_WEBKIT

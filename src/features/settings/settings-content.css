@@ -257,6 +257,16 @@
   padding-block: calc(8px * var(--chrome-scale, 1));
 }
 
+/* The providers page is its own panel (providers-page.css): the group body
+   around it, and the bodies of the panels inside it, step aside. */
+.settings-dialog-content .settings-group-body:has(> .providers-page),
+.settings-dialog-content .providers-page .settings-group-body {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding-block: 0;
+}
+
 .settings-page-group {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { currentHeading } from "./outline-current";
+import { standIn } from "../utils/stand-in";
 
 /** A tab's editor as tabElement finds it, its headings placed by `tops`. */
 function editor(tops: (number | null)[]) {
@@ -25,8 +26,7 @@ function editor(tops: (number | null)[]) {
     const h = document.createElement("h2");
     h.textContent = `Heading ${i}`;
     // null: folded away, no place on screen.
-    h.getClientRects = () =>
-      (top === null ? [] : [{}]) as unknown as DOMRectList;
+    h.getClientRects = () => standIn<DOMRectList>(top === null ? [] : [{}]);
     h.getBoundingClientRect = () => ({ top: top ?? 0 }) as DOMRect;
     root.append(h);
   });
@@ -50,6 +50,32 @@ describe("the section being read", () => {
   it("skips a heading folded out of sight", () => {
     editor([-200, null, 10]);
     expect(currentHeading("tab-1")).toBe(2);
+  });
+
+  it("is the same as reading every heading, with folds anywhere", () => {
+    for (let seed = 1; seed < 200; seed++) {
+      let n = seed;
+      const next = () => (n = (n * 16807) % 2147483647);
+      const tops = Array.from({ length: 1 + (seed % 40) }, (_, i) =>
+        next() % 4 === 0 ? null : i * 50 - 600,
+      );
+      editor(tops);
+      const shown = tops.flatMap((top, i) =>
+        top !== null && top <= 80 ? [i] : [],
+      );
+      expect(currentHeading("tab-1")).toBe(shown.at(-1) ?? -1);
+    }
+  });
+
+  it("reads a few of 3,000 headings' places, not each", () => {
+    editor(Array.from({ length: 3000 }, (_, i) => i * 40 - 100_000));
+    let read = 0;
+    for (const h of document.querySelectorAll("h2")) {
+      const rect = h.getBoundingClientRect;
+      h.getBoundingClientRect = () => (read++, rect());
+    }
+    expect(currentHeading("tab-1")).toBe(2502);
+    expect(read).toBeLessThan(40);
   });
 
   it("is -1 when the tab has no editor", () => {

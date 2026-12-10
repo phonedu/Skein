@@ -48,6 +48,8 @@ export interface SettingsPageProps {
   fixedShortcuts: FixedShortcutGroup[];
   /** The commands plugins add, whose keys can be set. */
   pluginCommands: ShortcutCommand[];
+  /** About, opened by Check for Updates: it checks at once. */
+  checkUpdates?: boolean;
   /** Rendered for the settings search to read, not to be shown: a page
    *  with tabs leaves them out, as the search reads each on its own. */
   indexing?: boolean;

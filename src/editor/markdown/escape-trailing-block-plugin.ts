@@ -4,7 +4,7 @@ import { liftTarget } from "@milkdown/kit/prose/transform";
 import { $prose } from "@milkdown/kit/utils";
 import { isInTable, selectedRect } from "@milkdown/kit/prose/tables";
 import { stateWithLiveSelection } from "../live-selection";
-import { isImeKeyEvent } from "../keys/ime";
+import { isImeKey } from "../../utils/ime";
 import type { Node, ResolvedPos } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
@@ -146,7 +146,7 @@ export function createEscapeTrailingBlockPlugin() {
     },
     props: {
       handleKeyDown(view, event) {
-        if (isImeKeyEvent(view, event)) return false;
+        if (isImeKey(event, view)) return false;
         // Modified arrows navigate/select; they must never insert paragraphs.
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
           return false;
@@ -194,31 +194,49 @@ export function createEscapeTrailingBlockPlugin() {
   });
 }
 
+/** Which way an arrow key leaves a table's end, and the edge it leaves by. */
+const TABLE_EDGE_KEYS: Record<
+  string,
+  { back: boolean; dir: "up" | "down" | "left" | "right" }
+> = {
+  ArrowUp: { back: true, dir: "up" },
+  ArrowLeft: { back: true, dir: "left" },
+  ArrowDown: { back: false, dir: "down" },
+  ArrowRight: { back: false, dir: "right" },
+};
+
 /**
- * Up off a table's first row, or down off its last, where the table starts
- * or ends the document: a new paragraph there. prosemirror-tables would put
- * the caret back in a cell, so this is registered ahead of it.
+ * Up off a table's first row, or Left at its first cell's start, where the
+ * table starts the document; Down off its last row or Right at its last
+ * cell's end, where it ends it: a new paragraph there. prosemirror-tables
+ * would put the caret back in a cell (Left went round to the last one),
+ * so this is registered ahead of it.
  */
 export function createTableEdgeArrowPlugin() {
   return new Plugin({
     props: {
       handleKeyDown(view, event) {
-        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
-        if (isImeKeyEvent(view, event)) return false;
+        const key = TABLE_EDGE_KEYS[event.key];
+        if (!key) return false;
+        if (isImeKey(event, view)) return false;
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
           return false;
         const state = stateWithLiveSelection(view);
         const { $from, empty } = state.selection;
         if (!empty || !isInTable(state)) return false;
         const rect = selectedRect(state);
-        if (event.key === "ArrowUp") {
+        // Sideways only from the corner cell: elsewhere it is the next cell.
+        const sideways = key.dir === "left" || key.dir === "right";
+        if (key.back) {
           if (rect.top !== 0 || !isFirstTopLevelNode($from)) return false;
-          if (!view.endOfTextblock("up")) return false;
+          if (sideways && rect.left !== 0) return false;
+          if (!view.endOfTextblock(key.dir)) return false;
           return escapeBeforeFirstNode(view);
         }
         if (rect.bottom !== rect.map.height) return false;
+        if (sideways && rect.right !== rect.map.width) return false;
         if (!isLastTopLevelNode($from, state.doc)) return false;
-        if (!view.endOfTextblock("down")) return false;
+        if (!view.endOfTextblock(key.dir)) return false;
         return escapeAfterLastNode(view);
       },
     },

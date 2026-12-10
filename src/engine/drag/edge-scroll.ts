@@ -1,9 +1,10 @@
 import { scaledPx } from "../tokens/chrome-scale";
+import { ownerOf } from "../scroll/owners";
 
 /** How near a scroller's top or bottom edge the pointer starts it
  *  scrolling, in pixels, and the fastest it goes, in pixels a 60 Hz frame. */
-const EDGE = 36;
-const MAX_STEP = 40;
+export const EDGE = 36;
+export const MAX_STEP = 40;
 
 /**
  * Pixels a frame a pointer at `y` asks the scroller to move: more the
@@ -19,11 +20,21 @@ export function edgeStep(y: number, top: number, bottom: number): number {
   return 0;
 }
 
+/** Moves `el` by `by` along `axis`: a document's page through its scroll
+ *  owner, the one writer of its position; any other scroller (a list, the
+ *  file tree, a wide table sideways) itself. */
+function scrollAlong(el: HTMLElement, axis: "x" | "y", by: number): void {
+  const owner = axis === "y" ? ownerOf(el) : null;
+  if (owner?.scroller === el) owner.moveBy(by);
+  else if (axis === "y") el.scrollTop += by;
+  else el.scrollLeft += by;
+}
+
 /** edgeStep's pace is per frame at 60 Hz; the scroll goes by time, so a
  *  120 Hz screen moves as fast as a 60 Hz one. A late frame moves no more
  *  than LONGEST_GAP_MS's worth. */
 const FRAME_MS = 1000 / 60;
-const LONGEST_GAP_MS = 50;
+export const LONGEST_GAP_MS = 50;
 
 /**
  * Something dragged near a scroller's top or bottom (a selection, a block,
@@ -31,37 +42,44 @@ const LONGEST_GAP_MS = 50;
  * the pointer rests there. `step` follows each frame, scrolled or not, told
  * whether the pointer is in the edge band. With `topUp`, what the web view
  * scrolled by itself since the last frame counts towards the pace, so a
- * view that scrolls on its own while selecting isn't scrolled twice.
+ * view that scrolls on its own while selecting isn't scrolled twice. With
+ * axis `x`, `at` takes the pointer's x and the scroller moves sideways at
+ * its left and right edges.
  */
 export function edgeScroll(
   scroller: () => HTMLElement | null,
   step: (rect: DOMRect | undefined, atEdge: boolean) => void,
-  { topUp = false }: { topUp?: boolean } = {},
+  { topUp = false, axis = "y" }: { topUp?: boolean; axis?: "x" | "y" } = {},
 ): { at: (y: number) => void; flush: () => void; stop: () => void } {
   let y = 0;
   let frame = 0;
   let then = 0;
   let carry = 0;
   let lastTop = 0;
+  const key = axis === "x" ? "scrollLeft" : "scrollTop";
   const run = (now: number) => {
     frame = 0;
     const el = scroller();
     const rect = el?.getBoundingClientRect();
-    const pace = rect ? edgeStep(y, rect.top, rect.bottom) : 0;
+    const pace = !rect
+      ? 0
+      : axis === "x"
+        ? edgeStep(y, rect.left, rect.right)
+        : edgeStep(y, rect.top, rect.bottom);
     if (el && pace) {
       const gap = then ? Math.min(now - then, LONGEST_GAP_MS) : FRAME_MS;
       let want = (pace * gap) / FRAME_MS + carry;
-      const own = el.scrollTop - lastTop;
+      const own = el[key] - lastTop;
       if (topUp && Math.sign(own) === Math.sign(pace)) want -= own;
       const whole = Math.sign(want) === Math.sign(pace) ? Math.trunc(want) : 0;
       carry = whole || Math.sign(want) === Math.sign(pace) ? want - whole : 0;
-      if (whole) el.scrollTop += whole;
+      if (whole) scrollAlong(el, axis, whole);
       then = now;
     } else {
       then = 0;
       carry = 0;
     }
-    if (el) lastTop = el.scrollTop;
+    if (el) lastTop = el[key];
     step(rect, pace !== 0);
     if (pace) frame = requestAnimationFrame(run);
   };
@@ -69,7 +87,7 @@ export function edgeScroll(
     at(next) {
       y = next;
       if (frame) return;
-      lastTop = scroller()?.scrollTop ?? 0;
+      lastTop = scroller()?.[key] ?? 0;
       frame = requestAnimationFrame(run);
     },
     /** A frame still waiting runs now (the button let go before it). */

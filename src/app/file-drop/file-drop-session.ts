@@ -13,6 +13,9 @@ import {
   type DropTarget,
 } from "../../engine/layout/drop-zones";
 import { paneOf, shownIsland, windowLayout } from "../../engine/layout/store";
+import { paneById } from "../../engine/layout/tree";
+import { dwellAgain, entryDwell } from "../../engine/drag/drop-intent";
+import { anchorAt } from "../../engine/layout/drop-slot";
 import { setIncomingTab } from "../../engine/controls/tabs/incoming-tab";
 import { fs } from "../../platform/ipc";
 import { basename } from "../../utils/path";
@@ -40,6 +43,8 @@ export interface FileDropWiring {
     fromSystem: boolean,
   ): Promise<void>;
   openFolder(path: string): void;
+  /** The tab `path` is already open in, in this window; null if none. */
+  tabOf(path: string): string | null;
   /** Where the folder's links resolve; null with no folder open. */
   linkRoot(): string | null;
   hints(): { image: string; link: string };
@@ -55,11 +60,18 @@ interface Planned {
   own: boolean;
 }
 
+/** Where in island `pane`'s row a tab opening there stands: slot `index`
+ *  among all its tabs, or none from the body (at the end; a tab already
+ *  there stays where it is). */
+interface Slot {
+  pane: string;
+  index?: number;
+}
+
 /** Where (x, y) is: a tab row (opens in that island), a document's edge
  *  (split, by a file's narrow bands) or its body; null off the documents.
- *  `held`: the place aimed at until now. `slot`: where in which
- *  row a tab opening there would stand - under the pointer on the row,
- *  at its end from the body - when the island has a row. */
+ *  `held`: the place aimed at until now. `slot`: where in which row a tab
+ *  opening there would stand, when the island has a row. */
 function placeAt(
   x: number,
   y: number,
@@ -68,7 +80,7 @@ function placeAt(
 ): {
   place: DropPlace;
   target: DropTarget;
-  slot: { pane: string; x: number } | null;
+  slot: Slot | null;
 } | null {
   const bar = barDropAt(x, y, "", geometry);
   const front = bar && shownIsland(bar.pane)?.front;
@@ -76,18 +88,14 @@ function placeAt(
     return {
       place: "bar",
       target: { zone: "center", tabId: front, rect: bar.rect },
-      slot: { pane: bar.pane, x },
+      slot: { pane: bar.pane, index: bar.index },
     };
   const target = dropTargetAt(x, y, geometry, "file", held);
   if (!target) return null;
   if (target.zone !== "center") return { place: "edge", target, slot: null };
   const pane = paneOf(windowLayout(), target.tabId);
   const row = geometry.bars.find((b) => b.pane === pane)?.row;
-  return {
-    place: "body",
-    target,
-    slot: row && pane ? { pane, x: row.right } : null,
-  };
+  return { place: "body", target, slot: row && pane ? { pane } : null };
 }
 
 /**
@@ -102,6 +110,10 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
   /** The place the drag aims at, held a little past its line
    *  (dropTargetAt), so the drop lands where the last move showed. */
   let aimed: DropTarget | null = null;
+  /** The slot in a row the last move showed a room (or a tab seated) at:
+   *  the drop opens there, whatever the window did since (the sidebar
+   *  toggled, its slide still running) - never a slot read anew. */
+  let shownSlot: Slot | null = null;
   /** Pictures' sizes, read from their files once a drag; null: unknown. */
   const sizes = new Map<string, Size | null>();
   let last: {
@@ -111,9 +123,12 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
     shift: boolean;
   } | null = null;
   /** The pointer has been on a document since it came onto them: until
-   *  then the edge it crossed to get there shows nothing. Passing over it,
-   *  the islands made room and took it back, a flash in each. */
+   *  then the edge it crossed to get there waits for the pointer to rest on
+   *  it (entryDwell). Passing over it, the islands made room and took it
+   *  back, a flash in each. */
   let inside = false;
+  const entry = entryDwell();
+  let cancelRest = () => {};
 
   const plan = (
     files: readonly DraggedFile[],
@@ -121,9 +136,29 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
     y: number,
     shift: boolean,
   ) => {
+    // Read afresh while the islands show no room for the drop: the
+    // window may have changed under the drag (the sidebar toggled, a
+    // resize). Held while they do, so the room never moves the target.
+    if (!arrival.previewing()) geometry = null;
     geometry ??= dropGeometry();
+    const lead = files.find((file) => !file.isDir);
+    const openTab = (lead && wiring.tabOf(lead.path)) ?? "";
     let at = placeAt(x, y, geometry, aimed);
-    if (at?.place === "edge" && !inside) at = null;
+    cancelRest();
+    if (at?.place === "edge" && !inside) {
+      const { target } = at;
+      const rest = entry.settle(
+        `${target.whole ? "whole" : target.tabId}:${target.zone}`,
+        x,
+        y,
+      );
+      if (rest.again !== undefined) {
+        cancelRest = dwellAgain(() => {
+          if (last) drop.over(last.files, last.x, last.y, last.shift);
+        }, rest.again);
+        at = null;
+      }
+    } else entry.reset();
     inside = !!at;
     aimed = at?.place === "bar" ? null : (at?.target ?? null);
     if (!at) return null;
@@ -150,7 +185,7 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
       });
       return { file, kind, action, own };
     });
-    return { ...at, planned };
+    return { ...at, planned, openTab: openTab || null };
   };
 
   const sizeOf = (path: string): Size | null => {
@@ -183,8 +218,11 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
   };
 
   const reset = () => {
+    cancelRest();
+    entry.reset();
     geometry = null;
     aimed = null;
+    shownSlot = null;
     last = null;
     inside = false;
     sizes.clear();
@@ -193,6 +231,7 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
   const drop: DocumentDrop = {
     over(files, x, y, shift) {
       last = { files, x, y, shift };
+      shownSlot = null;
       const now = plan(files, x, y, shift);
       if (!now) {
         clearAll();
@@ -207,16 +246,35 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
         if (fileRooms()?.show(tab, x, y, going.map(roomFor))) return true;
       }
       fileRooms()?.clear();
-      const opening = now.planned.find((p) => p.action === "open");
-      // Opening in the island: a tab's room in its row, the document
-      // still showing; on an edge, the islands make room. A folder alone
-      // opens in the sidebar: no room for it here.
-      if (opening && now.slot) {
+      const opening = now.planned.filter((p) => p.action === "open");
+      // Opening in the island: their places in the row, the document still
+      // showing - one file already open moved to its place, else a room
+      // for each, the tabs that move faded where they are; on an edge, the
+      // islands make room. A folder alone opens in the sidebar: no room for
+      // it here.
+      const { slot, openTab } = now;
+      const tabs = opening.map((p) => wiring.tabOf(p.file.path));
+      const seated =
+        opening.length === 1 && tabs[0] === openTab ? openTab : null;
+      if (slot && seated) {
+        setIncomingTab(null);
+        arrival.seat(seated, slot.pane, slot.index);
+        shownSlot = slot;
+      } else if (slot && opening.length) {
+        shownSlot = slot;
         arrival.clear();
-        setIncomingTab({ ...now.slot, title: basename(opening.file.path) });
+        arrival.fade(tabs.filter((id): id is string => !!id));
+        setIncomingTab({
+          pane: slot.pane,
+          index:
+            slot.index ??
+            paneById(windowLayout().root, slot.pane)?.tabs.length ??
+            0,
+          titles: opening.map((p) => basename(p.file.path)),
+        });
       } else {
         setIncomingTab(null);
-        if (opening) arrival.show(x, y, now.target);
+        if (opening.length) arrival.show(x, y, now.target);
         else arrival.clear();
       }
       return true;
@@ -239,6 +297,9 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
         now.planned.filter((p) => p.action === action);
       const going = of("insert");
       const opening = of("open");
+      // The slot its row showed, where that row is still the one let go on.
+      const slot =
+        shownSlot && now.slot?.pane === shownSlot.pane ? shownSlot : now.slot;
       const where = {
         tabId: now.target.tabId,
         x,
@@ -249,11 +310,26 @@ export function fileDropOnDocuments(wiring: FileDropWiring): DocumentDrop {
       const target = opening.length
         ? (arrival.take(x, y, now.target) ?? now.target)
         : (arrival.clear(), now.target);
-      // One after another: the tabs keep the order dropped, and only the
-      // first may take an untouched draft's place.
+      // One after another, only the first taking an untouched draft's
+      // place. Onto a row, the last first, each right after the same tab,
+      // so they stand in the order dropped where the slot was shown
+      // (drop-slot.ts), whichever were open already and where.
       const open = async (planned: Planned[]) => {
-        for (const [i, { file }] of planned.entries())
-          await wiring.open(file.path, target, i === 0, !!file.fromSystem);
+        const row = slot && paneById(windowLayout().root, slot.pane)?.tabs;
+        if (slot?.index === undefined || !row) {
+          for (const [i, { file }] of planned.entries())
+            await wiring.open(file.path, target, i === 0, !!file.fromSystem);
+          return;
+        }
+        const moving = planned.flatMap((p) => wiring.tabOf(p.file.path) ?? []);
+        const after = anchorAt(row, slot.index, moving);
+        for (const [i, { file }] of [...planned.entries()].reverse())
+          await wiring.open(
+            file.path,
+            { ...target, after },
+            i === 0,
+            !!file.fromSystem,
+          );
       };
       for (const { file } of of("folder")) wiring.openFolder(file.path);
       if (!going.length) {

@@ -33,6 +33,8 @@ import {
 } from "../storage/pending-writes";
 import { keepInList, resetUiStateForTests } from "../storage/ui-state";
 import { installTestLocalStorage } from "../dev/test-local-storage";
+import { motionAllowed } from "../engine/motion/motion";
+import { standIn } from "../utils/stand-in";
 
 // The file-backed path, run when Rust booted the window with a snapshot.
 
@@ -59,8 +61,14 @@ vi.mock("../platform/events", () => ({
   },
 }));
 
+// jsdom moves nothing; one test lets the window's cross-fade run.
+vi.mock("../engine/motion/motion", async (actual) => {
+  const real = await actual<typeof import("../engine/motion/motion")>();
+  return { ...real, motionAllowed: vi.fn(real.motionAllowed) };
+});
+
 function boot(settings: Record<string, unknown>, extra: object = {}) {
-  (window as unknown as { __BOOT__: unknown }).__BOOT__ = {
+  window.__BOOT__ = {
     settings,
     rev: 3,
     uiState: {},
@@ -108,7 +116,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  delete (window as unknown as { __BOOT__?: unknown }).__BOOT__;
+  delete window.__BOOT__;
 });
 
 describe("file-backed settings", () => {
@@ -394,6 +402,148 @@ describe("files dropped on the file tree", () => {
       normaliseSettings({ confirmTreeTrash: false }).confirmTreeTrash,
     ).toBe(false);
   });
+
+  it("lists dot names in the tree only when the user turned it on", () => {
+    expect(normaliseSettings({}).showHiddenFiles).toBe(false);
+    expect(normaliseSettings({ showHiddenFiles: true }).showHiddenFiles).toBe(
+      true,
+    );
+  });
+});
+
+describe("a theme, light or dark, picked", () => {
+  it("lands behind the browser's picture of the old look, all at once inside the fade", () => {
+    boot({ theme: "light", languageChosen: true });
+    let picture = () => {};
+    const start = vi.fn((update?: unknown) => {
+      picture = update as () => void;
+      return standIn<ViewTransition>({
+        ready: Promise.resolve(),
+        updateCallbackDone: Promise.resolve(),
+        finished: Promise.resolve(),
+        skipTransition: () => {},
+      });
+    });
+    document.startViewTransition = start as never;
+    vi.mocked(motionAllowed).mockReturnValue(true);
+    try {
+      render(
+        <SettingsProvider>
+          <AppearanceSync />
+          <Probe />
+        </SettingsProvider>,
+      );
+      const root = document.documentElement;
+      expect(root.getAttribute("data-theme")).toBe("light");
+      act(() => lastSet({ theme: "dark" }));
+      // Still the old look while the browser pictures it...
+      expect(root.getAttribute("data-theme")).toBe("light");
+      // ...and the new one, effects and all, by the time its callback
+      // returns: the fade's second picture is the page then.
+      picture();
+      expect(root.getAttribute("data-theme")).toBe("dark");
+      expect(screen.getByTestId("probe").textContent).toMatch(/^dark\|/);
+      // Any other setting is no change of look.
+      act(() => lastSet({ zoom: 1.1 }));
+      expect(start).toHaveBeenCalledOnce();
+    } finally {
+      vi.mocked(motionAllowed).mockReset();
+      delete (document as { startViewTransition?: unknown })
+        .startViewTransition;
+      document.documentElement.removeAttribute("data-theme");
+    }
+  });
+});
+
+describe("picks made faster than the fade draws them", () => {
+  // Every fade the window asks for, its picture (the update callback) taken
+  // only when a test says: the browser takes it a frame or more later.
+  let pictures: (() => void)[] = [];
+  beforeEach(() => {
+    pictures = [];
+    document.startViewTransition = ((update: () => void) => {
+      pictures.push(() => act(update));
+      return standIn<ViewTransition>({
+        ready: Promise.resolve(),
+        updateCallbackDone: Promise.resolve(),
+        finished: Promise.resolve(),
+        skipTransition: () => {},
+      });
+    }) as never;
+    vi.mocked(motionAllowed).mockReturnValue(true);
+    boot({ theme: "light", languageChosen: true });
+    render(
+      <SettingsProvider>
+        <AppearanceSync />
+        <Probe />
+      </SettingsProvider>,
+    );
+  });
+  afterEach(() => {
+    for (const picture of pictures) picture();
+    vi.mocked(motionAllowed).mockReset();
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    document.documentElement.removeAttribute("data-theme");
+  });
+  const shows = () => screen.getByTestId("probe").textContent!.split("|")[0];
+
+  it("ends on the last of light, dark, system, dark: the arrows pressed quickly", () => {
+    act(() => lastSet({ theme: "dark" }));
+    pictures[0]();
+    act(() => lastSet({ theme: "system" }));
+    // The window still shows dark while system waits for its picture: dark
+    // again is still a change of look, after system's, not before it.
+    act(() => lastSet({ theme: "dark" }));
+    pictures[1]();
+    expect(shows()).toBe("dark");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("ends on a pick back to the look shown before the first was drawn", () => {
+    act(() => lastSet({ theme: "dark" }));
+    act(() => lastSet({ theme: "light" }));
+    pictures[0]();
+    expect(shows()).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("ends on the second of two themes picked from the list quickly", () => {
+    const other = BUILTIN_CONTENT_THEMES.find((t) => t.id !== "default")!;
+    act(() => lastSet({ themeId: other.id }));
+    act(() => lastSet({ themeId: "default" }));
+    pictures[0]();
+    expect(document.documentElement.dataset.themeId).toBe("default");
+  });
+
+  it("ends on the pick made after motion was turned off mid-fade", () => {
+    act(() => lastSet({ theme: "dark" }));
+    vi.mocked(motionAllowed).mockReturnValue(false);
+    act(() => lastSet({ theme: "system" }));
+    pictures[0]();
+    expect(shows()).toBe("system");
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  });
+
+  // This window's own write confirmed, so the store takes the other's.
+  const confirmed = () => act(async () => {});
+
+  it("ends on another window's pick that came after this one's", async () => {
+    act(() => lastSet({ theme: "dark" }));
+    await confirmed();
+    remote({ theme: "light" }, 10);
+    pictures[0]();
+    expect(shows()).toBe("light");
+  });
+
+  it("keeps a setting changed while a pick waits, in the order made", async () => {
+    act(() => lastSet({ theme: "dark" }));
+    act(() => lastSet({ zoom: 1.5 }));
+    await confirmed();
+    remote({ theme: "light", zoom: 2 }, 10);
+    pictures[0]();
+    // The other window's whole set came last; zoom is this window's own.
+    expect(screen.getByTestId("probe").textContent).toMatch(/^light\|1\.5\|/);
+  });
 });
 
 describe("interface text size", () => {
@@ -426,8 +576,8 @@ describe("interface text size", () => {
   });
 
   it("takes the system's text size's step where there is one, until a size is picked", () => {
-    const bridge = window as { TextusAndroid?: unknown };
-    bridge.TextusAndroid = { fontScale: () => 2, setAppearance: () => {} };
+    const told = window as { __textusNative?: unknown };
+    told.__textusNative = { fontScale: 2 };
     try {
       boot({ languageChosen: true });
       render(
@@ -441,7 +591,7 @@ describe("interface text size", () => {
       act(() => lastSet({ uiSizeFollowsSystem: false, uiTextScale: 0.85 }));
       expect(root.dataset.uiSize).toBe("small");
     } finally {
-      delete bridge.TextusAndroid;
+      delete told.__textusNative;
     }
   });
 

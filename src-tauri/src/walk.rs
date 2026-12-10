@@ -20,6 +20,28 @@ pub(crate) const SKIPPED_DIRS: &[&str] = &[
     ".venv",
 ];
 
+/// Whether a folder named `name` is one no walk enters: hidden, or one of
+/// SKIPPED_DIRS.
+pub(crate) fn skipped_dir(name: &str) -> bool {
+    name.starts_with('.') || SKIPPED_DIRS.contains(&name)
+}
+
+/// Whether a change at `rel` (from a walked folder's root) leaves every
+/// list of the folder's files as it was: it is in a folder no walk enters,
+/// or is a hidden file. An ignore file still counts: it decides what the
+/// walk keeps.
+pub(crate) fn outside_every_walk(rel: &Path) -> bool {
+    let names: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let Some((last, dirs)) = names.split_last() else {
+        return false;
+    };
+    dirs.iter().any(|d| skipped_dir(d))
+        || (last.starts_with('.') && !matches!(last.as_str(), ".gitignore" | ".ignore"))
+}
+
 /// Where the walk stops; each limit marks it `truncated`. A folder of writing is
 /// far below them all, and the time budget holds on a slow network drive.
 pub(crate) struct Limits {
@@ -40,7 +62,7 @@ pub(crate) const LIMITS: Limits = Limits {
 };
 
 /// One file the walk found.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub(crate) struct WalkedFile {
     pub path: PathBuf,
     /// From the walked folder, `/`-separated.
@@ -81,6 +103,9 @@ pub(crate) fn walk(root: &Path, limits: &Limits, keep: impl Fn(&Path) -> bool + 
                     return WalkState::Quit;
                 }
                 let path = entry.path();
+                if entry.file_type().is_some_and(|t| t.is_dir()) {
+                    io::round_trip();
+                }
                 if !entry.file_type().is_some_and(|t| t.is_file()) || !keep(path) {
                     return WalkState::Continue;
                 }
@@ -114,39 +139,24 @@ pub(crate) fn walk(root: &Path, limits: &Limits, keep: impl Fn(&Path) -> bool + 
     }
 }
 
+mod ignores;
+pub(crate) mod io;
+pub(crate) use ignores::Found;
+pub(crate) use ignores::{forget_all as forget_all_rules, forget_at as forget_rules_at};
+
 /// Whether an entry of `dir` is one the walk would skip as ignored: by a
 /// `.gitignore` (or `.ignore`, or Git's excludes) or as one of SKIPPED_DIRS.
 /// Hidden entries are not counted; the tree has its own switch for them.
-pub(crate) fn ignored_in(dir: &Path) -> impl Fn(&Path, bool) -> bool {
-    let kept: std::collections::HashSet<PathBuf> = WalkBuilder::new(dir)
-        .require_git(false)
-        .follow_links(false)
-        .hidden(false)
-        .max_depth(Some(1))
-        .build()
-        .flatten()
-        .map(|entry| entry.into_path())
-        .collect();
+/// `found`: the ignore files `dir`'s own listing shows.
+pub(crate) fn ignored_in(dir: &Path, found: Found) -> impl Fn(&Path, bool) -> bool {
+    let by_rules = ignores::ignored_by_rules(dir, found);
     move |path, is_dir| {
         let skipped = is_dir
             && path
                 .file_name()
                 .is_some_and(|n| SKIPPED_DIRS.contains(&n.to_string_lossy().as_ref()));
-        skipped || !kept.contains(path)
+        skipped || by_rules(path, is_dir)
     }
-}
-
-#[cfg(test)]
-fn ignored_children(dir: &Path) -> std::collections::HashSet<PathBuf> {
-    let ignored = ignored_in(dir);
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| (entry.path(), entry.file_type().is_ok_and(|t| t.is_dir())))
-        .filter(|(path, is_dir)| ignored(path, *is_dir))
-        .map(|(path, _)| path)
-        .collect()
 }
 
 /// `rel` as bytes that compare in the sidebar's tree order: folder by folder,
@@ -203,33 +213,6 @@ mod tests {
         let path = root.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, b"x").unwrap();
-    }
-
-    #[test]
-    fn names_the_ignored_and_skipped_entries_of_one_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(".gitignore"), "*.log\nout/\n").unwrap();
-        for rel in [
-            "a.md",
-            "b.log",
-            "out/x.md",
-            "node_modules/p.js",
-            ".env",
-            "sub/c.log",
-        ] {
-            touch(dir.path(), rel);
-        }
-        let mut names: Vec<String> = ignored_children(dir.path())
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["b.log", "node_modules", "out"]);
-        // A parent folder's .gitignore counts too.
-        let sub: Vec<PathBuf> = ignored_children(&dir.path().join("sub"))
-            .into_iter()
-            .collect();
-        assert_eq!(sub, [dir.path().join("sub/c.log")]);
     }
 
     fn rels(walk: &Walk) -> Vec<&str> {

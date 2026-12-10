@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isImeKeydown } from "../../utils/ime";
+import { useLayoutEffect } from "react";
 import { swipeVelocity } from "../../utils/gesture";
 import { trackDrag } from "../drag/pointer-drag";
 import { motionAllowed } from "../motion/motion";
 import { runSpring } from "../motion/spring";
+import { layerRoot } from "../tokens/layers";
+import { useKeyScope } from "../../utils/keys/useKeyScope";
 import { usePresenceProps } from "../motion/usePresence";
 import "./sheet.css";
 
@@ -30,15 +32,9 @@ export function Sheet({
 }) {
   const presence = usePresenceProps<HTMLDivElement>();
   const open = presence["data-state"] === "open";
-  // Both in the commit that shows it: a key a moment later is already its.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isImeKeydown(e)) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, open]);
+  // A layer from the commit that shows it: Escape and Android's Back close
+  // the innermost one - this sheet, not the dialog it was opened from.
+  useKeyScope(open, { close: onClose });
   // A menu takes the focus: the keyboard goes down, and nothing typed lands
   // in the document behind it.
   const sheet = useRef<HTMLDivElement>(null);
@@ -132,6 +128,6 @@ export function Sheet({
         {children}
       </div>
     </div>,
-    document.body,
+    layerRoot("sheet"),
   );
 }

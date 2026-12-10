@@ -94,7 +94,7 @@ test("hiding the AI with the last document closed shows the start page, not an e
   page,
 }) => {
   await page.addInitScript(() => {
-    (window as unknown as Record<string, unknown>).__devFs = {
+    window.__devFs = {
       "/w/a.md": "# A\n",
     };
   });
@@ -134,8 +134,9 @@ test("messages sent during a reply wait their turn; a failure holds them until t
   // The second fails: the third waits, and says why.
   await expect(queue.locator(".chat-queue-text")).toHaveText(["third"]);
   await expect(queue.locator(".inline-chat-action")).toBeVisible();
-  // Real time: long enough for a send that must not happen to show.
-  await page.waitForTimeout(500);
+  // The failed reply over and the window at rest: nothing went on.
+  await expect(page.locator(".ai-tab .agent-streaming")).toHaveCount(0);
+  await settled(page);
   await expect(turns).not.toContainText("third");
   // Going on sends it.
   await queue.locator(".inline-chat-action").click();
@@ -151,19 +152,33 @@ test("messages sent during a reply wait their turn; a failure holds them until t
   await box.press("Enter");
   await expect(queue.locator(".chat-queue-text")).toHaveText(["fourth"]);
   await expect(queue.locator(".inline-chat-action")).toBeVisible();
-  // Real time: long enough for a send that must not happen to show.
-  await page.waitForTimeout(500);
+  // The failed reply over and the window at rest: nothing went on.
+  await expect(page.locator(".ai-tab .agent-streaming")).toHaveCount(0);
+  await settled(page);
   await expect(turns).not.toContainText("fourth");
   // Going on, then two more wait behind it; one is sent now, into the
-  // reply running, and the other keeps its place.
+  // reply running, and the other keeps its place. The reply is held
+  // running meanwhile: "fourth"'s reply took a third of a second, and a
+  // slow runner's steps outlasted it and the next, so nothing was left
+  // to send now.
+  await page.evaluate(() => {
+    window.__devReplyHeld = true;
+  });
   await queue.locator(".inline-chat-action").click();
   await box.fill("one more question");
   await box.press("Enter");
   await box.fill("mind the tone");
   await box.press("Enter");
   await queue.getByRole("button", { name: "现在发: mind the tone" }).click();
+  await expect(turns).toContainText("mind the tone");
+  await expect(queue.locator(".chat-queue-text")).toHaveText([
+    "one more question",
+  ]);
+  await page.evaluate(() => {
+    window.__devReplyHeld = false;
+  });
   await expect(queue).toHaveCount(0);
-  // Sent in that order, however quickly the reply ends.
+  // Sent in that order.
   await expect(turns).toContainText(/mind the tone[\s\S]*one more question/);
 });
 
@@ -188,10 +203,8 @@ test("a message sent now that the reply can't take stops it and goes next", asyn
   await expect(page.locator(".ai-tab .agent-streaming")).toHaveCount(0);
   const cancels = await page.evaluate(
     () =>
-      (
-        (window as unknown as { __devInvokeCalls?: { cmd: string }[] })
-          .__devInvokeCalls ?? []
-      ).filter((call) => call.cmd === "ai_cancel").length,
+      (window.__devInvokeCalls ?? []).filter((call) => call.cmd === "ai_cancel")
+        .length,
   );
   expect(cancels).toBe(1);
 });
@@ -267,6 +280,8 @@ test("Zen shows the tab in use alone, and the split comes back after", async ({
   await open(page);
   await aiButton(page).click();
   await expect(islands(page)).toHaveCount(2);
+  // The AI's island in place before the document is clicked.
+  await settled(page);
   await page.locator(".ProseMirror").first().click();
   // The document's island is the one in use before Zen picks it.
   await expect(
@@ -275,8 +290,59 @@ test("Zen shows the tab in use alone, and the split comes back after", async ({
   await emit(page, "menu-toggle-zen-mode");
   await expect(islands(page)).toHaveCount(1);
   await expect(page.locator(".ai-tab:visible")).toHaveCount(0);
+  // The format bar is the sheet's top, as with tabs: no second window
+  // bar's height of blank paper over it.
+  const bar = page.locator(".format-bar:visible").first();
+  const pane = page.locator('.split-pane[data-active-tab="true"]');
+  await expect
+    .poll(
+      async () => (await bar.boundingBox())!.y - (await pane.boundingBox())!.y,
+    )
+    .toBeLessThan(2);
   await emit(page, "menu-toggle-zen-mode");
   await expect(islands(page)).toHaveCount(2);
+});
+
+test("the outline keeps the document's headings while the AI's tab is in use", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('[data-rail-id="outline"]').click();
+  const heading = page.locator(".outline-row", { hasText: "第三章" });
+  await expect(heading).toBeVisible();
+  await aiButton(page).click();
+  // A click in the conversation puts its tab in use; the outline still
+  // lists the document beside it.
+  await page.locator(".ai-tab textarea").first().click();
+  await expect(page.locator(".ai-tab textarea").first()).toBeFocused();
+  await expect(heading).toBeVisible();
+  // Its rows still go to the document's headings.
+  await heading.click();
+  await expect(page.locator(".ProseMirror:visible").first()).toBeFocused();
+});
+
+test("the sidebar put away, the document's island widens up to the AI's, which stays at the right", async ({
+  page,
+}) => {
+  await open(page);
+  await emit(page, "menu-toggle-sidebar");
+  await aiButton(page).click();
+  await expect(islands(page)).toHaveCount(2);
+  await settled(page);
+  const edges = () =>
+    islands(page).evaluateAll((all) =>
+      all.map((el) => {
+        const b = el.getBoundingClientRect();
+        return { left: b.left, right: b.right };
+      }),
+    );
+  const [, aiOpen] = await edges();
+  await emit(page, "menu-toggle-sidebar");
+  await expect(page.locator(".sidebar")).toHaveClass(/sidebar-collapsed/);
+  await settled(page);
+  const [doc, ai] = await edges();
+  expect(ai.right).toBeCloseTo(aiOpen.right, 0);
+  expect(doc.right).toBeLessThanOrEqual(ai.left);
 });
 
 test("the window's other tabs stay with the document when the AI opens", async ({
@@ -473,7 +539,7 @@ test("an unsaved document in front keeps the folder's conversation; + opens anot
     path: "/n/第三章.md",
     content: "# 第三章\n\n雨下到第三天。\n",
     savedContent: "# 第三章\n\n雨下到第三天。\n",
-    diskMtime: 1,
+    disk: { version: "v1", crlf: false, bom: false },
     sourceMode: false,
   });
   await expect(tabs(page)).toHaveText(["未命名", "第三章.md"]);
@@ -553,7 +619,7 @@ test("however many tabs, the bar keeps bare room before its controls to move the
   await page.addInitScript((names) => {
     const fs: Record<string, string> = {};
     for (const n of names) fs[`/w/${n}`] = `# ${n}\n`;
-    (window as unknown as Record<string, unknown>).__devFs = fs;
+    window.__devFs = fs;
   }, names);
   await page.setViewportSize({ width: 1200, height: 760 });
   await openApp(page);
@@ -600,12 +666,11 @@ test("with no AI signed in, the conversation asks for a sign-in, not a message",
 }) => {
   await open(page);
   await page.evaluate(() => {
-    (window as unknown as { __devInvokeResults: unknown }).__devInvokeResults =
-      {
-        codex_auth_status: { configured: false },
-        claude_auth_status: { configured: false },
-        provider_api_key_status: false,
-      };
+    window.__devInvokeResults = {
+      codex_auth_status: { configured: false },
+      claude_auth_status: { configured: false },
+      provider_api_key_status: false,
+    };
   });
   await aiButton(page).click();
   const view = page.locator(".agent-panel-view");
@@ -685,7 +750,7 @@ test.describe("on a phone", () => {
 
 async function aiFolderAsked(page: Page, settings: Record<string, unknown>) {
   await page.addInitScript(() => {
-    const w = window as unknown as Record<string, unknown>;
+    const w = window;
     w.__devFs = { "/proj/a.md": "# A\n" };
     w.__devPickFolder = "/proj";
     w.__devInvokeResults = { load_agent_workspace: null };
@@ -702,11 +767,7 @@ async function aiFolderAsked(page: Page, settings: Record<string, unknown>) {
   await page.getByRole("menuitem", { name: "记忆" }).click();
   return () =>
     page.evaluate(() => {
-      const calls = (
-        window as unknown as {
-          __devInvokeCalls?: { cmd: string; rootOverride?: unknown }[];
-        }
-      ).__devInvokeCalls;
+      const calls = window.__devInvokeCalls;
       return calls?.filter((c) => c.cmd === "load_agent_workspace").at(-1)
         ?.rootOverride;
     });
@@ -806,4 +867,40 @@ test("the composer's top edge drags its box taller", async ({ page }) => {
   await expect
     .poll(async () => (await input.boundingBox())!.height)
     .toBeLessThan(before + 10);
+});
+
+// The composer is as tall as its text, line by line, with no scrollbar
+// until it reaches its most; CJK lines too, whose boxes aren't whole pixels.
+test("the composer grows with its text and scrolls only past its most", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await openApp(page);
+  await aiButton(page).click();
+  const input = page.locator(".agent-panel-body .inline-chat-input");
+  await input.click();
+  const box = () =>
+    input.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      overflows: el.scrollHeight > el.clientHeight + 1,
+    }));
+  const empty = await box();
+  expect(empty.overflows).toBe(false);
+  await page.keyboard.type("中文一行");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("第二行");
+  const two = await box();
+  expect(two.height).toBeGreaterThan(empty.height + 10);
+  expect(two.overflows).toBe(false);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("more");
+  }
+  const full = await box();
+  expect(full.overflows).toBe(true);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await expect
+    .poll(async () => (await box()).height)
+    .toBeCloseTo(empty.height, 0);
 });

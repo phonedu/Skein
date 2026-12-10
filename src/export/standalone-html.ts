@@ -37,10 +37,6 @@ import type { NoteLinkOut } from "./note-links";
  * pictures inlined, and the app's styles carried along.
  */
 
-export function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 // Inlines every same-origin stylesheet's rules into one string.
 function collectInlinedCss(): string {
   let css = "";
@@ -368,6 +364,12 @@ export async function inlineImages(
   return template.innerHTML;
 }
 
+/** A page with no observer to write the column's width (the app's
+ *  editor/column-type.ts): the column measures it as a container, by the
+ *  reader's window or the paper, for content-base.css's formulas. */
+const COLUMN_MEASURED =
+  ".editor-content { container-type: inline-size; --doc-col-w: 100cqi; } ";
+
 // Wraps serialized editor content in a full themed document. `light` renders
 // the theme's light form, for a page printed on white.
 export function buildStandaloneHtml(
@@ -396,7 +398,7 @@ export function buildStandaloneHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(base)}</title>
 <style>${styleText(collectInlinedCss())}</style>
-<style>${styleText(layoutCss)}</style>
+<style>${styleText(COLUMN_MEASURED + layoutCss)}</style>
 </head>
 <body class="${document.body.className}">
 <div class="app-shell"><div class="main-pane"><div class="editor-scroll"><div class="editor-content">${contentHtml}</div></div></div></div>

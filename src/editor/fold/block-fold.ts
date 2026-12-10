@@ -1,5 +1,6 @@
 import { currentStrings } from "../../i18n/current";
 import { keepInList, uiList } from "../../storage/ui-state";
+import { glideFold } from "./fold-glide";
 import "./block-fold.css";
 
 /**
@@ -130,7 +131,11 @@ export function addBlockFold(
     event.stopPropagation();
     const on = !el.hasAttribute("data-folded");
     setBlockFolded(key, on);
-    showBlockFold(el, on);
+    // What follows glides to the block's new end, as a heading's fold does,
+    // a folded heading's mark below with its heading.
+    const editor = el.closest<HTMLElement>(".ProseMirror");
+    if (editor) glideFold(editor, () => showBlockFold(el, on));
+    else showBlockFold(el, on);
   };
   for (const button of el.querySelectorAll(
     ":scope > .block-fold, :scope > .block-folded-line",

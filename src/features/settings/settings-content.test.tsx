@@ -153,6 +153,7 @@ const t = {
   shortcutParagraph: "正文",
   privacyChatHistoryLabel: "对话历史",
   privacyDraftRecoveryLabel: "草稿恢复",
+  privacyDataLabel: "数据与隐私",
   settingsFileLabel: "设置文件",
   imageStorageGroupLabel: "图片与存储",
   imageAlignLabel: "图片对齐",
@@ -176,6 +177,7 @@ const t = {
   providerNoKeyRequired: "无需密钥",
   providerModelsGroup: "模型",
   providerKeysLocal: "密钥只存本机",
+  // cast: the dev window's extra test hooks, typed in src/dev/dev-window.d.ts
 } as unknown as Strings;
 
 /** A legacy-shaped page, as the old ones are: it takes SettingsPageProps. */
@@ -269,13 +271,7 @@ describe("the settings content column", () => {
   it("draws Privacy with the new group shells, not the legacy wrapper", () => {
     const { container } = content("privacy");
     expect(screen.getByText("对话历史")).toBeTruthy();
-    expect(screen.getByText("草稿恢复")).toBeTruthy();
-    expect(container.querySelector(".settings-legacy-page")).toBeNull();
-  });
-
-  it("draws Providers with the new shells, not the legacy wrapper", () => {
-    const { container } = content("providers");
-    expect(screen.getByText("提供者")).toBeTruthy();
+    expect(screen.getByText("数据与隐私")).toBeTruthy();
     expect(container.querySelector(".settings-legacy-page")).toBeNull();
   });
 

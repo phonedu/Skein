@@ -9,6 +9,19 @@
     },
     "main": "host.js"
   },
+  "contributions": {
+    "embeds": {
+      "id": "a.b.e",
+      "targets": [
+        "note"
+      ]
+    },
+    "agents": {
+      "id": "a.b.agent",
+      "name": "Agent",
+      "command": "agent"
+    }
+  },
   "valid": [
     {},
     {
@@ -21,13 +34,18 @@
     {
       "platforms": [
         "desktop",
-        "ios",
-        "android"
+        "ios"
       ]
     },
     {
+      "requires": [
+        {
+          "setting": "runInBackground"
+        }
+      ],
       "platforms": [
-        "android"
+        "desktop",
+        "ios"
       ]
     },
     {
@@ -35,6 +53,13 @@
         "a.js",
         "b.js"
       ]
+    },
+    {
+      "needsTextusAi": true,
+      "category": "ai"
+    },
+    {
+      "category": "a-newer-one"
     },
     {
       "l10n": {
@@ -99,21 +124,38 @@
       }
     },
     {
-      "requires": [
-        {
-          "setting": "runInBackground"
-        }
+      "permissions": [
+        "files.write"
       ],
+      "contributes": {
+        "embeds": [
+          {
+            "id": "a.b.e",
+            "targets": [
+              "note"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "permissions": [
+        "agents"
+      ],
+      "contributes": {
+        "agents": [
+          {
+            "id": "a.b.agent",
+            "name": "Agent",
+            "command": "agent"
+          }
+        ]
+      },
       "platforms": [
-        "ios"
+        "desktop"
       ]
     },
     {
-      "requires": [
-        {
-          "setting": "runInBackground"
-        }
-      ],
       "platforms": [
         "android"
       ]
@@ -146,11 +188,6 @@
       ]
     },
     {
-      "platforms": [
-        "web"
-      ]
-    },
-    {
       "main": [
         3
       ]
@@ -178,9 +215,40 @@
           "setting": "nope"
         }
       ]
-    }
-  ],
-  "invalidInWindow": [
+    },
+    {
+      "background": "jobs.js",
+      "platforms": [
+        "desktop",
+        "ios"
+      ]
+    },
+    {
+      "needsTextusAi": "yes"
+    },
+    {
+      "category": 3
+    },
+    {
+      "permissions": [
+        "agents"
+      ],
+      "platforms": [
+        "desktop",
+        "ios"
+      ]
+    },
+    {
+      "contributes": {
+        "agents": [
+          {
+            "id": "a.b.agent",
+            "name": "Agent",
+            "command": "agent"
+          }
+        ]
+      }
+    },
     {
       "contributes": {
         "snippets": [

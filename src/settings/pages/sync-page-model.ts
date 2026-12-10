@@ -189,7 +189,7 @@ export function s3ProviderName(
 
 /** The provider and where it points, without a prefix: a vault's row adds
  *  its own binding prefix after this. */
-export function connectionBaseLabel(
+function connectionBaseLabel(
   t: SettingsPageProps["t"],
   connection: ConnectionRef,
 ): string {
@@ -331,7 +331,7 @@ export function syncStatusText(
 
 /** The one-time payload a desktop Hub's QR code carries. The prefix keeps
  *  an unrelated QR code from being read as a pairing request. */
-export const HUB_PAIR_PREFIX = "TEXTUS-HUB-PAIR/1";
+const HUB_PAIR_PREFIX = "TEXTUS-HUB-PAIR/1";
 
 export interface HubPairPayload {
   address: string;

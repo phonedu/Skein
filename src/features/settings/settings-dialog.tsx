@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { CloseIcon } from "../../engine/controls/icons";
 import type { Strings } from "../../i18n/strings";
 import { useEffect, useRef } from "react";
+import { layerRoot } from "../../engine/tokens/layers";
 import type { ReactNode } from "react";
 import "./settings-dialog.css";
 
@@ -46,7 +47,7 @@ export function SettingsDialog(props: {
         if (!open && !closing) props.onClose();
       }}
     >
-      <Dialog.Portal>
+      <Dialog.Portal container={layerRoot("modal")}>
         <Dialog.Backdrop
           className={"settings-dim" + (closing ? " settings-dim-closing" : "")}
         />

@@ -29,8 +29,8 @@ async function pull(
   await touch("touchStart", y);
   for (let i = 1; i <= steps; i++) {
     await touch("touchMove", y + (distance * i) / steps);
-    // Real time: a slow pull is what the release's speed reads.
-    if (stepMs) await page.waitForTimeout(stepMs);
+    // Latency: each move is paced, so the release reads a slow pull's speed.
+    if (stepMs) await new Promise((r) => setTimeout(r, stepMs));
   }
   await touch("touchEnd", y + distance);
   await cdp.detach();
