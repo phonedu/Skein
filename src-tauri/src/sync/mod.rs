@@ -7,4 +7,5 @@ pub mod hub;
 pub mod local;
 pub mod plugin;
 pub mod runners;
+pub mod secrets;
 pub mod store;

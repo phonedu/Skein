@@ -20,6 +20,7 @@ pub(super) fn forget_at(paths: &StorePaths, root: &Path) -> Result<(), String> {
         .remove(&key)
         .map(|binding| binding.connection_id);
     secrets.vaults.remove(&vault_id);
+    crate::sync::secrets::forget_vault(&vault_id);
     if let Some(connection) = connection {
         if !store
             .vaults
@@ -28,6 +29,7 @@ pub(super) fn forget_at(paths: &StorePaths, root: &Path) -> Result<(), String> {
         {
             store.connections.remove(&connection);
             secrets.connections.remove(&connection);
+            crate::sync::secrets::forget_connection(&connection);
         }
     }
     write_state(paths, &store, &secrets)?;

@@ -300,6 +300,8 @@ pub fn run() {
         .setup(|app| {
             // Before any window: every window's boot script is made from it.
             settings::init(app.handle());
+            // Sync credentials go to the OS keychain when there is one.
+            crate::sync::secrets::init();
             disk::hub::start(app.handle());
             // Where the AI's file changes and revisions are kept, known at once.
             crate::ai::kept_proposals::know_app_data(app.handle());

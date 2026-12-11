@@ -196,7 +196,7 @@ impl StoreFile {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SecretFile {
     version: u32,
@@ -327,7 +327,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, S
 fn read_state(paths: &StorePaths) -> Result<(StoreFile, SecretFile), String> {
     let store = read_json::<AnyStore>(&paths.config)?;
     let secrets = read_json::<AnySecrets>(&paths.secrets)?;
-    Ok(match (store, secrets) {
+    let (store, mut secrets) = match (store, secrets) {
         (Some(AnyStore::Current(store)), Some(AnySecrets::Current(secrets))) => (store, secrets),
         (Some(AnyStore::Current(store)), Some(AnySecrets::Legacy(secrets))) => (
             store,
@@ -355,12 +355,49 @@ fn read_state(paths: &StorePaths) -> Result<(StoreFile, SecretFile), String> {
             },
         ),
         (None, None) => (StoreFile::empty(), SecretFile::empty()),
-    })
+    };
+    // The keychain, when there is one, holds what the file left out.
+    for (id, credentials) in secrets.connections.iter_mut() {
+        if let Some(stored) = super::secrets::load_connection(id) {
+            *credentials = stored;
+        }
+    }
+    for (id, secret) in secrets.vaults.iter_mut() {
+        if let Some(stored) = super::secrets::load_vault(id) {
+            *secret = stored;
+        }
+    }
+    Ok((store, secrets))
 }
 
 fn write_state(paths: &StorePaths, store: &StoreFile, secrets: &SecretFile) -> Result<(), String> {
     crate::json_file::save_pretty(&paths.config, store).map_err(|e| e.to_string())?;
-    let json = serde_json::to_string(secrets).map_err(|e| e.to_string())?;
+    // What the keychain takes leaves the file; what it refuses stays, so a
+    // machine without one keeps working as before.
+    let mut on_disk = secrets.clone();
+    for (id, credentials) in on_disk.connections.iter_mut() {
+        if credentials.username.is_empty()
+            && credentials.password.is_empty()
+            && credentials.access_key.is_empty()
+            && credentials.secret_key.is_empty()
+        {
+            super::secrets::forget_connection(id);
+            continue;
+        }
+        if super::secrets::save_connection(id, credentials) {
+            *credentials = Credentials::default();
+        }
+    }
+    for (id, secret) in on_disk.vaults.iter_mut() {
+        if secret.sync_password.is_empty() && secret.pin.is_empty() {
+            super::secrets::forget_vault(id);
+            continue;
+        }
+        if super::secrets::save_vault(id, secret) {
+            *secret = VaultSecret::default();
+        }
+    }
+    let json = serde_json::to_string(&on_disk).map_err(|e| e.to_string())?;
     crate::atomic::write_secret_sync(&paths.secrets, json).map_err(|e| e.to_string())
 }
 

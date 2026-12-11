@@ -202,6 +202,8 @@ notify = "9"
 # Versions and most of the objc2 ecosystem are already in the tree via wry;
 # features here switch on the WebKit bits wry doesn't itself use.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Sync credentials: the login keychain (src/sync/secrets.rs).
+keyring = { version = "3", default-features = false, features = ["apple-native"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = [
     "NSString",
@@ -288,6 +290,10 @@ dispatch2 = "0.3"
 # renderer driven directly - WebView2's PrintToPdf, WebKitGTK's print-to-file
 # operation. Already in the tree via wry; versions must stay on wry's.
 [target.'cfg(windows)'.dependencies]
+# Sync credentials: Windows Credential Manager (src/sync/secrets.rs). The
+# keychain is preferred; the file stays the fallback, and mobile keeps the
+# file alone.
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
 webview2-com = "0.39"
 # Win32_UI_Shell and windows-registry: Settings › General › Default Markdown
 # editor (commands/default_editor.rs) - the file-type lookup, the per-user
@@ -304,6 +310,8 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gd
 windows-registry = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Sync credentials: the Secret Service (src/sync/secrets.rs), when one runs.
+keyring = { version = "3", default-features = false, features = ["sync-secret-service"] }
 webkit2gtk = "2.0"
 gtk = "0.18"
 # Whether libayatana-appindicator (or libappindicator) loads, asked before

@@ -345,6 +345,7 @@ pub(super) fn save_at(
         {
             store.connections.remove(&previous);
             secrets.connections.remove(&previous);
+            crate::sync::secrets::forget_connection(&previous);
         }
     }
     store.version = STORE_VERSION;
