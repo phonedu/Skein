@@ -73,3 +73,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-12-11
+  - id: I-20261211-3
+    date: 2026-12-11
+    text: "skein.collect 的月度复盘用例（confirm-host.test.mjs「review: …」）把当前月硬编码成 2026-11，2026-12 起失败；skein.collect 暂停中，等恢复该线时改成注入时钟或动态月份。"
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-12-11
