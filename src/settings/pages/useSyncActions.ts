@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { fill } from "../../i18n/fill";
 import type { Strings } from "../../i18n/strings";
 import {
+  syncAcceptRemote,
   syncPluginImport,
   syncPreview,
   syncRestore,
@@ -27,6 +28,7 @@ import {
   EMPTY_CREDENTIALS,
   errorText,
   folderName,
+  type SyncNote,
 } from "./sync-page-model";
 
 export interface SyncActionsOptions {
@@ -51,7 +53,7 @@ export interface SyncActionsOptions {
   setEditShared: Dispatch<SetStateAction<boolean>>;
   setBusy: Dispatch<SetStateAction<boolean>>;
   setChecking: Dispatch<SetStateAction<boolean>>;
-  setNote: Dispatch<SetStateAction<{ error: boolean; text: string } | null>>;
+  setNote: Dispatch<SetStateAction<SyncNote | null>>;
   setPreview: Dispatch<SetStateAction<SyncPreview | null>>;
 }
 
@@ -173,6 +175,31 @@ export function useSyncActions(options: SyncActionsOptions) {
     }
   };
 
+  // The remote head was rewound or forked: the person can accept it as the
+  // new start. Nothing remote is deleted; the local base goes, and the next
+  // preview compares the whole remote.
+  const acceptRemote = async (): Promise<void> => {
+    const ok = await showConfirm(t.syncAcceptMessage, {
+      okLabel: t.syncAcceptConfirm,
+      cancelLabel: t.cancel,
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setNote(null);
+    setPreview(null);
+    try {
+      await syncAcceptRemote(folderRoot);
+      await reload();
+      setPreview(await syncPreview(folderRoot));
+      setNote({ error: false, text: t.syncAccepted });
+    } catch (error) {
+      setNote({ error: true, text: errorText(t, String(error)) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const run = async (allowEmpty = false, allowBulk = false): Promise<void> => {
     // Two engines on one folder keep separate bases: the built-in run waits
     // until the plugin's sync for this folder is off.
@@ -202,7 +229,21 @@ export function useSyncActions(options: SyncActionsOptions) {
       } else if (reason.includes("bulkDelete")) {
         await retry(allowEmpty, true);
       } else {
-        setNote({ error: true, text: errorText(t, reason) });
+        const rewound = /headRewound|headForked|historyMismatch|invalidHistory/.test(
+          reason,
+        );
+        setNote({
+          error: true,
+          text: errorText(t, reason),
+          ...(rewound
+            ? {
+                action: {
+                  label: t.syncAcceptRemote,
+                  run: () => acceptRemote(),
+                },
+              }
+            : {}),
+        });
       }
       await reload();
     } finally {

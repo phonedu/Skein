@@ -637,3 +637,30 @@ fn a_kodo_vault_without_a_region_is_refused() {
         .unwrap_err()
         .contains("regionRequired"));
 }
+
+#[test]
+fn accepting_a_remote_clears_the_base_and_last_but_keeps_the_binding() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let base = base_of(&paths, &root);
+    std::fs::write(&base, "{}").unwrap();
+    std::fs::write(paths.last(&root), "{}").unwrap();
+    clear_run_state_at(&paths, &root).unwrap();
+    assert!(!base.exists());
+    assert!(!paths.last(&root).exists());
+    assert!(load_at(&paths, &root).unwrap().is_some());
+}
+
+#[test]
+fn accepting_a_remote_without_a_binding_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = test_paths(dir.path());
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    assert!(clear_run_state_at(&paths, &root)
+        .unwrap_err()
+        .contains("notConfigured"));
+}

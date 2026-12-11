@@ -47,6 +47,7 @@ pub(super) fn group() -> Group {
                 crate::commands::sync::sync_conflicts,
                 crate::commands::sync::sync_connection_update,
                 crate::commands::sync::sync_fork_vault,
+                crate::commands::sync::sync_accept_remote,
                 crate::commands::sync::sync_history,
                 crate::commands::sync::sync_lock,
                 crate::commands::sync::sync_plugin_import,

@@ -2451,6 +2451,10 @@ type /name in a conversation to use one.
     "The remote copy is missing. Check the remote folder; nothing was deleted.",
   syncErrorLockLost: "Another device took over the sync. Run it again.",
   syncErrorHistory: "The cloud history is damaged, so nothing was changed.",
+  syncAcceptRemote: "Accept the remote",
+  syncAcceptMessage: "Drop this device's sync baseline and compare the whole remote again? Local changes upload, remote-only files download, and differences keep conflict copies. Nothing is deleted.",
+  syncAcceptConfirm: "Accept remote",
+  syncAccepted: "Remote accepted; preview ready.",
   syncErrorRewound:
     "The cloud copy was rolled back to an older version, so nothing was changed.",
   syncErrorForked:

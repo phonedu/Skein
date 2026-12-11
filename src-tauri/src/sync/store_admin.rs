@@ -39,6 +39,24 @@ pub(super) fn forget_at(paths: &StorePaths, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Drops this vault's local base and last run, so the next sync treats the
+/// remote as new: the person accepted the remote head after a rewound or
+/// forked one. The binding, connection and remote data stay.
+pub fn clear_run_state(app: &tauri::AppHandle, root: &Path) -> Result<(), String> {
+    clear_run_state_at(&store_paths(app)?, root)
+}
+
+pub(super) fn clear_run_state_at(paths: &StorePaths, root: &Path) -> Result<(), String> {
+    let (store, _) = read_state(paths)?;
+    let Some((_, binding)) = resolved_binding(&store, root) else {
+        return Err(crate::errors::error("notConfigured"));
+    };
+    let _ = std::fs::remove_file(paths.base_for(root, Some(&binding)));
+    let _ = std::fs::remove_file(paths.last(Path::new(&binding.root)));
+    let _ = std::fs::remove_file(paths.last(root));
+    Ok(())
+}
+
 pub fn load_base(app: &tauri::AppHandle, root: &Path) -> Result<Base, String> {
     load_base_at(&store_paths(app)?, root)
 }

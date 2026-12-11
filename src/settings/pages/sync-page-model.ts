@@ -83,6 +83,13 @@ export function kodoRegionLabel(
   }
 }
 
+/** A line under the status: what happened, and an offer to act on it. */
+export interface SyncNote {
+  error: boolean;
+  text: string;
+  action?: { label: string; run: () => void | Promise<void> };
+}
+
 export function errorText(t: SettingsPageProps["t"], reason: string): string {
   if (reason.includes("identityFork")) return t.syncErrorIdentityFork;
   if (reason.includes("identityConflict")) return t.syncErrorIdentityConflict;

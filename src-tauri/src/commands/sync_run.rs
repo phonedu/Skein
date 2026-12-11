@@ -82,6 +82,16 @@ pub async fn sync_unlock(
     Ok(serde_json::json!({ "state": "unlocked" }).to_string())
 }
 
+/// The person accepts the remote head after a rewound/forked one: the
+/// local base and last run go, and the next preview/run starts from the
+/// remote as it is. Nothing remote is deleted by this.
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub async fn sync_accept_remote(app: tauri::AppHandle, root: String) -> Result<(), String> {
+    let root = store::canonical_root(&root)?;
+    store::clear_run_state(&app, &root)
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub async fn sync_run_saved(

@@ -2514,6 +2514,10 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   syncErrorLockLost:
     "Ein anderes Gerät hat die Synchronisierung übernommen. Starte sie erneut.",
   syncErrorHistory: "Der Cloud-Verlauf ist beschädigt; nichts wurde geändert.",
+  syncAcceptRemote: "Remote übernehmen",
+  syncAcceptMessage: "Die Sync-Basis dieses Geräts verwerfen und das gesamte Remote neu vergleichen? Lokale Änderungen werden hochgeladen, nur entfernte Dateien heruntergeladen, Unterschiede behalten Konfliktkopien. Nichts wird gelöscht.",
+  syncAcceptConfirm: "Remote übernehmen",
+  syncAccepted: "Remote übernommen; Vorschau aktualisiert.",
   syncErrorRewound:
     "Die Cloud-Kopie wurde auf eine ältere Version zurückgesetzt; nichts wurde geändert.",
   syncErrorForked:

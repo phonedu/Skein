@@ -2583,6 +2583,10 @@ utiliser une.
   syncErrorLockLost:
     "Un autre appareil a pris la synchronisation. Relancez-la.",
   syncErrorHistory: "L'historique cloud est endommagé ; rien n'a été modifié.",
+  syncAcceptRemote: "Accepter le distant",
+  syncAcceptMessage: "Abandonner la base de synchronisation de cet appareil et comparer à nouveau tout le distant ? Les changements locaux sont envoyés, les fichiers uniquement distants téléchargés, et les différences gardent des copies de conflit. Rien n'est supprimé.",
+  syncAcceptConfirm: "Accepter le distant",
+  syncAccepted: "Distant accepté ; aperçu à jour.",
   syncErrorRewound:
     "La copie cloud a été ramenée à une version antérieure ; rien n'a été modifié.",
   syncErrorForked:

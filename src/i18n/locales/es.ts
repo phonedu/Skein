@@ -2562,6 +2562,10 @@ para usar una.
   syncErrorLockLost:
     "Otro dispositivo tomó la sincronización. Vuelve a ejecutarla.",
   syncErrorHistory: "El historial en la nube está dañado; no se cambió nada.",
+  syncAcceptRemote: "Aceptar el remoto",
+  syncAcceptMessage: "¿Descartar la base de sincronización de este dispositivo y comparar todo el remoto de nuevo? Los cambios locales se suben, los archivos solo remotos se descargan y las diferencias conservan copias de conflicto. No se elimina nada.",
+  syncAcceptConfirm: "Aceptar remoto",
+  syncAccepted: "Remoto aceptado; vista previa lista.",
   syncErrorRewound:
     "La copia en la nube volvió a una versión anterior; no se cambió nada.",
   syncErrorForked:

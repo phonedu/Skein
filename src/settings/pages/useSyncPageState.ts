@@ -1,6 +1,7 @@
 // The sync page's state, split by what owns it: the connection form, the
 // run's status and its conflict/history lists.
 import { useState } from "react";
+import type { SyncNote } from "./sync-page-model";
 import type {
   SyncConflict,
   SyncConnection,
@@ -46,9 +47,7 @@ export function useSyncUiState() {
   const [editShared, setEditShared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [note, setNote] = useState<{ error: boolean; text: string } | null>(
-    null,
-  );
+  const [note, setNote] = useState<SyncNote | null>(null);
   const [preview, setPreview] = useState<SyncPreview | null>(null);
   return {
     status,

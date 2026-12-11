@@ -802,3 +802,7 @@ button.settings-row.sync-switch-link {
     height: 148px;
   }
 }
+
+.sync-note-action-row {
+  margin-top: var(--space-2);
+}

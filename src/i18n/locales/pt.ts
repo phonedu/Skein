@@ -2542,6 +2542,10 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncErrorLockLost:
     "Outro dispositivo assumiu a sincronização. Execute-a novamente.",
   syncErrorHistory: "O histórico na nuvem está danificado; nada foi alterado.",
+  syncAcceptRemote: "Aceitar o remoto",
+  syncAcceptMessage: "Descartar a base de sincronização deste dispositivo e comparar todo o remoto de novo? As alterações locais são enviadas, os ficheiros só remotos são transferidos e as diferenças mantêm cópias de conflito. Nada é eliminado.",
+  syncAcceptConfirm: "Aceitar remoto",
+  syncAccepted: "Remoto aceite; pré-visualização pronta.",
   syncErrorRewound:
     "A cópia na nuvem voltou a uma versão antiga; nada foi alterado.",
   syncErrorForked:

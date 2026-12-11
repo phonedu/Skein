@@ -199,6 +199,9 @@ export const syncRunSaved = (
     .sync_run_saved(root, allowEmptyScan, allowBulkDelete, openPaths)
     .then((json) => parse<SyncReply>(json));
 
+export const syncAcceptRemote = (root: string): Promise<void> =>
+  commands.sync_accept_remote(root).then(() => undefined);
+
 export interface SyncConflict {
   path: string;
   name: string;

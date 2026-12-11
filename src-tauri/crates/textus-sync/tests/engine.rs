@@ -81,6 +81,63 @@ async fn second_device_downloads() {
     assert_eq!(other.read("a.md").await.unwrap(), Some(b"one".to_vec()));
 }
 
+/// Two devices on one remote: a head put back to an old revision is refused
+/// for the one that had moved on, leaves its files alone, and is accepted
+/// when the person drops that device's baseline.
+#[tokio::test]
+async fn a_rewound_head_is_refused_and_can_be_accepted() {
+    let store = MemoryStore::new();
+    let a = local(&[("a.md", "one")]);
+    let first = sync(&store, &a, options()).await.unwrap();
+    let head_one = store.get(HEAD_KEY).await.unwrap().unwrap();
+
+    let b = local(&[]);
+    let seen = sync(&store, &b, options()).await.unwrap();
+    assert_eq!(b.read("a.md").await.unwrap(), Some(b"one".to_vec()));
+
+    a.set("a.md", "two");
+    let moved_a = sync(
+        &store,
+        &a,
+        SyncOptions {
+            base: first.base.clone(),
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    let caught_up = sync(
+        &store,
+        &b,
+        SyncOptions {
+            base: seen.base.clone(),
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(b.read("a.md").await.unwrap(), Some(b"two".to_vec()));
+
+    // The remote goes back to what it was before A's edit.
+    store.put(HEAD_KEY, head_one).await.unwrap();
+    let refused = sync(
+        &store,
+        &b,
+        SyncOptions {
+            base: caught_up.base.clone(),
+            ..options()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.to_string().contains("headRewound"), "{refused}");
+    assert_eq!(b.read("a.md").await.unwrap(), Some(b"two".to_vec()));
+
+    // Dropping the baseline (what the settings page's accept does) lets the
+    // next run start from the remote as it is.
+    sync(&store, &b, options()).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_conflict_keeps_both_copies() {
     let store = MemoryStore::new();

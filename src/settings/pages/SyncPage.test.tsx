@@ -18,6 +18,7 @@ vi.mock("../../platform/ipc-sync", () => ({
   syncSettingsSave: vi.fn(),
   syncStatus: vi.fn(),
   syncRunSaved: vi.fn(),
+  syncAcceptRemote: vi.fn(),
   syncLock: vi.fn(),
   syncConflicts: vi.fn(),
   syncHistory: vi.fn(),
@@ -49,6 +50,7 @@ import {
   syncSettingsSave,
   syncStatus,
   syncRunSaved,
+  syncAcceptRemote,
   syncVaults,
   syncConnectionUpdate,
   syncForkVault,
@@ -611,6 +613,30 @@ it("keeps sync disabled while the plugin still syncs the folder", async () => {
   fireEvent.click(button);
   expect(syncRunSaved).not.toHaveBeenCalled();
   expect(showConfirm).not.toHaveBeenCalled();
+});
+
+it("offers accepting the remote after a rewound head", async () => {
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: true,
+    config,
+    hasCredentials: true,
+    connections: [shared],
+  });
+  vi.mocked(syncStatus).mockResolvedValue({ configured: true, last: null });
+  vi.mocked(syncRunSaved).mockRejectedValue(new Error("headRewound: a.md"));
+  vi.mocked(showConfirm).mockResolvedValue(true);
+  vi.mocked(syncAcceptRemote).mockResolvedValue();
+
+  render(page());
+  fireEvent.click(
+    await screen.findByRole("button", { name: t.syncNow }),
+  );
+  const accept = await screen.findByRole("button", {
+    name: t.syncAcceptRemote,
+  });
+  fireEvent.click(accept);
+  expect(showConfirm).toHaveBeenCalled();
+  await waitFor(() => expect(syncAcceptRemote).toHaveBeenCalledWith("/vault"));
 });
 
 it("reads Qiniu's native mode and region from the address", async () => {

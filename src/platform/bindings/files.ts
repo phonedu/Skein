@@ -211,6 +211,12 @@ export const commands = {
 	sync_conflicts: (root: string) => __TAURI_INVOKE<string>("sync_conflicts", { root }),
 	sync_connection_update: (connectionId: string, config: string, credentials: string, defaultPrefix: string | null) => __TAURI_INVOKE<string>("sync_connection_update", { connectionId, config, credentials, defaultPrefix }),
 	sync_fork_vault: (root: string) => __TAURI_INVOKE<null>("sync_fork_vault", { root }),
+	/**
+	 *  The person accepts the remote head after a rewound/forked one: the
+	 *  local base and last run go, and the next preview/run starts from the
+	 *  remote as it is. Nothing remote is deleted by this.
+	 */
+	sync_accept_remote: (root: string) => __TAURI_INVOKE<null>("sync_accept_remote", { root }),
 	sync_history: (root: string) => __TAURI_INVOKE<string>("sync_history", { root }),
 	/**
 	 *  The remote lock, so a run stopped by a crashed device can be recovered

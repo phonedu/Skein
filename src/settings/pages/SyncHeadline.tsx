@@ -3,6 +3,7 @@
 // a stale lock sit in the same card, not in blocks of their own.
 import { fill } from "../../i18n/fill";
 import type { Strings } from "../../i18n/strings";
+import type { SyncNote } from "./sync-page-model";
 import type {
   SyncLast,
   SyncLock,
@@ -16,7 +17,7 @@ export interface SyncHeadlineProps {
   t: Strings;
   folderRoot: string;
   unsupportedRoot: boolean;
-  note: { error: boolean; text: string } | null;
+  note: SyncNote | null;
   dirty: boolean;
   statusText: string;
   last: SyncLast | null;
@@ -116,6 +117,17 @@ export function SyncHeadline(props: SyncHeadlineProps) {
           </div>
         </div>
       </div>
+      {note?.action ? (
+        <div className="sync-note-action-row">
+          <button
+            type="button"
+            className="tx-button small"
+            onClick={() => void note.action?.run()}
+          >
+            {note.action.label}
+          </button>
+        </div>
+      ) : null}
       {preview && (
         <p className="tx-list-note sync-preview-note">
           <span className="sync-preview-label">{t.syncPreview}</span>

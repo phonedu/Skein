@@ -257,6 +257,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         hub_pair,
         hub_discover,
         commands::sync::sync_run_saved,
+        commands::sync::sync_accept_remote,
         commands::sync::sync_settings_get,
         commands::sync::sync_vaults,
         commands::sync::sync_plugin_import,
