@@ -59,3 +59,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-12-09
+  - id: I-20261211-1
+    date: 2026-12-11
+    text: 阅读模式的解锁入口（桌面窗口栏小锁 / 手机 PhoneEditorBar 锁，View › Mode）可发现性差，待用一段时间后决定是否换位置或加提示（2026-12-11 用户定，先保持现状）
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-12-11

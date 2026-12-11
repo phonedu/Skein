@@ -190,6 +190,12 @@ tasks:
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
 later:
+  - id: H6
+    title: 阅读模式解锁入口可发现性
+    kind: chore
+    note: 2026-12-11 用户定：先用一段时间再定。候选：桌面窗口栏小锁换位置（如文档角、状态条）、手机顶栏锁、锁定下点正文给一条「阅读模式：点锁允许修改」提示条；不把单击正文改为直接解锁。
+    spec: specs/界面契约.md
+    estimate: —
   - id: S5
     title: 同步硬化
     note: signed head、lastRevision、history/head 一致性、块自愈、密钥存储。
