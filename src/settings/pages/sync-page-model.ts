@@ -87,6 +87,7 @@ export function errorText(t: SettingsPageProps["t"], reason: string): string {
   if (reason.includes("identityFork")) return t.syncErrorIdentityFork;
   if (reason.includes("identityConflict")) return t.syncErrorIdentityConflict;
   if (reason.includes("vaultCopied")) return t.syncErrorVaultCopied;
+  if (reason.includes("pluginSyncRunning")) return t.syncPluginStillRunning;
   if (reason.includes("pluginNotFound")) return t.syncImportNotFound;
   if (reason.includes("alreadyConfigured")) return t.syncImportAlready;
   if (reason.includes("syncPasswordRequired"))

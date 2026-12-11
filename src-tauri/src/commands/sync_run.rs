@@ -93,6 +93,12 @@ pub async fn sync_run_saved(
     open_paths: Vec<String>,
 ) -> Result<String, String> {
     let root = store::canonical_root(&root)?;
+    // Two engines on one folder keep separate bases: while the Cloud Sync
+    // plugin works this folder, a manual call is refused too, not just the
+    // button.
+    if crate::sync::plugin::running(&app) {
+        return Err(crate::errors::error("pluginSyncRunning"));
+    }
     let _run = runners.enter(&textus_sync::chunk::hash_hex(
         root.to_string_lossy().as_bytes(),
     ))?;

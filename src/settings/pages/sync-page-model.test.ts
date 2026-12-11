@@ -21,6 +21,7 @@ const t = resolveStrings("en");
 
 describe("sync page text", () => {
   it("names the two identity stops", () => {
+    expect(errorText(t, "pluginSyncRunning")).toBe(t.syncPluginStillRunning);
     expect(errorText(t, "identityFork: a.md")).toBe(t.syncErrorIdentityFork);
     expect(errorText(t, "identityConflict: a.md")).toBe(
       t.syncErrorIdentityConflict,
