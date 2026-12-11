@@ -93,21 +93,6 @@ tasks:
       not: 不做渐变/纹理/透明背景、SVG/PDF/ZIP、按标题分页、水印位置透明度（均 P2，先 capture）；不新增模板（归 SH2）。
       scope: skein-plugins/skein-share-card 的 page.js/page.css/文案与测试；不碰宿主导出管线。
       evidence: 五组控件截图与分组说明、现有 55 项测试 + 新增断言、真实 app 改一项设置与导出尺寸对照。
-  - id: SH4
-    title: File › Export 注册 PNG（B 方案）
-    workstream: UI
-    kind: task
-    state: todo
-    acceptance: File › Export 出现 PNG 卡片项并写出正确的 PNG（尺寸/比例/倍率按默认设置）；旧版本（<1.4.11）不出现坏入口
-    spec: specs/分享卡片导出.md
-    estimate: 1-2 天
-    brief:
-      problem: "上游 1.4.11 已把 host frame 的 CSP 放开到 img-src data: blob: 与 style-src 'unsafe-inline'（issue #880 已关闭），但插件仍只走预览页保存，File › Export 里看不到卡片。"
-      expected: 插件注册 File › Export › PNG：在 host frame 内用现有 card-core/render-card/rasterize 出图，一张图（按默认设置的单个卡片或长图），保存对话框由 Textus 提供；预览页批量分页保存不变。
-      standard: "导出 PNG 与预览导出同尺寸（1:1 1080、自定义/比例按默认设置、倍率按默认）；正文/图片（data: 内联）/字体正确；失败给可读错误不静默；manifest engines 提 >=1.4.11；十语言有格式名。"
-      not: 不做分页多文件格式、不做参数弹窗（设置取「设为默认」）；不改宿主 CSP；不动预览页交互与模板。
-      scope: skein-plugins/skein-share-card 的 manifest/host.js/page 复用与文案、测试；宿主代码不改。
-      evidence: 单测（注册与设置解析）、cli check、真实 app File › Export 出 PNG 的尺寸与截图、旧版本无入口的说明。
   - id: C3
     title: Android 构建自动复制自定义 MainActivity
     workstream: B
