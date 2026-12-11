@@ -161,7 +161,7 @@ tasks:
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
   - id: S5
     title: 同步硬化
-    note: "阶段 1（2026-12-11）：head 加 seq/prev 单调链、本地 lastRevision/lastSeq、回滚/分叉/历史不一致一律拒绝；后续签名、块自愈、凭据、时间 clamp 见 S5b–e。"
+    note: 阶段 1（2026-12-11）：head 加 seq/prev 单调链、本地 lastRevision/lastSeq、回滚/分叉/历史不一致一律拒绝；后续签名、块自愈、凭据、时间 clamp 见 S5b–e。
     spec: research/同步评审/05-安全与威胁模型评审.md
     estimate: 2–3 周
     brief:
@@ -180,10 +180,6 @@ later:
     note: 2026-12-11 用户定：先用一段时间再定。候选：桌面窗口栏小锁换位置（如文档角、状态条）、手机顶栏锁、锁定下点正文给一条「阅读模式：点锁允许修改」提示条；不把单击正文改为直接解锁。
     spec: specs/界面契约.md
     estimate: —
-  - id: S5b
-    title: head 签名与密钥
-    note: 在 seq/prev 单调链之外给 head 加可验证签名（HMAC 或 Ed25519，密钥由同步密码派生），并处理密钥轮换；S5 第二阶段。
-    spec: research/同步评审/05-安全与威胁模型评审.md
   - id: S5c
     title: 块自愈与在线校验
     note: known 块被服务器删除后不再信任清单、从本地重传；integrityError 时按文件报错并修复；S5 第三阶段。
