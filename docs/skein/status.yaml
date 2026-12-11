@@ -180,10 +180,6 @@ later:
     note: 2026-12-11 用户定：先用一段时间再定。候选：桌面窗口栏小锁换位置（如文档角、状态条）、手机顶栏锁、锁定下点正文给一条「阅读模式：点锁允许修改」提示条；不把单击正文改为直接解锁。
     spec: specs/界面契约.md
     estimate: —
-  - id: S5c
-    title: 块自愈与在线校验
-    note: known 块被服务器删除后不再信任清单、从本地重传；integrityError 时按文件报错并修复；S5 第三阶段。
-    spec: research/同步评审/05-安全与威胁模型评审.md
   - id: S5d
     title: 同步凭据迁移 Keychain/Keystore
     note: plugin_secrets 明文含同步密码；断连后清理旧身份凭据；S5 第四阶段。
