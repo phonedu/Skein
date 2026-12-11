@@ -438,7 +438,12 @@ function activeBackendOf(runDir, instance, vaultName) {
   if (!vault) throw new Error(`${instance}: no vault ${vaultName}`);
   const backend = vault.backends?.[vault.active];
   if (!backend) throw new Error(`${instance}: no active backend`);
-  return { prefix: backend.prefix, connectionId: vault.active };
+  const connection = store.connections?.[vault.active];
+  return {
+    prefix: backend.prefix,
+    connectionId: vault.active,
+    endpoint: connection?.endpoint ?? "",
+  };
 }
 
 /**
@@ -468,6 +473,7 @@ async function runBackends(a, b, provider) {
   let aPrefix;
   let bPrefix;
   let bOnA;
+  let hub;
   try {
     write(runDir, "vaultA/Notes/shared.md", "base\n");
     write(runDir, "vaultB/Notes/shared.md", "base\n");
@@ -587,7 +593,70 @@ async function runBackends(a, b, provider) {
       }
       return { paths: Object.keys(head.files).length };
     });
+
+    await step("A adds a LAN Hub backend and uploads the folder", async () => {
+      const port = await freePort();
+      await a.page.evaluate(
+        async ({ root, port }) => {
+          await globalThis.__TAURI_INTERNALS__.invoke("hub_start", {
+            root,
+            readOnly: false,
+            port,
+            bind: "127.0.0.1",
+          });
+          await globalThis.__TAURI_INTERNALS__.invoke("hub_bind", { root });
+        },
+        { root: rootA, port },
+      );
+      await a.page.reload();
+      await a.page
+        .locator("button.sidebar-foot-settings")
+        .waitFor({ timeout: 30000 });
+      hub = activeBackendOf(runDir, "instA", "vaulta");
+      if (!hub.endpoint.includes("/hub/")) {
+        throw new Error(`Hub binding has endpoint ${hub.endpoint}`);
+      }
+      expect(
+        await syncNow(a.page, runDir, "instA", "A hub"),
+        { uploaded: 4, downloaded: 0, removed: 0 },
+        "A hub",
+      );
+      return { endpoint: hub.endpoint };
+    });
+
+    await step(
+      "switching back to the WebDAV backend changes nothing",
+      async () => {
+        await switchBackend(
+          a.page,
+          webdavConnectionLabel(provider),
+          "A webdav after hub",
+        );
+        expect(
+          await syncNow(a.page, runDir, "instA", "A webdav after hub"),
+          { uploaded: 0, downloaded: 0, removed: 0 },
+          "A webdav after hub",
+        );
+      },
+    );
+
+    await step("switching to the Hub again is incremental", async () => {
+      const label = `WebDAV · ${new URL(hub.endpoint).host}`;
+      await switchBackend(a.page, label, "A hub again", "Local network Hub");
+      expect(
+        await syncNow(a.page, runDir, "instA", "A hub again"),
+        { uploaded: 0, downloaded: 0, removed: 0 },
+        "A hub again",
+      );
+    });
   } finally {
+    try {
+      await a.page.evaluate(() =>
+        globalThis.__TAURI_INTERNALS__.invoke("hub_stop"),
+      );
+    } catch {
+      // The page may already be gone.
+    }
     if (aPrefix) await deletePrefix(provider, `${aPrefix}/`).catch(() => {});
     if (bPrefix) {
       await deletePrefix(providerB, `${bPrefix}/`).catch(() => {});

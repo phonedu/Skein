@@ -1,5 +1,9 @@
 use super::*;
-use textus_sync::{preview, sync, LocalFiles, MemoryLocal, MemoryStore, SyncOptions};
+use textus_sync::chunk::describe;
+use textus_sync::protocol::{Manifest, HEAD_KEY};
+use textus_sync::{
+    preview, sync, LocalFiles, MemoryLocal, MemoryStore, ObjectStore, SyncOptions,
+};
 
 fn legacy(root: &str, prefix: &str) -> (LegacyConfigs, LegacySecrets) {
     let key = hash_hex(root.as_bytes());
@@ -1073,4 +1077,136 @@ async fn switching_backends_runs_a_confirmed_first_reconcile_and_returns_increme
     assert_eq!(out.result.removed, 0);
     // only-cloud.md and the conflict copy.
     assert_eq!(out.result.uploaded, 2);
+}
+
+fn webdav_backend() -> Config {
+    Config {
+        connection_id: "c-webdav".to_string(),
+        ..webdav_config()
+    }
+}
+
+fn s3_backend() -> Config {
+    Config {
+        connection_id: "c-s3".to_string(),
+        provider: "s3".to_string(),
+        endpoint: "https://s3.example.com".to_string(),
+        bucket: "bucket".to_string(),
+        region: "us-east-1".to_string(),
+        s3_flavor: "standard".to_string(),
+        ..webdav_config()
+    }
+}
+
+fn hub_backend() -> Config {
+    Config {
+        connection_id: "c-hub".to_string(),
+        endpoint: "http://127.0.0.1:7419/hub/repo".to_string(),
+        ..webdav_config()
+    }
+}
+
+fn s3_credentials() -> Credentials {
+    Credentials {
+        access_key: "ak".to_string(),
+        secret_key: "sk".to_string(),
+        ..Credentials::default()
+    }
+}
+
+/// S7's switching matrix at the store+engine level: WebDAV, S3 and a LAN
+/// Hub backend, every ordered pair. A first reconcile is confirmed, keeps a
+/// conflict copy and deletes nothing; switching back uses the source
+/// backend's own baseline and only uploads what it lacks.
+#[tokio::test]
+async fn three_backends_switch_pairwise_without_losing_state() {
+    let backends: Vec<(&str, Config, Credentials)> = vec![
+        ("c-webdav", webdav_backend(), webdav_credentials()),
+        ("c-s3", s3_backend(), s3_credentials()),
+        ("c-hub", hub_backend(), webdav_credentials()),
+    ];
+    for (from_index, (from_id, from_config, from_credentials)) in backends.iter().enumerate() {
+        for (to_index, (to_id, to_config, to_credentials)) in backends.iter().enumerate() {
+            if from_index == to_index {
+                continue;
+            }
+            let pair = format!("{from_id}->{to_id}");
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("vault");
+            std::fs::create_dir_all(&root).unwrap();
+            let paths = test_paths(dir.path());
+            let from_store = MemoryStore::new();
+            let to_store = MemoryStore::new();
+            let folder = memory(&[("shared.md", "from"), ("only-from.md", "f")]);
+
+            // Seed the source backend.
+            save_at(&paths, &root, from_config.clone(), from_credentials.clone()).unwrap();
+            let base = load_base_for_at(&paths, &root, from_id).unwrap();
+            let out = sync(&from_store, &folder, engine_options(base, true))
+                .await
+                .unwrap();
+            assert_eq!(out.result.uploaded, 2, "{pair}: source seed");
+            save_base_for_at(&paths, &root, from_id, &out.base).unwrap();
+            let source_base = out.base.clone();
+
+            // Another device already pushed a different line to the target.
+            let other = memory(&[("shared.md", "to"), ("only-to.md", "t")]);
+            sync(&to_store, &other, engine_options(Base::empty(), true))
+                .await
+                .unwrap();
+
+            // Switch: no base for the target, so the run waits for a preview.
+            save_at(&paths, &root, to_config.clone(), to_credentials.clone()).unwrap();
+            let empty = load_base_for_at(&paths, &root, to_id).unwrap();
+            assert!(empty.files.is_empty(), "{pair}: target started with a base");
+            let error = sync(&to_store, &folder, engine_options(empty.clone(), false))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "firstSyncPreview", "{pair}");
+            let shown = preview(&to_store, &folder, &engine_options(empty.clone(), false))
+                .await
+                .unwrap();
+            assert!(shown.first_reconcile, "{pair}");
+            let out = sync(&to_store, &folder, engine_options(empty, true))
+                .await
+                .unwrap();
+            assert_eq!(out.result.uploaded, 2, "{pair}: first uploaded");
+            assert_eq!(out.result.downloaded, 1, "{pair}: first downloaded");
+            assert_eq!(out.result.conflicts.len(), 1, "{pair}: first conflicts");
+            assert_eq!(out.result.removed, 0, "{pair}: first removed");
+            assert!(folder.has("only-to.md"), "{pair}: target file missing");
+            save_base_for_at(&paths, &root, to_id, &out.base).unwrap();
+
+            // The source backend was not touched by the switch.
+            let head = Manifest::parse(&from_store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+            assert!(head.files.contains_key("only-from.md"), "{pair}");
+            assert!(!head.files.contains_key("only-to.md"), "{pair}");
+
+            // Back on the source: its own base, only what it lacks goes up.
+            save_at(&paths, &root, from_config.clone(), Credentials::default()).unwrap();
+            let back = load_base_for_at(&paths, &root, from_id).unwrap();
+            assert_eq!(
+                back.files.len(),
+                source_base.files.len(),
+                "{pair}: source base changed"
+            );
+            let out = sync(&from_store, &folder, engine_options(back, false))
+                .await
+                .unwrap();
+            assert_eq!(out.result.downloaded, 0, "{pair}: back downloaded");
+            assert_eq!(out.result.removed, 0, "{pair}: back removed");
+            // only-to.md and the conflict copy.
+            assert_eq!(out.result.uploaded, 2, "{pair}: back uploaded");
+            let head = Manifest::parse(&from_store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+            assert_eq!(
+                head.files["shared.md"].hash,
+                describe(b"from").unwrap().hash,
+                "{pair}: source line changed"
+            );
+            assert!(
+                head.files.contains_key("only-to.md"),
+                "{pair}: back lacks file"
+            );
+        }
+    }
 }

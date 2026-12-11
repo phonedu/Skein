@@ -58,7 +58,8 @@ node scripts/sync-smoke/hub.mjs --no-build
 - `--scenario backends` — one folder, two independent local WebDAV remotes:
   A and B seed their own backend, A adds B's remote as a second backend
   (first reconcile prompted and previewed; a conflict copy is kept), then
-  switches back and uploads only what its first backend lacks.
+  switches back and uploads only what its first backend lacks. It then adds
+  a local LAN Hub backend and switches WebDAV↔Hub twice with no transfers.
 - `--no-build` — reuse `src-tauri/target/debug/textus.exe` (the first run
   builds a portable debug build unless this is passed).
 - `--keep` — keep the run directory and report even on success.

@@ -231,11 +231,11 @@ export async function addWebdav(page, provider, label) {
 }
 
 /** Switch to a saved backend by its row label, saving and previewing. */
-export async function switchBackend(page, label, tag) {
+export async function switchBackend(page, label, tag, group = "WebDAV") {
   await openSync(page);
   await page.getByRole("button", { name: "Switch", exact: true }).click();
   await page
-    .getByRole("group", { name: "WebDAV" })
+    .getByRole("group", { name: group })
     .getByRole("button", { name: label, exact: true })
     .click();
   await page.getByRole("button", { name: "Switch and preview" }).click();
