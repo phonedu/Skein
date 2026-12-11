@@ -21,7 +21,7 @@ workstreams:
   - id: S
     name: 同步（S 组）
     state: doing
-    focus: S5 已收口（2026-12-11，含显式接受远端）；S7 互斥规则已完成，3×3 切换矩阵待 S13/S14 的多后端状态；之后按裁决 66 做 S13 → S14 → S15，S6 在后
+    focus: S5/S13/S14 已收口；S7 互斥规则与 3×3 矩阵已完成（2026-12-11，store+engine 6 个有序对 + 桌面 WebDAV/Hub 矩阵）；下一步 S15（多后端列表、各后端上次结果、加入已有仓库入口），S6 在后
     spec: specs/单库多后端同步.md
     also:
       - specs/同步方案.md
@@ -48,36 +48,21 @@ workstreams:
     also:
       - discipline/publishing-gate.md
 tasks:
-  - id: S7
-    title: 三种同步方式的互斥规则与切换测试
-    workstream: S
-    kind: task
-    state: doing
-    acceptance: 写清一个库多个独立后端、同一设备只有一个 active、插件双开/切换期间阻断的互斥规则；后端两两切换矩阵按裁决 66 与《单库多后端同步》验收；不再要求“切换清 base”。
-    spec: specs/同步页面改版.md
-    estimate: 3–5 天
-    brief:
-      problem: WebDAV、S3 和局域网 Hub 原来只是连接列表里的不同 provider；同库切换、回切、共用 prefix、复制库、插件双开缺少成文规则和覆盖测试。裁决 66 已改定“一库多后端、各留 base”，S7 只剩互斥/阻断/矩阵验收，旧的“切换清 base”不再成立。
-      expected: 按裁决 66 定下每设备只有一个 active 后端、多个后端各留状态；切换不清旧 base；同 prefix 拒绝；复制库走 fork；插件与内置双开阻断；切换期间阻断并预览；S13/S14 负责状态与首次对账，S7 负责互斥规则和矩阵验收。
-      standard: 先写决策/规格再改代码；复用现有 connection/binding/base 模型与 repositoryInUse；不引入新协议；桌面与手机同一规则；矩阵结果留档。
-      not: 不重复实现 S13/S14 的多后端状态与首次对账；不要求切换清 base；不做多活动后端并行写；不改协议 v1。
-      scope: specs 的规则与矩阵、src-tauri/src/sync 的绑定/切换逻辑、同步页切换入口、store 单测与桌面/手机 e2e。
-      evidence: 3×3 场景矩阵结果、切换/回切/复制库 e2e、store 单测与规则评审记录。
   - id: S15
     title: 同步页多后端入口与状态
     workstream: S
     kind: task
     state: todo
-    acceptance: 同步页列出本库所有后端及当前 active；每个后端显示上次结果/时间；切换有确认与首轮预览；首次切到非空后端明确提示上传/下载/冲突；不把后端列表做成连接管理或二次导航；桌面/手机同一规则；十语言与测试通过。
+    acceptance: 同步页列出本库所有后端及当前 active；每个后端显示上次结果/时间；切换有确认与首轮预览；首次切到非空后端明确提示上传/下载/冲突；第二台设备接入已有 S3/WebDAV 仓库的入口（远端目录或加入方式）随本页给出并确认；不把后端列表做成连接管理或二次导航；桌面/手机同一规则；十语言与测试通过。
     spec: specs/单库多后端同步.md
     estimate: 2–3 天
     brief:
-      problem: S13/S14 有了多后端状态与安全对账，但同步页仍只有一个连接摘要和通用切换；用户看不出当前用哪个后端、各后端上次是否成功，也不知道首次切到 S3 会发生上传/检查/冲突。
-      expected: 同步页列出后端（LAN/S3/WebDAV）与 active 标记；每行显示上次同步结果；切换前确认、切换后预览；首次对账说明上传/下载/冲突；单后端用户界面不增加噪音。
+      problem: S13/S14 有了多后端状态与安全对账，但同步页仍只有一个连接摘要和通用切换；用户看不出当前用哪个后端、各后端上次是否成功，也不知道首次切到 S3 会发生上传/检查/冲突。另外 S6a 去掉了远端目录输入，第二台设备现在没有入口接入第一台设备已有的 S3/WebDAV 仓库（新后端按 vault 身份自动起子仓库）。
+      expected: 同步页列出后端（LAN/S3/WebDAV）与 active 标记；每行显示上次同步结果；切换前确认、切换后预览；首次对账说明上传/下载/冲突；提供加入已有仓库的入口并与首次对账确认串起来；单后端用户界面不增加噪音。
       standard: 在 S11 的服务商表单和 S6a 单页结构上增量；只用 token；桌面/手机同一套状态词；十语言；不重排页面；e2e/单测覆盖。
       not: 不重写同步页；不做连接管理二级页；不做一库多入口/迁移；不改协议/引擎。
-      scope: src/settings/pages SyncPage/SyncSwitchView/SyncConnectionSummary/状态行、i18n 十语言、前端测试与截图。
-      evidence: 桌面 1280/800 与手机 360 截图；active 后端/各后端上次结果单测；首次切换确认与预览 e2e；十语言通过。
+      scope: src/settings/pages SyncPage/SyncSwitchView/SyncConnectionSummary/状态行、加入已有仓库入口、i18n 十语言、前端测试与截图。
+      evidence: 桌面 1280/800 与手机 360 截图；active 后端/各后端上次结果单测；首次切换确认与预览 e2e；加入已有仓库的 e2e；十语言通过。
   - id: C3
     title: Android 构建自动复制自定义 MainActivity
     workstream: B
