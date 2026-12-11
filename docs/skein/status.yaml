@@ -188,6 +188,21 @@ tasks:
       not: 不改产品代码；不动 Agent 工具契约（用户要求暂缓）；不为消警告而删有效内容。
       scope: docs/skein 的 specs/research/discipline 与 status.yaml 指针。
       evidence: docs:check 无过期 verified 警告（除暂缓的契约外）；拆分文档通过链接检查。
+  - id: H7
+    title: 设置页图标与手机左边缘返回
+    workstream: UI
+    kind: chore
+    state: doing
+    acceptance: （未填）
+    spec: specs/界面契约.md
+    estimate: —
+    brief:
+      problem: v1.4.11 重建后，设置页「外观」组的基础/主题两页没有图标，手机设置列表出现空档；Android 1.4.10 起把左边缘中段排除出系统返回手势，左右边缘返回不一致。
+      expected: 基础/主题各有独立图标，手机列表与搜索一致；左边缘返回与右边缘一样可用；侧栏仍能由顶栏按钮打开。
+      standard: 图标走 NAV_ICON 档位；返回交给系统，不再设置手势排除区；补能复现的测试。
+      not: 不改右边缘与返回栈；不改侧栏布局；不改三键导航下的侧滑开栏。
+      scope: settings-pages 与 usePushedSidebar、相关测试与两处过时注释。
+      evidence: 单测通过；模拟器手势导航下左右边缘返回都能退回；设置列表两行有图标。
 later:
   - id: H6
     title: 阅读模式解锁入口可发现性
