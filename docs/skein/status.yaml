@@ -189,6 +189,21 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
+  - id: H5
+    title: 手机阅读模式缺少解锁入口
+    workstream: UI
+    kind: chore
+    state: doing
+    acceptance: 手机文档页在阅读模式时顶栏显示锁，点一下允许修改；桌面锁与菜单不变；PhoneEditorBar 单测通过。
+    spec: specs/界面契约.md
+    estimate: 0.5 天
+    brief:
+      problem: 上游 1.4.11 的阅读模式在桌面由窗口栏小锁、标签锁和 View › Mode 退出；fork 手机用 PhoneEditorBar 替代了窗口栏，合并后手机上没有任何可见解锁入口。
+      expected: 手机文档页顶栏在 readOnly 时显示锁按钮，点击切回编辑；非阅读模式不显示。
+      standard: 复用 LockIcon 与 t.readOnlyLock；不动上游阅读模式规则；单测覆盖显示与点击。
+      not: 不改桌面锁与菜单；不做点正文切换编辑的手势（上游无此约定）。
+      scope: PhoneEditorBar 与 App 传参、单测。
+      evidence: PhoneEditorBar.test 10/10；typecheck/lint/prettier 通过；APK 重打后替换 release 资产。
 later:
   - id: S5
     title: 同步硬化

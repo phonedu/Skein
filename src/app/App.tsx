@@ -36,6 +36,7 @@ import { useWindowWiring } from "./useWindowWiring";
 import { useAppChrome } from "./useAppChrome";
 import { useBackStep } from "./useBackStep";
 import { formatCombo } from "../utils/shortcuts";
+import { tabReadOnly } from "../document/read-only";
 import { Sidebar } from "./frame/Sidebar";
 import { DocumentIslands } from "./islands/DocumentIslands";
 import { ClosePrompt } from "./ClosePrompt";
@@ -293,6 +294,8 @@ function App() {
                 agentShortcut={formatCombo(settings.shortcuts.toggleAgentPanel)}
                 onBack={() => void backStep()}
                 onToggleAgent={toggleAgentPanel}
+                readOnly={tabReadOnly(activeTab)}
+                onToggleReadOnly={() => toggleReadOnly()}
                 tabSwitcher={
                   <TabSwitcher
                     tabs={tabs}

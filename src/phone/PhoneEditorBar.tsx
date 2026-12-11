@@ -12,7 +12,11 @@ import {
 } from "../engine/controls/ActionSheet";
 import { Presence } from "../engine/motion/usePresence";
 import { showNotice } from "../engine/controls/notices";
-import { BackChevronIcon, PluginsTabIcon } from "../engine/controls/icons";
+import {
+  BackChevronIcon,
+  LockIcon,
+  PluginsTabIcon,
+} from "../engine/controls/icons";
 import {
   contextItemsVersion,
   contributedContextItems,
@@ -49,6 +53,8 @@ export function PhoneEditorBar({
   onToggleAgent,
   pluginView,
   tabSwitcher,
+  readOnly,
+  onToggleReadOnly,
 }: {
   t: Strings;
   title: string;
@@ -72,6 +78,9 @@ export function PhoneEditorBar({
   pluginView?: { plugin: string; view: string } | null;
   /** The phone's tabs, behind the document's name. */
   tabSwitcher?: ReactNode;
+  /** Reading mode: the bar shows its padlock, and the tap allows changes. */
+  readOnly?: boolean;
+  onToggleReadOnly?: () => void;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -202,6 +211,16 @@ export function PhoneEditorBar({
             <span className="pe-name">{title}</span>
             {sub && <span className="pe-path">{sub}</span>}
           </div>
+        )}
+        {readOnly && onToggleReadOnly && (
+          <button
+            type="button"
+            className="pe-ic pe-lock"
+            aria-label={t.readOnlyLock}
+            onClick={onToggleReadOnly}
+          >
+            <LockIcon />
+          </button>
         )}
         <TextusAiButton
           className="pe-ic pe-ai"

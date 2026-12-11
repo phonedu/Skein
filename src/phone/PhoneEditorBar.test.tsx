@@ -98,6 +98,7 @@ function setup(
   pluginView: { plugin: string; view: string } | null = null,
 ) {
   const onBack = vi.fn();
+  const onToggleReadOnly = vi.fn();
   render(
     <PhoneEditorBar
       t={en as Strings}
@@ -112,12 +113,36 @@ function setup(
       agentShortcut="⌘J"
       onBack={onBack}
       onToggleAgent={() => {}}
+      onToggleReadOnly={onToggleReadOnly}
     />,
   );
-  return { onBack };
+  return { onBack, onToggleReadOnly };
 }
 
 describe("the phone's editor bar", () => {
+  it("offers the reading mode's padlock only while it is on", () => {
+    const { onToggleReadOnly } = setup(true);
+    expect(screen.queryByRole("button", { name: en.readOnlyLock })).toBeNull();
+    // The bar is told when the tab is in reading mode; its tap unlocks.
+    render(
+      <PhoneEditorBar
+        t={en as Strings}
+        title="周三的雨.md"
+        content=""
+        tabId="tab-1"
+        showAgent={false}
+        agentOpen={false}
+        agentShortcut="⌘J"
+        onBack={() => {}}
+        onToggleAgent={() => {}}
+        readOnly
+        onToggleReadOnly={onToggleReadOnly}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: en.readOnlyLock }));
+    expect(onToggleReadOnly).toHaveBeenCalledOnce();
+  });
+
   it("carries the document's name and goes back to the library", () => {
     const { onBack } = setup(true);
     expect(screen.getByText("周三的雨.md")).toBeTruthy();
