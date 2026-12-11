@@ -589,8 +589,8 @@ async fn a_corrupt_block_stops_the_download_before_it_writes() {
     store.put(&key, b"rotten".to_vec()).await.unwrap();
 
     let other = local(&[]);
-    let error = sync(&store, &other, options()).await.unwrap_err();
-    assert_eq!(error.code, "missingBlock");
+    let outcome = sync(&store, &other, options()).await.unwrap();
+    assert_eq!(outcome.result.failed, vec!["a.md".to_string()]);
     assert!(!other.has("a.md"));
     assert!(store.get(LOCK_KEY).await.unwrap().is_none());
 }
@@ -1349,4 +1349,50 @@ async fn a_history_that_names_another_parent_is_refused() {
     .await
     .unwrap_err();
     assert_eq!(error.code, "historyMismatch");
+}
+
+#[tokio::test]
+async fn a_lost_block_fails_only_its_file_and_is_retried() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one"), ("b.md", "two")]);
+    sync(&store, &first, options()).await.unwrap();
+    let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    let lost = block_key(&head.files["a.md"].blocks[0].hash);
+    store.delete(&lost).await.unwrap();
+
+    let second = local(&[]);
+    let base = Base::empty();
+    let outcome = sync(
+        &store,
+        &second,
+        SyncOptions {
+            base: base.clone(),
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.result.failed, vec!["a.md".to_string()]);
+    assert_eq!(second.read("b.md").await.unwrap(), Some(b"two".to_vec()));
+    assert_eq!(second.read("a.md").await.unwrap(), None);
+    // The remote entry survives, so the retry has something to fetch.
+    let after = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert!(after.files.contains_key("a.md"));
+
+    // Once the block is back (a device that still holds the file re-uploads
+    // it), the retry fetches it.
+    store.put(&lost, b"one".to_vec()).await.unwrap();
+
+    let retried = sync(
+        &store,
+        &second,
+        SyncOptions {
+            base: outcome.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(retried.result.failed.is_empty());
+    assert_eq!(second.read("a.md").await.unwrap(), Some(b"one".to_vec()));
 }

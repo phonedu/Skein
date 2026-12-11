@@ -2499,6 +2499,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "{uploaded} hochgeladen, {downloaded} heruntergeladen, {removed} entfernt, {conflicts} Konflikte",
   syncDeferred:
     "{count} geöffnete Dateien werden beim nächsten Mal synchronisiert.",
+  syncFailed:
+    "{count} Datei(en) konnten nicht geladen werden; die nächste Synchronisierung versucht es erneut.",
   syncSaveFirst: "Speichere die Verbindung, bevor du synchronisierst.",
   syncContinue: "Trotzdem synchronisieren",
   syncLockedAt: "Ein Lauf von {time} hält noch die Sperre.",

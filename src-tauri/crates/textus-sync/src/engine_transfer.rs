@@ -20,13 +20,22 @@ pub(super) async fn upload_blocks(
         if !store.has(&key).await? {
             store.put(&key, chunk.clone()).await?;
         }
-        // A stored block's name alone is not proof of its contents.
-        let stored = store
+        // A stored block's name alone is not proof of its contents. When the
+        // store lost or corrupted one, put ours again — that heals the file
+        // for every device — and only fail if it still differs.
+        let mut stored = store
             .get(&key)
             .await?
             .ok_or_else(|| SyncError::new("integrityError"))?;
         if stored != chunk || hash_hex(&stored) != block.hash {
-            return Err(SyncError::new("integrityError"));
+            store.put(&key, chunk.clone()).await?;
+            stored = store
+                .get(&key)
+                .await?
+                .ok_or_else(|| SyncError::new("integrityError"))?;
+            if stored != chunk || hash_hex(&stored) != block.hash {
+                return Err(SyncError::new("integrityError"));
+            }
         }
         offset = end;
     }
@@ -77,6 +86,21 @@ pub(super) async fn download_entry(
         return Err(SyncError::new("missingBlock"));
     }
     Ok(out)
+}
+
+/// One download: the remote blocks (the local version's are reused), checked,
+/// then applied. A lost block then fails this file alone, not the run.
+pub(super) async fn download_file(
+    store: &dyn ObjectStore,
+    local: &dyn LocalFiles,
+    path: &str,
+    entry: &Entry,
+    files: &BTreeMap<String, Entry>,
+) -> Result<bool> {
+    let reuse = local.read(path).await.ok().flatten();
+    let bytes = download_entry(store, entry, reuse.as_deref()).await?;
+    let expected = files.get(path).map(|entry| entry.hash.as_str());
+    Ok(local.apply(path, bytes, expected).await?)
 }
 
 /// The bytes of one entry, for the history page's restore action: the same
@@ -245,5 +269,25 @@ mod tests {
         let full = download_entry(&store, &entry, None).await.unwrap();
         assert_eq!(full, new);
         assert_eq!(store.gets(), 3);
+    }
+}
+
+#[cfg(test)]
+mod heal_tests {
+    use super::*;
+    use crate::chunk::describe;
+    use crate::protocol::block_key;
+    use crate::store::MemoryStore;
+
+    #[tokio::test]
+    async fn a_corrupt_block_is_written_again_on_upload() {
+        let store = MemoryStore::new();
+        let bytes = b"fresh content".to_vec();
+        let entry = describe(&bytes).unwrap();
+        let key = block_key(&entry.blocks[0].hash);
+        store.put(&key, b"rotten".to_vec()).await.unwrap();
+
+        upload_blocks(&store, &entry, &bytes).await.unwrap();
+        assert_eq!(store.get(&key).await.unwrap().unwrap(), bytes);
     }
 }

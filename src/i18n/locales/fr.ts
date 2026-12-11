@@ -2568,6 +2568,8 @@ utiliser une.
     "{uploaded} envoyés, {downloaded} reçus, {removed} supprimés, {conflicts} conflits",
   syncDeferred:
     "{count} fichiers ouverts seront synchronisés la prochaine fois.",
+  syncFailed:
+    "{count} fichier(s) n'ont pas pu être téléchargés ; la prochaine synchronisation réessaiera.",
   syncSaveFirst: "Enregistrez la connexion avant de synchroniser.",
   syncContinue: "Synchroniser quand même",
   syncLockedAt: "Une exécution démarrée {time} détient encore le verrou.",

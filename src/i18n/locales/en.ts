@@ -2437,6 +2437,8 @@ type /name in a conversation to use one.
   syncSummary:
     "{uploaded} uploaded, {downloaded} downloaded, {removed} removed, {conflicts} conflicts",
   syncDeferred: "{count} open files will sync next time.",
+  syncFailed:
+    "{count} file(s) could not be downloaded; the next sync retries them.",
   syncSaveFirst: "Save the connection before syncing.",
   syncContinue: "Sync anyway",
   syncLockedAt: "A run started {time} still holds the lock.",

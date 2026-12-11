@@ -171,16 +171,24 @@ pub(super) async fn run(
                 let Some(entry) = remote_files.get(&action.path) else {
                     continue;
                 };
-                let reuse = local.read(&action.path).await.ok().flatten();
-                let bytes = download_entry(store, entry, reuse.as_deref()).await?;
-                let expected = files.get(&action.path).map(|entry| entry.hash.as_str());
-                if local.apply(&action.path, bytes, expected).await? {
-                    next.insert(action.path.clone(), entry.clone());
-                    base.files.insert(action.path.clone(), entry.hash.clone());
-                    result.downloaded += 1;
-                } else {
-                    next.insert(action.path.clone(), entry.clone());
-                    result.deferred.push(action.path.clone());
+                match download_file(store, local, &action.path, entry, &files).await {
+                    Ok(true) => {
+                        next.insert(action.path.clone(), entry.clone());
+                        base.files.insert(action.path.clone(), entry.hash.clone());
+                        result.downloaded += 1;
+                    }
+                    Ok(false) => {
+                        next.insert(action.path.clone(), entry.clone());
+                        result.deferred.push(action.path.clone());
+                    }
+                    // A block the store lost: keep the remote entry so the
+                    // next run retries, leave this file alone, finish the
+                    // rest.
+                    Err(error) if error.code == "missingBlock" || error.code == "integrityError" => {
+                        next.insert(action.path.clone(), entry.clone());
+                        result.failed.push(action.path.clone());
+                    }
+                    Err(error) => return Err(error),
                 }
             }
             Kind::Conflict => {

@@ -2249,6 +2249,7 @@ export default {
   syncSummary:
     "上传 {uploaded}，下载 {downloaded}，删除 {removed}，冲突 {conflicts}",
   syncDeferred: "有 {count} 个打开的文件将在下次同步。",
+  syncFailed: "{count} 个文件未能下载，下次同步会重试。",
   syncSaveFirst: "请先保存连接再同步。",
   syncContinue: "仍要同步",
   syncLockedAt: "{time} 开始的同步仍持有锁。",

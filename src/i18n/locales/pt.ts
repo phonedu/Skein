@@ -2527,6 +2527,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncSummary:
     "{uploaded} enviados, {downloaded} recebidos, {removed} removidos, {conflicts} conflitos",
   syncDeferred: "{count} ficheiros abertos serão sincronizados na próxima vez.",
+  syncFailed:
+    "{count} ficheiro(s) não foram transferidos; a próxima sincronização tenta de novo.",
   syncSaveFirst: "Guarde a ligação antes de sincronizar.",
   syncContinue: "Sincronizar mesmo assim",
   syncLockedAt: "Uma execução iniciada {time} ainda mantém o bloqueio.",

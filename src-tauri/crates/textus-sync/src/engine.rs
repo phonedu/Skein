@@ -43,6 +43,10 @@ pub struct SyncResult {
     /// Files given a new id this run (a copy, or a remote duplicate).
     #[serde(default)]
     pub identity_reassigned: Vec<String>,
+    /// Files this run could not transfer (a lost or corrupt block): they are
+    /// left untouched on both sides and retried next run.
+    #[serde(default)]
+    pub failed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

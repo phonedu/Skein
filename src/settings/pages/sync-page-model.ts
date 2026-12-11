@@ -313,6 +313,7 @@ export function syncStatusText(
       })
     : "";
   const reassigned = last?.result?.identityReassigned?.length ?? 0;
+  const failed = last?.result?.failed?.length ?? 0;
   return !status?.configured
     ? t.syncNotConfigured
     : last?.error
@@ -327,6 +328,7 @@ export function syncStatusText(
             reassigned
               ? `· ${fill(t.syncReassigned, { count: reassigned })}`
               : "",
+            failed ? fill(t.syncFailed, { count: failed }) : "",
           ]
             .filter(Boolean)
             .join(" ")

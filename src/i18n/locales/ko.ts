@@ -2360,6 +2360,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncSummary:
     "업로드 {uploaded}, 다운로드 {downloaded}, 삭제 {removed}, 충돌 {conflicts}",
   syncDeferred: "열려 있는 파일 {count}개는 다음에 동기화됩니다.",
+  syncFailed:
+    "{count}개 파일을 내려받지 못했습니다. 다음 동기화에서 다시 시도합니다.",
   syncSaveFirst: "동기화하기 전에 연결을 저장하세요.",
   syncContinue: "그래도 동기화",
   syncLockedAt: "{time}에 시작한 실행이 아직 잠금을 보유하고 있습니다.",

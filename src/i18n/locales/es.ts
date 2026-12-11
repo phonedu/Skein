@@ -2547,6 +2547,8 @@ para usar una.
   syncSummary:
     "{uploaded} subidos, {downloaded} descargados, {removed} eliminados, {conflicts} conflictos",
   syncDeferred: "{count} archivos abiertos se sincronizarán la próxima vez.",
+  syncFailed:
+    "{count} archivo(s) no se pudieron descargar; la próxima sincronización lo reintenta.",
   syncSaveFirst: "Guarda la conexión antes de sincronizar.",
   syncContinue: "Sincronizar igualmente",
   syncLockedAt: "Una ejecución iniciada {time} aún mantiene el bloqueo.",

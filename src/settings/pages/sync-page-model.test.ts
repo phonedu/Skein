@@ -52,6 +52,26 @@ describe("sync page text", () => {
       fill(t.syncReassigned, { count: 1 }),
     );
   });
+
+  it("says how many files could not be downloaded", () => {
+    const last = {
+      at: "2026-12-11T00:00:00.000Z",
+      result: {
+        revision: "r",
+        uploaded: 0,
+        downloaded: 0,
+        removed: 0,
+        moved: 0,
+        conflicts: [],
+        deferred: [],
+        unchanged: 0,
+        failed: ["a.md", "b.md"],
+      },
+    };
+    expect(syncStatusText(t, { configured: true }, last)).toContain(
+      fill(t.syncFailed, { count: 2 }),
+    );
+  });
 });
 
 describe("S3 defaults from an address", () => {

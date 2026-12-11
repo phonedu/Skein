@@ -2385,6 +2385,8 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
   syncSummary:
     "アップロード {uploaded}、ダウンロード {downloaded}、削除 {removed}、競合 {conflicts}",
   syncDeferred: "開いている {count} ファイルは次回同期します。",
+  syncFailed:
+    "{count} 件のファイルをダウンロードできませんでした。次回の同期で再試行します。",
   syncSaveFirst: "同期する前に接続を保存してください。",
   syncContinue: "それでも同期",
   syncLockedAt: "{time} に開始した実行がロックを保持しています。",

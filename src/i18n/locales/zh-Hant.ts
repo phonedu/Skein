@@ -2253,6 +2253,7 @@ export default {
   syncSummary:
     "上傳 {uploaded}，下載 {downloaded}，刪除 {removed}，衝突 {conflicts}",
   syncDeferred: "有 {count} 個開啟的檔案將在下次同步。",
+  syncFailed: "{count} 個檔案未能下載，下次同步會重試。",
   syncSaveFirst: "請先儲存連線再同步。",
   syncContinue: "仍要同步",
   syncLockedAt: "{time} 開始的同步仍持有鎖。",

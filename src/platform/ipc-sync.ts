@@ -42,6 +42,7 @@ interface SyncResult {
   deferred: string[];
   unchanged: number;
   identityReassigned?: string[];
+  failed?: string[];
 }
 
 export interface SyncLast {
