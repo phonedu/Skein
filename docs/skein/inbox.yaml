@@ -66,3 +66,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-12-11
+  - id: I-20261211-2
+    date: 2026-12-11
+    text: macOS WKWebView 下 host frame 的 foreignObject 栅格化未验；后续把插件交给上游时在说明里注明，由上游验证，不阻塞自用。
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-12-11
