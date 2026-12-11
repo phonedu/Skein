@@ -133,6 +133,7 @@ export function errorText(t: SettingsPageProps["t"], reason: string): string {
   if (reason.includes("notFound")) return t.syncErrorVersionGone;
   if (reason.includes("emptyScan")) return t.syncErrorEmpty;
   if (reason.includes("bulkDelete")) return t.syncErrorBulk;
+  if (reason.includes("firstSyncPreview")) return t.syncErrorFirstPreview;
   if (reason.includes("rateLimited")) return t.syncErrorRateLimited;
   if (reason.includes("quotaError")) return t.syncErrorQuota;
   if (reason.includes("permissionError")) return t.syncErrorPermission;

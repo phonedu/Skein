@@ -628,15 +628,59 @@ it("offers accepting the remote after a rewound head", async () => {
   vi.mocked(syncAcceptRemote).mockResolvedValue();
 
   render(page());
-  fireEvent.click(
-    await screen.findByRole("button", { name: t.syncNow }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: t.syncNow }));
   const accept = await screen.findByRole("button", {
     name: t.syncAcceptRemote,
   });
   fireEvent.click(accept);
   expect(showConfirm).toHaveBeenCalled();
   await waitFor(() => expect(syncAcceptRemote).toHaveBeenCalledWith("/vault"));
+});
+
+it("previews and confirms the first sync with a non-empty remote", async () => {
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: true,
+    config,
+    hasCredentials: true,
+    connections: [shared],
+  });
+  vi.mocked(syncStatus).mockResolvedValue({ configured: true, last: null });
+  vi.mocked(syncRunSaved)
+    .mockRejectedValueOnce(new Error("firstSyncPreview: 3"))
+    .mockResolvedValueOnce({} as never);
+  vi.mocked(syncPreview).mockResolvedValue({
+    uploaded: 2,
+    downloaded: 1,
+    removedRemote: 0,
+    removedLocal: 0,
+    conflicts: 1,
+    moved: 0,
+    unchanged: 4,
+    uploadBytes: 10,
+    downloadBytes: 20,
+    emptyScan: false,
+    bulkDelete: false,
+    firstReconcile: true,
+  });
+  vi.mocked(showConfirm).mockClear();
+  vi.mocked(showConfirm).mockResolvedValue(true);
+  vi.mocked(syncPreview).mockClear();
+
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: t.syncNow }));
+  await waitFor(() => expect(syncPreview).toHaveBeenCalledWith("/vault"));
+  await waitFor(() => expect(showConfirm).toHaveBeenCalled());
+  const ask = vi.mocked(showConfirm).mock.calls.at(-1)?.[0] as string;
+  expect(ask).toContain("2 upload");
+  await waitFor(() =>
+    expect(syncRunSaved).toHaveBeenLastCalledWith(
+      "/vault",
+      false,
+      false,
+      true,
+      [],
+    ),
+  );
 });
 
 it("reads Qiniu's native mode and region from the address", async () => {

@@ -61,16 +61,6 @@ pub(super) fn clear_run_state_at(paths: &StorePaths, root: &Path) -> Result<(), 
     Ok(())
 }
 
-pub fn load_base(app: &tauri::AppHandle, root: &Path) -> Result<Base, String> {
-    load_base_at(&store_paths(app)?, root)
-}
-
-pub(super) fn load_base_at(paths: &StorePaths, root: &Path) -> Result<Base, String> {
-    let (store, _) = read_state(paths)?;
-    let vault = resolved_vault(&store, root).map(|(_, vault)| vault);
-    read_base(&paths.base_for(root, vault.as_ref()))
-}
-
 /// The base of one named backend. A run that started on it keeps reading
 /// and writing that backend even if the person switches meanwhile.
 pub fn load_base_for(
@@ -149,14 +139,6 @@ pub(super) fn save_base_for_at(
         return Ok(());
     };
     write_base(&paths.base_for_backend(root, &vault, &backend), base)
-}
-
-pub fn save_last(app: &tauri::AppHandle, root: &Path, last: &LastRun) -> Result<(), String> {
-    let paths = store_paths(app)?;
-    let (store, _) = read_state(&paths)?;
-    let vault = resolved_vault(&store, root).map(|(_, vault)| vault);
-    let path = paths.last_for(root, vault.as_ref());
-    write_last(&paths, root, &path, last)
 }
 
 /// Saves the last run of the backend the run started on.

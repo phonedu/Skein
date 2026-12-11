@@ -52,6 +52,7 @@ fn options() -> SyncOptions {
         keep_chosen: false,
         allow_empty_scan: false,
         allow_bulk_delete: false,
+        allow_first_reconcile: true,
     }
 }
 
@@ -1498,7 +1499,185 @@ async fn two_backends_each_sync_from_their_own_base() {
     .unwrap();
     assert_eq!(hub_second.result.uploaded, 1);
     assert_eq!(hub_second.result.downloaded, 0);
-    assert_eq!(folder.read("a.md").await.unwrap(), Some(b"changed".to_vec()));
+    assert_eq!(
+        folder.read("a.md").await.unwrap(),
+        Some(b"changed".to_vec())
+    );
     let head = Manifest::parse(&hub.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
     assert_eq!(head.files["a.md"].size, "changed".len() as u64);
+}
+
+/// Joining a remote that already has files with no baseline must be shown
+/// and confirmed first: nothing is uploaded, downloaded or overwritten.
+#[tokio::test]
+async fn a_first_reconcile_needs_a_preview() {
+    let store = MemoryStore::new();
+    let publisher = local(&[("a.md", "remote")]);
+    sync(&store, &publisher, options()).await.unwrap();
+
+    let joining = local(&[("a.md", "local"), ("b.md", "mine")]);
+    let error = sync(
+        &store,
+        &joining,
+        SyncOptions {
+            base: Base::empty(),
+            allow_first_reconcile: false,
+            ..options()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "firstSyncPreview");
+    assert_eq!(joining.read("a.md").await.unwrap(), Some(b"local".to_vec()));
+    assert_eq!(joining.read("b.md").await.unwrap(), Some(b"mine".to_vec()));
+    let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert_eq!(head.files["a.md"].hash, describe(b"remote").unwrap().hash);
+    assert!(head.files.get("b.md").is_none());
+
+    // The preview says what the confirmed run will do.
+    let preview = preview(
+        &store,
+        &joining,
+        &SyncOptions {
+            base: Base::empty(),
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(preview.first_reconcile);
+    assert_eq!(preview.uploaded, 1);
+    assert_eq!(preview.conflicts, 1);
+}
+
+/// First reconcile over an empty remote is a plain upload; nothing is
+/// removed on either side.
+#[tokio::test]
+async fn a_first_reconcile_into_an_empty_remote_uploads() {
+    let store = MemoryStore::new();
+    let folder = local(&[("a.md", "one"), ("b.md", "two")]);
+    let preview = preview(&store, &folder, &options()).await.unwrap();
+    assert!(!preview.first_reconcile);
+    let out = sync(&store, &folder, options()).await.unwrap();
+    assert_eq!(out.result.uploaded, 2);
+    assert!(out.result.conflicts.is_empty());
+    assert_eq!(out.result.removed, 0);
+}
+
+/// An empty folder joining a non-empty remote only downloads; the remote is
+/// not treated as a folder that was deleted here.
+#[tokio::test]
+async fn an_empty_folder_first_reconcile_downloads_without_deleting() {
+    let store = MemoryStore::new();
+    let publisher = local(&[("a.md", "one"), ("b.md", "two")]);
+    sync(&store, &publisher, options()).await.unwrap();
+    let joining = local(&[]);
+    let out = sync(&store, &joining, options()).await.unwrap();
+    assert_eq!(out.result.downloaded, 2);
+    assert_eq!(out.result.removed, 0);
+    assert_eq!(joining.read("a.md").await.unwrap(), Some(b"one".to_vec()));
+    assert_eq!(joining.read("b.md").await.unwrap(), Some(b"two".to_vec()));
+    let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert_eq!(head.files.len(), 2);
+}
+
+/// The first reconcile table: only local uploads, only remote downloads,
+/// same bytes count as synced, different bytes keep a conflict copy, and
+/// nothing on either side is deleted.
+#[tokio::test]
+async fn a_first_reconcile_uploads_downloads_and_keeps_conflicts() {
+    let store = MemoryStore::new();
+    let publisher = local(&[
+        ("a.md", "remote-a"),
+        ("b.md", "remote-b"),
+        ("c.md", "same"),
+        ("e.md", "stays"),
+    ]);
+    sync(&store, &publisher, options()).await.unwrap();
+
+    let joining = local(&[("a.md", "local-a"), ("c.md", "same"), ("d.md", "local-d")]);
+    let out = sync(&store, &joining, options()).await.unwrap();
+    // a.md is a conflict (local edit uploaded, remote copy kept beside it),
+    // d.md is the only local-only file, b.md the only remote-only one.
+    assert_eq!(out.result.uploaded, 2);
+    assert_eq!(out.result.downloaded, 2);
+    assert_eq!(out.result.conflicts.len(), 1);
+    assert_eq!(out.result.removed, 0);
+    assert_eq!(
+        joining.read("a.md").await.unwrap(),
+        Some(b"local-a".to_vec())
+    );
+    assert_eq!(
+        joining.read("b.md").await.unwrap(),
+        Some(b"remote-b".to_vec())
+    );
+    assert_eq!(joining.read("c.md").await.unwrap(), Some(b"same".to_vec()));
+    assert_eq!(
+        joining.read("d.md").await.unwrap(),
+        Some(b"local-d".to_vec())
+    );
+    assert_eq!(joining.read("e.md").await.unwrap(), Some(b"stays".to_vec()));
+    assert!(joining.has(&out.result.conflicts[0]));
+
+    let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    // The remote kept e.md, got d.md, and its a.md now carries this device's
+    // bytes with the old copy under the conflict path.
+    assert!(head.files.contains_key("e.md"));
+    assert!(head.files.contains_key("b.md"));
+    assert!(head.files.contains_key("d.md"));
+    assert_eq!(head.files["a.md"].hash, describe(b"local-a").unwrap().hash);
+    assert!(head.files.contains_key(&out.result.conflicts[0]));
+}
+
+/// Two independent backends: a first reconcile on the cloud leaves the hub
+/// repository alone, and going back to the hub after the cloud uploads only
+/// what it lacks.
+#[tokio::test]
+async fn a_first_reconcile_on_one_backend_leaves_the_other_alone() {
+    let hub = MemoryStore::new();
+    let cloud = MemoryStore::new();
+    let folder = local(&[("shared.md", "v1"), ("only-hub.md", "h")]);
+    let on_hub = sync(&hub, &folder, options()).await.unwrap();
+
+    // The cloud repository already has its own head with a different
+    // shared.md and one file the folder never saw.
+    let cloud_owner = local(&[("shared.md", "v2"), ("only-cloud.md", "c")]);
+    sync(&cloud, &cloud_owner, options()).await.unwrap();
+
+    folder.set("shared.md", "v1");
+    folder.set("local-only.md", "l");
+    let cloud_first = sync(&cloud, &folder, options()).await.unwrap();
+    // shared.md as a conflict copy, local-only.md and only-hub.md (the
+    // cloud never saw it); only-cloud.md comes down.
+    assert_eq!(cloud_first.result.uploaded, 3);
+    assert_eq!(cloud_first.result.downloaded, 1);
+    assert_eq!(cloud_first.result.conflicts.len(), 1);
+    assert_eq!(cloud_first.result.removed, 0);
+
+    // The hub was not touched by the cloud pass.
+    let hub_head = Manifest::parse(&hub.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert!(hub_head.files.contains_key("only-hub.md"));
+    assert!(!hub_head.files.contains_key("only-cloud.md"));
+    assert!(!hub_head.files.contains_key("local-only.md"));
+
+    // Back on the hub: its own base makes this incremental, so only the two
+    // files it lacks go up and nothing is pulled over the local copy.
+    let back = sync(
+        &hub,
+        &folder,
+        SyncOptions {
+            base: on_hub.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    // local-only.md, only-cloud.md and the conflict copy the cloud kept.
+    assert_eq!(back.result.uploaded, 3);
+    assert_eq!(back.result.downloaded, 0);
+    assert_eq!(back.result.removed, 0);
+    let hub_head = Manifest::parse(&hub.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert!(hub_head.files.contains_key("only-cloud.md"));
+    assert!(hub_head.files.contains_key("local-only.md"));
+    assert!(hub_head.files.contains_key("only-hub.md"));
 }

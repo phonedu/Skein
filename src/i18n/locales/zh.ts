@@ -2231,6 +2231,8 @@ export default {
   syncErrorPermission: "服务器拒绝了登录或权限。",
   syncErrorEmpty: "文件夹是空的，没有删除任何东西。",
   syncErrorBulk: "这次同步会删除很多文件，没有删除任何东西。",
+  syncErrorFirstPreview:
+    "这个文件夹与这个远端从未同步过；运行前请先预览首轮同步。",
   syncErrorConfig: "请检查连接字段。",
   syncErrorOther: "同步失败：{reason}",
   syncErrorIdentityFork:
@@ -2252,6 +2254,8 @@ export default {
   syncFailed: "{count} 个文件未能下载，下次同步会重试。",
   syncSaveFirst: "请先保存连接再同步。",
   syncContinue: "仍要同步",
+  syncFirstPreviewAsk:
+    "与这个远端的首轮同步：上传 {uploaded}、下载 {downloaded}、冲突副本 {conflicts} 份。不会删除任何一边。继续？",
   syncLockedAt: "{time} 开始的同步仍持有锁。",
   syncUnlockUnknown: "一次开始时间不可读的同步",
   syncUnlockAsk:
@@ -2262,7 +2266,8 @@ export default {
   syncErrorLockLost: "另一台设备接管了同步。请重新运行。",
   syncErrorHistory: "云端历史已损坏，因此没有做任何更改。",
   syncAcceptRemote: "接受远端",
-  syncAcceptMessage: "丢弃本机的同步基线，重新对比整个远端？本地改动会上传、远端独有的文件会下载，同路径冲突保留副本；不会删除任何一边。",
+  syncAcceptMessage:
+    "丢弃本机的同步基线，重新对比整个远端？本地改动会上传、远端独有的文件会下载，同路径冲突保留副本；不会删除任何一边。",
   syncAcceptConfirm: "接受远端",
   syncAccepted: "已接受远端，预览已更新。",
   syncErrorRewound: "云端这份被回退到了旧版本，因此没有做任何更改。",

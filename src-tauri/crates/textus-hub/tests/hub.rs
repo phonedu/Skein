@@ -185,6 +185,7 @@ async fn the_engine_syncs_two_folders_through_the_hub() {
         keep_chosen: false,
         allow_empty_scan: false,
         allow_bulk_delete: false,
+        allow_first_reconcile: true,
     };
     let first = sync(&store, &desktop, options()).await.unwrap();
     assert_eq!(first.result.uploaded, 1);

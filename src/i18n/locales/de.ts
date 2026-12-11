@@ -2482,6 +2482,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "Der Server hat die Anmeldung oder Berechtigung abgelehnt.",
   syncErrorEmpty: "The folder looks empty; nothing was deleted.",
   syncErrorBulk: "This sync would delete many files; nothing was deleted.",
+  syncErrorFirstPreview:
+    "Dieser Ordner und dieses Remote wurden noch nie synchronisiert; zeige die erste Synchronisierung vor dem Ausführen an.",
   syncErrorConfig: "Check the connection fields.",
   syncErrorOther: "Sync failed: {reason}",
   syncErrorIdentityFork:
@@ -2503,6 +2505,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "{count} Datei(en) konnten nicht geladen werden; die nächste Synchronisierung versucht es erneut.",
   syncSaveFirst: "Speichere die Verbindung, bevor du synchronisierst.",
   syncContinue: "Trotzdem synchronisieren",
+  syncFirstPreviewAsk:
+    "Erste Synchronisierung mit diesem Remote: {uploaded} hochladen, {downloaded} herunterladen, {conflicts} Konfliktkopien. Nichts wird gelöscht. Fortfahren?",
   syncLockedAt: "Ein Lauf von {time} hält noch die Sperre.",
   syncUnlockUnknown: "ein Lauf ohne lesbare Startzeit",
   syncUnlockAsk:
@@ -2515,7 +2519,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "Ein anderes Gerät hat die Synchronisierung übernommen. Starte sie erneut.",
   syncErrorHistory: "Der Cloud-Verlauf ist beschädigt; nichts wurde geändert.",
   syncAcceptRemote: "Remote übernehmen",
-  syncAcceptMessage: "Die Sync-Basis dieses Geräts verwerfen und das gesamte Remote neu vergleichen? Lokale Änderungen werden hochgeladen, nur entfernte Dateien heruntergeladen, Unterschiede behalten Konfliktkopien. Nichts wird gelöscht.",
+  syncAcceptMessage:
+    "Die Sync-Basis dieses Geräts verwerfen und das gesamte Remote neu vergleichen? Lokale Änderungen werden hochgeladen, nur entfernte Dateien heruntergeladen, Unterschiede behalten Konfliktkopien. Nichts wird gelöscht.",
   syncAcceptConfirm: "Remote übernehmen",
   syncAccepted: "Remote übernommen; Vorschau aktualisiert.",
   syncErrorRewound:

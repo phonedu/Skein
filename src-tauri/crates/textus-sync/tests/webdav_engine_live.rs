@@ -23,6 +23,7 @@ async fn one_device_uploads_and_another_downloads() {
         keep_chosen: false,
         allow_empty_scan: false,
         allow_bulk_delete: false,
+        allow_first_reconcile: true,
     };
 
     const ID: &str = "5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f";

@@ -2421,6 +2421,8 @@ type /name in a conversation to use one.
   syncErrorPermission: "The server refused the sign-in or permission.",
   syncErrorEmpty: "The folder looks empty; nothing was deleted.",
   syncErrorBulk: "This sync would delete many files; nothing was deleted.",
+  syncErrorFirstPreview:
+    "This folder and this remote have never synced; preview the first sync before running it.",
   syncErrorConfig: "Check the connection fields.",
   syncErrorOther: "Sync failed: {reason}",
   syncErrorIdentityFork:
@@ -2441,6 +2443,8 @@ type /name in a conversation to use one.
     "{count} file(s) could not be downloaded; the next sync retries them.",
   syncSaveFirst: "Save the connection before syncing.",
   syncContinue: "Sync anyway",
+  syncFirstPreviewAsk:
+    "First sync with this remote: {uploaded} upload, {downloaded} download, {conflicts} conflict copies. Nothing is deleted. Continue?",
   syncLockedAt: "A run started {time} still holds the lock.",
   syncUnlockUnknown: "a run with no readable start time",
   syncUnlockAsk:
@@ -2452,7 +2456,8 @@ type /name in a conversation to use one.
   syncErrorLockLost: "Another device took over the sync. Run it again.",
   syncErrorHistory: "The cloud history is damaged, so nothing was changed.",
   syncAcceptRemote: "Accept the remote",
-  syncAcceptMessage: "Drop this device's sync baseline and compare the whole remote again? Local changes upload, remote-only files download, and differences keep conflict copies. Nothing is deleted.",
+  syncAcceptMessage:
+    "Drop this device's sync baseline and compare the whole remote again? Local changes upload, remote-only files download, and differences keep conflict copies. Nothing is deleted.",
   syncAcceptConfirm: "Accept remote",
   syncAccepted: "Remote accepted; preview ready.",
   syncErrorRewound:

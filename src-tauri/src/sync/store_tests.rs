@@ -1,4 +1,5 @@
 use super::*;
+use textus_sync::{preview, sync, LocalFiles, MemoryLocal, MemoryStore, SyncOptions};
 
 fn legacy(root: &str, prefix: &str) -> (LegacyConfigs, LegacySecrets) {
     let key = hash_hex(root.as_bytes());
@@ -976,4 +977,100 @@ fn accepting_a_remote_without_a_binding_is_refused() {
     assert!(clear_run_state_at(&paths, &root)
         .unwrap_err()
         .contains("notConfigured"));
+}
+
+fn memory(items: &[(&str, &str)]) -> MemoryLocal {
+    MemoryLocal::new(
+        items
+            .iter()
+            .map(|(path, body)| (path.to_string(), body.as_bytes().to_vec())),
+    )
+}
+
+fn engine_options(base: Base, allow_first: bool) -> SyncOptions {
+    SyncOptions {
+        base,
+        device: "app-test".to_string(),
+        keep_days: 90,
+        keep_chosen: false,
+        allow_empty_scan: false,
+        allow_bulk_delete: false,
+        allow_first_reconcile: allow_first,
+    }
+}
+
+/// The store and the engine together: switch to a second backend, confirm
+/// its first reconcile (conflict copy, no deletes), then come back and use
+/// the first backend's own baseline for an incremental run.
+#[tokio::test]
+async fn switching_backends_runs_a_confirmed_first_reconcile_and_returns_incrementally() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+
+    // The folder is synced with its first backend.
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let (first, _) = load_at(&paths, &root).unwrap().unwrap();
+    let hub = MemoryStore::new();
+    let folder = memory(&[("shared.md", "v1"), ("only-hub.md", "h")]);
+    let base = load_base_for_at(&paths, &root, &first.connection_id).unwrap();
+    let out = sync(&hub, &folder, engine_options(base, true))
+        .await
+        .unwrap();
+    assert_eq!(out.result.uploaded, 2);
+    save_base_for_at(&paths, &root, &first.connection_id, &out.base).unwrap();
+
+    // The second backend already has its own line and one file of its own.
+    let cloud = MemoryStore::new();
+    let other = memory(&[("shared.md", "v2"), ("only-cloud.md", "c")]);
+    sync(&cloud, &other, engine_options(Base::empty(), true))
+        .await
+        .unwrap();
+
+    // The person adds that backend; its first run waits for a preview.
+    let mut switch = other_connection();
+    switch.connection_id = "new".to_string();
+    save_at(&paths, &root, switch, webdav_credentials()).unwrap();
+    let (second, _) = load_at(&paths, &root).unwrap().unwrap();
+    let empty = load_base_for_at(&paths, &root, &second.connection_id).unwrap();
+    let error = sync(&cloud, &folder, engine_options(empty.clone(), false))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "firstSyncPreview");
+    let shown = preview(&cloud, &folder, &engine_options(empty.clone(), false))
+        .await
+        .unwrap();
+    assert!(shown.first_reconcile);
+
+    // Confirmed: the shared file keeps a conflict copy, only-cloud comes
+    // down, only-hub goes up, and nothing is deleted.
+    let out = sync(&cloud, &folder, engine_options(empty, true))
+        .await
+        .unwrap();
+    assert_eq!(out.result.uploaded, 2); // shared.md and only-hub.md
+    assert_eq!(out.result.downloaded, 1); // only-cloud.md
+    assert_eq!(out.result.conflicts.len(), 1);
+    assert_eq!(out.result.removed, 0);
+    assert!(folder.has("only-cloud.md"));
+    assert_eq!(
+        folder.read("shared.md").await.unwrap(),
+        Some(b"v1".to_vec())
+    );
+    save_base_for_at(&paths, &root, &second.connection_id, &out.base).unwrap();
+
+    // Switching back uses the first backend's own base: only what it lacks,
+    // nothing downloaded over the local copy.
+    let mut back = webdav_config();
+    back.connection_id = first.connection_id.clone();
+    save_at(&paths, &root, back, Credentials::default()).unwrap();
+    let base = load_base_for_at(&paths, &root, &first.connection_id).unwrap();
+    assert!(!base.files.is_empty());
+    let out = sync(&hub, &folder, engine_options(base, false))
+        .await
+        .unwrap();
+    assert_eq!(out.result.downloaded, 0);
+    assert_eq!(out.result.removed, 0);
+    // only-cloud.md and the conflict copy.
+    assert_eq!(out.result.uploaded, 2);
 }

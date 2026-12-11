@@ -2550,6 +2550,8 @@ utiliser une.
   syncErrorPermission: "Le serveur a refusé la connexion ou l'autorisation.",
   syncErrorEmpty: "The folder looks empty; nothing was deleted.",
   syncErrorBulk: "This sync would delete many files; nothing was deleted.",
+  syncErrorFirstPreview:
+    "Ce dossier et ce distant n'ont jamais été synchronisés ; prévisualise la première synchronisation avant de l'exécuter.",
   syncErrorConfig: "Check the connection fields.",
   syncErrorOther: "Sync failed: {reason}",
   syncErrorIdentityFork:
@@ -2572,6 +2574,8 @@ utiliser une.
     "{count} fichier(s) n'ont pas pu être téléchargés ; la prochaine synchronisation réessaiera.",
   syncSaveFirst: "Enregistrez la connexion avant de synchroniser.",
   syncContinue: "Synchroniser quand même",
+  syncFirstPreviewAsk:
+    "Première synchronisation avec ce distant : {uploaded} envois, {downloaded} téléchargements, {conflicts} copies de conflit. Rien n'est supprimé. Continuer ?",
   syncLockedAt: "Une exécution démarrée {time} détient encore le verrou.",
   syncUnlockUnknown: "une exécution sans heure de début lisible",
   syncUnlockAsk:
@@ -2584,7 +2588,8 @@ utiliser une.
     "Un autre appareil a pris la synchronisation. Relancez-la.",
   syncErrorHistory: "L'historique cloud est endommagé ; rien n'a été modifié.",
   syncAcceptRemote: "Accepter le distant",
-  syncAcceptMessage: "Abandonner la base de synchronisation de cet appareil et comparer à nouveau tout le distant ? Les changements locaux sont envoyés, les fichiers uniquement distants téléchargés, et les différences gardent des copies de conflit. Rien n'est supprimé.",
+  syncAcceptMessage:
+    "Abandonner la base de synchronisation de cet appareil et comparer à nouveau tout le distant ? Les changements locaux sont envoyés, les fichiers uniquement distants téléchargés, et les différences gardent des copies de conflit. Rien n'est supprimé.",
   syncAcceptConfirm: "Accepter le distant",
   syncAccepted: "Distant accepté ; aperçu à jour.",
   syncErrorRewound:

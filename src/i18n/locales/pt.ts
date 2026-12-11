@@ -2511,6 +2511,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncErrorPermission: "O servidor recusou o início de sessão ou a permissão.",
   syncErrorEmpty: "The folder looks empty; nothing was deleted.",
   syncErrorBulk: "This sync would delete many files; nothing was deleted.",
+  syncErrorFirstPreview:
+    "Esta pasta e este remoto nunca foram sincronizados; pré-visualize a primeira sincronização antes de executá-la.",
   syncErrorConfig: "Check the connection fields.",
   syncErrorOther: "Sync failed: {reason}",
   syncErrorIdentityFork:
@@ -2531,6 +2533,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
     "{count} ficheiro(s) não foram transferidos; a próxima sincronização tenta de novo.",
   syncSaveFirst: "Guarde a ligação antes de sincronizar.",
   syncContinue: "Sincronizar mesmo assim",
+  syncFirstPreviewAsk:
+    "Primeira sincronização com este remoto: {uploaded} envios, {downloaded} transferências, {conflicts} cópias de conflito. Nada é excluído. Continuar?",
   syncLockedAt: "Uma execução iniciada {time} ainda mantém o bloqueio.",
   syncUnlockUnknown: "uma execução sem hora de início legível",
   syncUnlockAsk:
@@ -2543,7 +2547,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
     "Outro dispositivo assumiu a sincronização. Execute-a novamente.",
   syncErrorHistory: "O histórico na nuvem está danificado; nada foi alterado.",
   syncAcceptRemote: "Aceitar o remoto",
-  syncAcceptMessage: "Descartar a base de sincronização deste dispositivo e comparar todo o remoto de novo? As alterações locais são enviadas, os ficheiros só remotos são transferidos e as diferenças mantêm cópias de conflito. Nada é eliminado.",
+  syncAcceptMessage:
+    "Descartar a base de sincronização deste dispositivo e comparar todo o remoto de novo? As alterações locais são enviadas, os ficheiros só remotos são transferidos e as diferenças mantêm cópias de conflito. Nada é eliminado.",
   syncAcceptConfirm: "Aceitar remoto",
   syncAccepted: "Remoto aceite; pré-visualização pronta.",
   syncErrorRewound:

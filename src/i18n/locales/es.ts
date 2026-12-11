@@ -2531,6 +2531,8 @@ para usar una.
   syncErrorPermission: "El servidor rechazó el inicio de sesión o el permiso.",
   syncErrorEmpty: "The folder looks empty; nothing was deleted.",
   syncErrorBulk: "This sync would delete many files; nothing was deleted.",
+  syncErrorFirstPreview:
+    "Esta carpeta y este remoto nunca se han sincronizado; previsualiza la primera sincronización antes de ejecutarla.",
   syncErrorConfig: "Check the connection fields.",
   syncErrorOther: "Sync failed: {reason}",
   syncErrorIdentityFork:
@@ -2551,6 +2553,8 @@ para usar una.
     "{count} archivo(s) no se pudieron descargar; la próxima sincronización lo reintenta.",
   syncSaveFirst: "Guarda la conexión antes de sincronizar.",
   syncContinue: "Sincronizar igualmente",
+  syncFirstPreviewAsk:
+    "Primera sincronización con este remoto: {uploaded} subidas, {downloaded} descargas y {conflicts} copias en conflicto. No se elimina nada. ¿Continuar?",
   syncLockedAt: "Una ejecución iniciada {time} aún mantiene el bloqueo.",
   syncUnlockUnknown: "una ejecución sin hora de inicio legible",
   syncUnlockAsk:
@@ -2563,7 +2567,8 @@ para usar una.
     "Otro dispositivo tomó la sincronización. Vuelve a ejecutarla.",
   syncErrorHistory: "El historial en la nube está dañado; no se cambió nada.",
   syncAcceptRemote: "Aceptar el remoto",
-  syncAcceptMessage: "¿Descartar la base de sincronización de este dispositivo y comparar todo el remoto de nuevo? Los cambios locales se suben, los archivos solo remotos se descargan y las diferencias conservan copias de conflicto. No se elimina nada.",
+  syncAcceptMessage:
+    "¿Descartar la base de sincronización de este dispositivo y comparar todo el remoto de nuevo? Los cambios locales se suben, los archivos solo remotos se descargan y las diferencias conservan copias de conflicto. No se elimina nada.",
   syncAcceptConfirm: "Aceptar remoto",
   syncAccepted: "Remoto aceptado; vista previa lista.",
   syncErrorRewound:

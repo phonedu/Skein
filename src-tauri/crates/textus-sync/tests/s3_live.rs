@@ -59,6 +59,7 @@ async fn conditional_create_and_round_trip() {
         keep_chosen: false,
         allow_empty_scan: false,
         allow_bulk_delete: false,
+        allow_first_reconcile: true,
     };
     const ID: &str = "5f1c9a2e-4b7d-4c8a-9e3f-1a2b3c4d5e6f";
     let body = format!(

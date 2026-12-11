@@ -17,6 +17,7 @@ fn options() -> SyncOptions {
         keep_chosen: false,
         allow_empty_scan: false,
         allow_bulk_delete: false,
+        allow_first_reconcile: true,
     }
 }
 

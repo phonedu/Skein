@@ -66,6 +66,20 @@ pub(super) async fn run(
         ));
     }
 
+    // No baseline yet and a remote that already holds files: this is a first
+    // reconcile, which may download, upload or make conflict copies. Show it
+    // and ask before touching either side.
+    if options.base.files.is_empty()
+        && options.base.parked.is_empty()
+        && !remote_files.is_empty()
+        && !options.allow_first_reconcile
+    {
+        return Err(SyncError::with_args(
+            "firstSyncPreview",
+            [remote_files.len().to_string()],
+        ));
+    }
+
     let mut base = options.base.clone();
     let mut result = SyncResult::default();
     let renamed = apply_renames(
@@ -184,7 +198,9 @@ pub(super) async fn run(
                     // A block the store lost: keep the remote entry so the
                     // next run retries, leave this file alone, finish the
                     // rest.
-                    Err(error) if error.code == "missingBlock" || error.code == "integrityError" => {
+                    Err(error)
+                        if error.code == "missingBlock" || error.code == "integrityError" =>
+                    {
                         next.insert(action.path.clone(), entry.clone());
                         result.failed.push(action.path.clone());
                     }

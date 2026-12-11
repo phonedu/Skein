@@ -27,6 +27,10 @@ pub struct SyncOptions {
     /// A caller may bypass the two guards after asking the user.
     pub allow_empty_scan: bool,
     pub allow_bulk_delete: bool,
+    /// A folder with no baseline meeting a remote that already has files
+    /// must be previewed and confirmed first: it is a first reconcile, not
+    /// a fresh upload.
+    pub allow_first_reconcile: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +67,10 @@ pub struct SyncPreview {
     pub download_bytes: u64,
     pub empty_scan: bool,
     pub bulk_delete: bool,
+    /// No baseline yet and the remote already has files: the first run needs
+    /// a preview and a confirmation.
+    #[serde(default)]
+    pub first_reconcile: bool,
 }
 
 #[derive(Debug)]

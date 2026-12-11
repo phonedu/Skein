@@ -2369,6 +2369,8 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
   syncErrorPermission: "サーバーがサインインまたは権限を拒否しました。",
   syncErrorEmpty: "フォルダーが空です。何も削除していません。",
   syncErrorBulk: "この同期は多くのファイルを削除します。何も削除していません。",
+  syncErrorFirstPreview:
+    "このフォルダーとこのリモートはまだ同期していません。実行前に初回同期をプレビューしてください。",
   syncErrorConfig: "接続項目を確認してください。",
   syncErrorOther: "同期に失敗しました：{reason}",
   syncErrorIdentityFork:
@@ -2389,6 +2391,8 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
     "{count} 件のファイルをダウンロードできませんでした。次回の同期で再試行します。",
   syncSaveFirst: "同期する前に接続を保存してください。",
   syncContinue: "それでも同期",
+  syncFirstPreviewAsk:
+    "このリモートとの初回同期：アップロード {uploaded}、ダウンロード {downloaded}、競合コピー {conflicts}。どちらも削除されません。続行しますか？",
   syncLockedAt: "{time} に開始した実行がロックを保持しています。",
   syncUnlockUnknown: "開始時刻を読めない実行",
   syncUnlockAsk:
@@ -2401,7 +2405,8 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
     "別の端末が同期を引き継ぎました。もう一度実行してください。",
   syncErrorHistory: "クラウド履歴が破損しているため、何も変更されていません。",
   syncAcceptRemote: "リモートを受け入れる",
-  syncAcceptMessage: "この端末の同期ベースを破棄し、リモート全体と比較し直しますか？ローカルの変更はアップロード、リモートだけのファイルはダウンロードし、同じパスの違いは競合コピーとして残します。どちらも削除しません。",
+  syncAcceptMessage:
+    "この端末の同期ベースを破棄し、リモート全体と比較し直しますか？ローカルの変更はアップロード、リモートだけのファイルはダウンロードし、同じパスの違いは競合コピーとして残します。どちらも削除しません。",
   syncAcceptConfirm: "リモートを受け入れる",
   syncAccepted: "リモートを受け入れました。プレビューを更新しました。",
   syncErrorRewound:

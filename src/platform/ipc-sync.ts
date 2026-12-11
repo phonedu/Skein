@@ -120,6 +120,9 @@ export interface SyncPreview {
   downloadBytes: number;
   emptyScan: boolean;
   bulkDelete: boolean;
+  /** No baseline yet and the remote has files: the first run needs a
+   *  preview and a confirmation. */
+  firstReconcile?: boolean;
 }
 
 export interface SyncReply {
@@ -207,10 +210,17 @@ export const syncRunSaved = (
   root: string,
   allowEmptyScan = false,
   allowBulkDelete = false,
+  allowFirstReconcile = false,
   openPaths: string[] = [],
 ): Promise<SyncReply> =>
   commands
-    .sync_run_saved(root, allowEmptyScan, allowBulkDelete, openPaths)
+    .sync_run_saved(
+      root,
+      allowEmptyScan,
+      allowBulkDelete,
+      allowFirstReconcile,
+      openPaths,
+    )
     .then((json) => parse<SyncReply>(json));
 
 export const syncAcceptRemote = (root: string): Promise<void> =>

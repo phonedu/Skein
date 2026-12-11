@@ -49,16 +49,20 @@ import {
   putObject,
 } from "./remote.mjs";
 import {
+  addWebdav,
   configure,
   configureCopied,
+  configureNewWebdav,
   configureShared,
   configureWebdav,
   editSharedPrefix,
   openSync,
   removeLock,
   saveExpectingError,
+  switchBackend,
   syncWithConfirm,
   syncNow,
+  webdavConnectionLabel,
 } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -418,6 +422,179 @@ function vaultByRoot(store, name) {
   return Object.values(store.vaults).find((vault) =>
     vault.root.toLowerCase().includes(name),
   );
+}
+
+/** One instance's vault and the backend it currently syncs. */
+function activeBackendOf(runDir, instance, vaultName) {
+  const store = JSON.parse(
+    readFileSync(
+      join(runDir, instance, "TextusData", "config", "sync.json"),
+      "utf8",
+    ),
+  );
+  const vault = Object.values(store.vaults).find((entry) =>
+    entry.root.toLowerCase().includes(vaultName),
+  );
+  if (!vault) throw new Error(`${instance}: no vault ${vaultName}`);
+  const backend = vault.backends?.[vault.active];
+  if (!backend) throw new Error(`${instance}: no active backend`);
+  return { prefix: backend.prefix, connectionId: vault.active };
+}
+
+/**
+ * One folder, two independent WebDAV backends: A and B each seed their own
+ * remote, A then adds B's remote as a second backend (first reconcile:
+ * preview, conflict copy, no deletes), and switches back to its first one
+ * without rebuilding it.
+ */
+async function runBackends(a, b, provider) {
+  if (provider.transport !== "dav") {
+    throw new Error("scenario backends needs --provider webdav");
+  }
+  const providerB = {
+    name: "webdav",
+    transport: "dav",
+    endpoint: "",
+    username: provider.username,
+    password: provider.password,
+  };
+  const serverB = await startWebdav({
+    root: join(runDir, "webdav-root-b"),
+    username: providerB.username,
+    password: providerB.password,
+  });
+  providerB.endpoint = serverB.endpoint;
+  const rootA = join(runDir, "vaultA");
+  let aPrefix;
+  let bPrefix;
+  let bOnA;
+  try {
+    write(runDir, "vaultA/Notes/shared.md", "base\n");
+    write(runDir, "vaultB/Notes/shared.md", "base\n");
+
+    await step("A and B each configure their own remote", async () => {
+      await configureNewWebdav(a.page, provider, "A remote");
+      await configureNewWebdav(b.page, providerB, "B remote");
+      return "two backends";
+    });
+    aPrefix = activeBackendOf(runDir, "instA", "vaulta").prefix;
+    bPrefix = activeBackendOf(runDir, "instB", "vaultb").prefix;
+
+    await step("each vault seeds its own repository", async () => {
+      expect(
+        await syncNow(a.page, runDir, "instA", "A seed"),
+        { uploaded: 1, downloaded: 0 },
+        "A seed",
+      );
+      expect(
+        await syncNow(b.page, runDir, "instB", "B seed"),
+        { uploaded: 1, downloaded: 0 },
+        "B seed",
+      );
+    });
+
+    write(runDir, "vaultA/Notes/shared.md", "A edit\n");
+    write(runDir, "vaultA/Notes/only-a.md", "only A\n");
+    write(runDir, "vaultB/Notes/shared.md", "B edit\n");
+    write(runDir, "vaultB/Notes/only-b.md", "only B\n");
+    await step("each side pushes to its own backend only", async () => {
+      expect(
+        await syncNow(a.page, runDir, "instA", "A edit"),
+        { uploaded: 2, downloaded: 0 },
+        "A edit",
+      );
+      expect(
+        await syncNow(b.page, runDir, "instB", "B edit"),
+        { uploaded: 2, downloaded: 0 },
+        "B edit",
+      );
+      const headA = await getHead(provider, aPrefix);
+      const headB = await getHead(providerB, bPrefix);
+      if (headA.files["Notes/only-b.md"]) throw new Error("A's remote saw B");
+      if (headB.files["Notes/only-a.md"]) throw new Error("B's remote saw A");
+    });
+
+    await step(
+      "A adds B's remote and confirms the first reconcile",
+      async () => {
+        await addWebdav(a.page, providerB, "A joins the second remote");
+        bOnA = activeBackendOf(runDir, "instA", "vaulta").prefix;
+        // The folder gets its own sub-repository; put B's repository there,
+        // as a device that already pushed to it would have.
+        cpSync(
+          join(runDir, "webdav-root-b", bPrefix),
+          join(runDir, "webdav-root-b", bOnA),
+          { recursive: true },
+        );
+        const { prompts, result } = await syncWithConfirm(
+          a.page,
+          rootA,
+          true,
+          "A first reconcile",
+        );
+        if (!prompts.some((text) => /First sync with this remote/.test(text))) {
+          throw new Error(
+            `A: no first-sync confirmation: ${prompts.join(" | ")}`,
+          );
+        }
+        expect(
+          result,
+          { uploaded: 2, downloaded: 1, removed: 0, conflicts: 1 },
+          "A first reconcile",
+        );
+        if (content(runDir, "vaultA/Notes/only-b.md") !== "only B\n") {
+          throw new Error("A did not download only-b");
+        }
+        const copy = conflictPath(tree(rootA));
+        if (!copy) throw new Error("A first reconcile made no conflict copy");
+        if (content(runDir, `vaultA/${copy}`) !== "B edit\n") {
+          throw new Error("A's conflict copy is not B's bytes");
+        }
+        return { conflict: copy };
+      },
+    );
+
+    await step("A switches back and uploads only what it lacks", async () => {
+      await switchBackend(a.page, webdavConnectionLabel(provider), "A back");
+      expect(
+        await syncNow(a.page, runDir, "instA", "A back"),
+        { uploaded: 2, downloaded: 0, removed: 0 },
+        "A back",
+      );
+      const head = await getHead(provider, aPrefix);
+      if (!head.files["Notes/only-a.md"]) throw new Error("A lost only-a");
+      if (!head.files["Notes/only-b.md"]) {
+        throw new Error("A's backend lacks only-b");
+      }
+      return { paths: Object.keys(head.files).length };
+    });
+
+    await step("the second remote keeps A's contribution", async () => {
+      const head = await getHead(providerB, bOnA);
+      if (
+        !head.files["Notes/shared.md"] ||
+        head.files["Notes/shared.md"].hash !==
+          tree(rootA)["Notes/shared.md"].hash
+      ) {
+        throw new Error("second remote's shared.md is not A's version");
+      }
+      if (!head.files["Notes/only-a.md"] || !head.files["Notes/only-b.md"]) {
+        throw new Error("second remote lacks a unique file");
+      }
+      const own = await getHead(providerB, bPrefix);
+      if (!own.files["Notes/only-b.md"] || own.files["Notes/only-a.md"]) {
+        throw new Error("B's own backend changed");
+      }
+      return { paths: Object.keys(head.files).length };
+    });
+  } finally {
+    if (aPrefix) await deletePrefix(provider, `${aPrefix}/`).catch(() => {});
+    if (bPrefix) {
+      await deletePrefix(providerB, `${bPrefix}/`).catch(() => {});
+    }
+    if (bOnA) await deletePrefix(providerB, `${bOnA}/`).catch(() => {});
+    await serverB.close();
+  }
 }
 
 async function runMulti(a, provider) {
@@ -959,17 +1136,21 @@ async function run(provider) {
       b = await step("start instance B", () =>
         startInstance({ runDir, name: "instB", vault: "vaultB", port: portB }),
       );
-      const expectedPaths =
-        scenario === "text"
-          ? await runText(a, b, provider)
-          : scenario === "media"
-            ? await runMedia(a, b, provider)
-            : scenario === "large"
-              ? await runLarge(a, b, provider)
-              : (() => {
-                  throw new Error(`unknown scenario ${scenario}`);
-                })();
-      await finish(provider, expectedPaths);
+      if (scenario === "backends") {
+        await runBackends(a, b, provider);
+      } else {
+        const expectedPaths =
+          scenario === "text"
+            ? await runText(a, b, provider)
+            : scenario === "media"
+              ? await runMedia(a, b, provider)
+              : scenario === "large"
+                ? await runLarge(a, b, provider)
+                : (() => {
+                    throw new Error(`unknown scenario ${scenario}`);
+                  })();
+        await finish(provider, expectedPaths);
+      }
     }
   } catch (error) {
     if (a) {

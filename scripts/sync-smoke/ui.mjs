@@ -15,9 +15,9 @@ export async function openSync(page) {
   await page
     .locator(".settings-dialog")
     .waitFor({ state: "visible", timeout: 30000 });
-  await page
-    .getByRole("combobox", { name: "Service", exact: true })
-    .waitFor({ timeout: 30000 });
+  // The page shows the summary, the form, or a first-setup headline; all
+  // three carry the sync page's own root.
+  await page.locator(".sync-page").first().waitFor({ timeout: 30000 });
 }
 
 async function choose(page, name, option) {
@@ -179,6 +179,72 @@ export async function configureWebdav(page, provider, prefix, label) {
       cause: error,
     });
   }
+}
+
+/** Wait for the preview a save ends in; the page clears the "saved" note. */
+async function waitSaved(page, tag) {
+  try {
+    await page
+      .locator(".sync-preview-note")
+      .waitFor({ state: "visible", timeout: 60000 });
+  } catch (error) {
+    throw new Error(`${tag}: save failed: ${await pageText(page)}`, {
+      cause: error,
+    });
+  }
+}
+
+async function fillWebdavForm(page, provider) {
+  await field(page, "Server address").fill(provider.endpoint);
+  await field(page, "Username").fill(provider.username);
+  await page.locator('input[aria-label="Password"]').fill(provider.password);
+  // Encryption is in the collapsed Advanced fold; the test repositories
+  // stay plaintext so both backends share one state.
+  const encrypt = page.getByLabel("Encrypt this repository");
+  if (!(await encrypt.isVisible())) {
+    await page.locator("summary", { hasText: "Advanced" }).first().click();
+  }
+  if (await encrypt.isChecked()) await encrypt.uncheck();
+  await page.getByRole("button", { name: "Save and preview" }).click();
+}
+
+/** First setup: the headline's New connection, then the WebDAV fields. */
+export async function configureNewWebdav(page, provider, label) {
+  await openSync(page);
+  await page
+    .getByRole("button", { name: "New connection", exact: true })
+    .click();
+  await fillWebdavForm(page, provider);
+  await waitSaved(page, label);
+}
+
+/** A configured vault adds a second WebDAV backend through the switch panel. */
+export async function addWebdav(page, provider, label) {
+  await openSync(page);
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await page
+    .getByRole("group", { name: "WebDAV" })
+    .getByRole("button", { name: /New/ })
+    .click();
+  await fillWebdavForm(page, provider);
+  await waitSaved(page, label);
+}
+
+/** Switch to a saved backend by its row label, saving and previewing. */
+export async function switchBackend(page, label, tag) {
+  await openSync(page);
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await page
+    .getByRole("group", { name: "WebDAV" })
+    .getByRole("button", { name: label, exact: true })
+    .click();
+  await page.getByRole("button", { name: "Switch and preview" }).click();
+  await waitSaved(page, tag);
+}
+
+/** A WebDAV connection's switch-row label: type · host (no prefix in rows). */
+export function webdavConnectionLabel(provider) {
+  return `WebDAV · ${new URL(provider.endpoint).host}`;
 }
 
 export async function syncNow(page, runDir, name, label, root) {

@@ -200,7 +200,11 @@ export function useSyncActions(options: SyncActionsOptions) {
     }
   };
 
-  const run = async (allowEmpty = false, allowBulk = false): Promise<void> => {
+  const run = async (
+    allowEmpty = false,
+    allowBulk = false,
+    allowFirst = false,
+  ): Promise<void> => {
     // Two engines on one folder keep separate bases: the built-in run waits
     // until the plugin's sync for this folder is off.
     if (status?.pluginRunning) {
@@ -211,7 +215,13 @@ export function useSyncActions(options: SyncActionsOptions) {
     setPreview(null);
     setNote({ error: false, text: t.syncRunning });
     try {
-      await syncRunSaved(folderRoot, allowEmpty, allowBulk, openPaths);
+      await syncRunSaved(
+        folderRoot,
+        allowEmpty,
+        allowBulk,
+        allowFirst,
+        openPaths,
+      );
       await reload();
       // The reloaded status carries the summary and the deferred count.
       setNote(null);
@@ -222,16 +232,29 @@ export function useSyncActions(options: SyncActionsOptions) {
           okLabel: t.syncContinue,
           cancelLabel: t.cancel,
         });
-        if (ok) await run(empty, bulk);
+        if (ok) await run(empty, bulk, allowFirst);
       };
-      if (reason.includes("emptyScan")) {
+      if (reason.includes("firstSyncPreview")) {
+        // A folder and a remote with no shared baseline: show what the
+        // first run would move, then ask before it touches either side.
+        const shown = await syncPreview(folderRoot).catch(() => null);
+        if (shown) setPreview(shown);
+        const ok = await showConfirm(
+          fill(t.syncFirstPreviewAsk, {
+            uploaded: shown?.uploaded ?? 0,
+            downloaded: shown?.downloaded ?? 0,
+            conflicts: shown?.conflicts ?? 0,
+          }),
+          { okLabel: t.syncContinue, cancelLabel: t.cancel },
+        );
+        if (ok) await run(false, allowBulk, true);
+      } else if (reason.includes("emptyScan")) {
         await retry(true, allowBulk);
       } else if (reason.includes("bulkDelete")) {
         await retry(allowEmpty, true);
       } else {
-        const rewound = /headRewound|headForked|historyMismatch|invalidHistory/.test(
-          reason,
-        );
+        const rewound =
+          /headRewound|headForked|historyMismatch|invalidHistory/.test(reason);
         setNote({
           error: true,
           text: errorText(t, reason),

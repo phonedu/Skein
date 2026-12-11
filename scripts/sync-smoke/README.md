@@ -38,6 +38,7 @@ node scripts/sync-smoke/run.mjs --provider kodo --scenario guard --no-build
 node scripts/sync-smoke/run.mjs --provider kodo --scenario large --large --keep
 node scripts/sync-smoke/run.mjs --provider webdav --scenario text --no-build
 node scripts/sync-smoke/run.mjs --provider webdav --scenario move --no-build
+node scripts/sync-smoke/run.mjs --provider webdav --scenario backends --keep
 node scripts/sync-smoke/hub.mjs --no-build
 ```
 
@@ -54,6 +55,10 @@ node scripts/sync-smoke/hub.mjs --no-build
 - `--scenario large` — one 32 MiB file; `--large` adds 128 MiB (opt-in).
 - `--scenario move` — sync, stop, rename the folder, reopen it and sync: the
   binding follows the identity and the remote prefix is unchanged.
+- `--scenario backends` — one folder, two independent local WebDAV remotes:
+  A and B seed their own backend, A adds B's remote as a second backend
+  (first reconcile prompted and previewed; a conflict copy is kept), then
+  switches back and uploads only what its first backend lacks.
 - `--no-build` — reuse `src-tauri/target/debug/textus.exe` (the first run
   builds a portable debug build unless this is passed).
 - `--keep` — keep the run directory and report even on success.

@@ -2235,6 +2235,8 @@ export default {
   syncErrorPermission: "伺服器拒絕了登入或權限。",
   syncErrorEmpty: "資料夾是空的，沒有刪除任何東西。",
   syncErrorBulk: "這次同步會刪除很多檔案，沒有刪除任何東西。",
+  syncErrorFirstPreview:
+    "這個資料夾與這個遠端從未同步過；執行前請先預覽首次同步。",
   syncErrorConfig: "請檢查連線欄位。",
   syncErrorOther: "同步失敗：{reason}",
   syncErrorIdentityFork:
@@ -2256,6 +2258,8 @@ export default {
   syncFailed: "{count} 個檔案未能下載，下次同步會重試。",
   syncSaveFirst: "請先儲存連線再同步。",
   syncContinue: "仍要同步",
+  syncFirstPreviewAsk:
+    "與這個遠端的首次同步：上傳 {uploaded}、下載 {downloaded}、衝突副本 {conflicts} 份。不會刪除任何一邊。繼續？",
   syncLockedAt: "{time} 開始的同步仍持有鎖。",
   syncUnlockUnknown: "一次開始時間無法讀取的同步",
   syncUnlockAsk:
@@ -2266,7 +2270,8 @@ export default {
   syncErrorLockLost: "另一台裝置接管了同步。請重新執行。",
   syncErrorHistory: "雲端歷史已損壞，因此沒有做任何變更。",
   syncAcceptRemote: "接受遠端",
-  syncAcceptMessage: "捨棄本機的同步基線，重新比對整個遠端？本機改動會上傳、遠端獨有的檔案會下載，同路徑衝突保留副本；不會刪除任何一邊。",
+  syncAcceptMessage:
+    "捨棄本機的同步基線，重新比對整個遠端？本機改動會上傳、遠端獨有的檔案會下載，同路徑衝突保留副本；不會刪除任何一邊。",
   syncAcceptConfirm: "接受遠端",
   syncAccepted: "已接受遠端，預覽已更新。",
   syncErrorRewound: "雲端這份被回退到舊版本，因此沒有做任何變更。",

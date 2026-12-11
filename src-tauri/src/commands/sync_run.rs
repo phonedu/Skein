@@ -33,6 +33,7 @@ pub async fn sync_preview(app: tauri::AppHandle, root: String) -> Result<String,
             keep_chosen: config.keep_chosen,
             allow_empty_scan: false,
             allow_bulk_delete: false,
+            allow_first_reconcile: false,
         },
     )
     .await
@@ -100,6 +101,7 @@ pub async fn sync_run_saved(
     root: String,
     allow_empty_scan: bool,
     allow_bulk_delete: bool,
+    allow_first_reconcile: bool,
     open_paths: Vec<String>,
 ) -> Result<String, String> {
     let root = store::canonical_root(&root)?;
@@ -132,6 +134,7 @@ pub async fn sync_run_saved(
                 keep_chosen: config.keep_chosen,
                 allow_empty_scan,
                 allow_bulk_delete,
+                allow_first_reconcile,
             },
         )
         .await

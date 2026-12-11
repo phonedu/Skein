@@ -29,12 +29,15 @@ pub async fn preview(
         .filter(|(path, _)| in_scope(path))
         .collect();
     let empty_scan = !options.base.files.is_empty() && files.is_empty() && !remote.is_empty();
+    let first_reconcile =
+        options.base.files.is_empty() && options.base.parked.is_empty() && !remote.is_empty();
     let actions = plan(&files, &remote, &options.base.files);
     let moves = moves(&actions, &files, &remote, &options.base.files);
     let bulk_delete = is_bulk(&actions, &files, &remote);
     let mut preview = SyncPreview {
         empty_scan,
         bulk_delete,
+        first_reconcile,
         moved: moves.len(),
         ..SyncPreview::default()
     };

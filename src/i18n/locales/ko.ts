@@ -2344,6 +2344,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncErrorEmpty: "폴더가 비어 있습니다. 아무것도 삭제하지 않았습니다.",
   syncErrorBulk:
     "이 동기화는 많은 파일을 삭제합니다. 아무것도 삭제하지 않았습니다.",
+  syncErrorFirstPreview:
+    "이 폴더와 이 원격은 아직 동기화된 적이 없습니다. 실행 전에 첫 동기화를 미리 보세요.",
   syncErrorConfig: "연결 항목을 확인하세요.",
   syncErrorOther: "동기화 실패: {reason}",
   syncErrorIdentityFork:
@@ -2364,6 +2366,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
     "{count}개 파일을 내려받지 못했습니다. 다음 동기화에서 다시 시도합니다.",
   syncSaveFirst: "동기화하기 전에 연결을 저장하세요.",
   syncContinue: "그래도 동기화",
+  syncFirstPreviewAsk:
+    "이 원격과의 첫 동기화: 업로드 {uploaded}, 다운로드 {downloaded}, 충돌 사본 {conflicts}. 어느 쪽도 삭제되지 않습니다. 계속할까요?",
   syncLockedAt: "{time}에 시작한 실행이 아직 잠금을 보유하고 있습니다.",
   syncUnlockUnknown: "시작 시간을 읽을 수 없는 실행",
   syncUnlockAsk:
@@ -2375,7 +2379,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncErrorLockLost: "다른 기기가 동기화를 가져갔습니다. 다시 실행하세요.",
   syncErrorHistory: "클라우드 기록이 손상되어 아무것도 변경되지 않았습니다.",
   syncAcceptRemote: "원격 수용",
-  syncAcceptMessage: "이 기기의 동기화 기준을 버리고 원격 전체와 다시 비교할까요? 로컬 변경은 업로드되고, 원격에만 있는 파일은 다운로드되며, 같은 경로의 차이는 충돌 사본으로 남습니다. 어느 쪽도 삭제하지 않습니다.",
+  syncAcceptMessage:
+    "이 기기의 동기화 기준을 버리고 원격 전체와 다시 비교할까요? 로컬 변경은 업로드되고, 원격에만 있는 파일은 다운로드되며, 같은 경로의 차이는 충돌 사본으로 남습니다. 어느 쪽도 삭제하지 않습니다.",
   syncAcceptConfirm: "원격 수용",
   syncAccepted: "원격을 수용했습니다. 미리보기를 갱신했습니다.",
   syncErrorRewound:
