@@ -169,10 +169,12 @@ fn suffixed(path: &str) -> String {
 pub fn sync_settings_get(app: tauri::AppHandle, root: String) -> Result<String, String> {
     let root = store::canonical_root(&root)?;
     let connections = store::connection_list(&app, &root)?;
+    let backends = store::backend_list(&app, &root)?;
     let Some((config, credentials)) = store::load(&app, &root)? else {
         return Ok(serde_json::json!({
             "configured": false,
             "connections": connections,
+            "backends": backends,
         })
         .to_string());
     };
@@ -182,6 +184,7 @@ pub fn sync_settings_get(app: tauri::AppHandle, root: String) -> Result<String, 
         credentials.has_for(&config.provider),
         !secret.sync_password.is_empty(),
         &connections,
+        &backends,
     );
     value["configured"] = serde_json::Value::Bool(true);
     Ok(value.to_string())
@@ -251,11 +254,19 @@ pub fn sync_vaults(app: tauri::AppHandle) -> Result<String, String> {
 #[cfg_attr(test, specta::specta)]
 pub fn sync_settings_save(
     app: tauri::AppHandle,
+    runners: tauri::State<'_, crate::sync::runners::SyncRunners>,
     root: String,
     config: String,
     credentials: String,
 ) -> Result<(), String> {
     let root = store::canonical_root(&root)?;
+    // Switching backends while a run is writing would save that run's base
+    // under the backend it just left. Wait for the run to finish.
+    if runners.running(&textus_sync::chunk::hash_hex(
+        root.to_string_lossy().as_bytes(),
+    )) {
+        return Err(crate::errors::error("busy"));
+    }
     let config: Config =
         serde_json::from_str(&config).map_err(|_| crate::errors::error("invalidConfig"))?;
     let credentials: Credentials =

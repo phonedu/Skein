@@ -31,6 +31,14 @@ impl SyncRunners {
         self.enter_with(root, limit)
     }
 
+    /// Whether a run for this vault is writing now. A switch waits for it.
+    pub fn running(&self, root: &str) -> bool {
+        self.active
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .contains(root)
+    }
+
     fn enter_with(&self, root: &str, limit: usize) -> Result<RunGuard, String> {
         let mut active = self
             .active

@@ -16,7 +16,7 @@ use textus_sync::protocol::{Base, KEEP_DAYS};
 use textus_sync::SyncError;
 use uuid::Uuid;
 
-const STORE_VERSION: u32 = 2;
+const STORE_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -156,16 +156,73 @@ fn normalize_connection(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// One repository this vault writes to. A vault keeps one backend per
+/// connection, each with its own prefix, repository id, local base, last
+/// run and encryption descriptor pin; only the active one syncs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Binding {
+struct BackendState {
+    prefix: String,
+    /// The remote repository this backend writes to; a prefix change makes
+    /// a new one, and the local base and last run are named after it.
+    #[serde(default)]
+    repository_id: String,
+    #[serde(default)]
+    encrypted: bool,
+    /// The encryption descriptor fingerprint last seen on this repository.
+    /// Each backend is its own remote, so this cannot be shared between
+    /// them; a different value means the remote was re-encrypted.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pin: String,
+}
+
+impl BackendState {
+    fn new(prefix: String, encrypted: bool) -> Self {
+        Self {
+            prefix,
+            repository_id: Uuid::new_v4().simple().to_string(),
+            encrypted,
+            pin: String::new(),
+        }
+    }
+
+    fn has_repository(&self) -> bool {
+        !self.repository_id.is_empty()
+    }
+}
+
+/// A vault and every backend it has bound. `active` names the connection
+/// whose backend syncs now; switching changes only this field.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultState {
+    root: String,
+    #[serde(default)]
+    vault_id: String,
+    #[serde(default = "keep")]
+    keep_days: u32,
+    #[serde(default)]
+    keep_chosen: bool,
+    active: String,
+    backends: BTreeMap<String, BackendState>,
+}
+
+impl VaultState {
+    fn active_backend(&self) -> Option<&BackendState> {
+        self.backends.get(&self.active)
+    }
+}
+
+/// The v2 shape: one binding per vault. Read once, then rewritten as a
+/// `VaultState` with a single backend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyBinding {
     root: String,
     connection_id: String,
     prefix: String,
     #[serde(default)]
     vault_id: String,
-    /// The remote repository this binding writes to; a new one follows a
-    /// connection or prefix change, and the local base is named after it.
     #[serde(default)]
     repository_id: String,
     #[serde(default = "keep")]
@@ -176,6 +233,73 @@ struct Binding {
     encrypted: bool,
 }
 
+impl LegacyBinding {
+    fn into_state(self) -> VaultState {
+        let backend = BackendState {
+            prefix: self.prefix,
+            repository_id: self.repository_id,
+            encrypted: self.encrypted,
+            pin: String::new(),
+        };
+        VaultState {
+            root: self.root,
+            vault_id: self.vault_id,
+            keep_days: self.keep_days,
+            keep_chosen: self.keep_chosen,
+            active: self.connection_id.clone(),
+            backends: BTreeMap::from([(self.connection_id, backend)]),
+        }
+    }
+}
+
+/// A vault as read from disk: the current multi-backend shape, or the
+/// single-binding shape it grew out of. The two are told apart by their
+/// required fields, so an old file is never half-read as a new one.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum VaultEntry {
+    State(VaultState),
+    Legacy(LegacyBinding),
+}
+
+impl VaultEntry {
+    fn into_state(self) -> VaultState {
+        match self {
+            VaultEntry::State(state) => state,
+            VaultEntry::Legacy(binding) => binding.into_state(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreFileRead {
+    version: u32,
+    #[serde(default)]
+    connections: BTreeMap<String, Connection>,
+    #[serde(default)]
+    vaults: BTreeMap<String, VaultEntry>,
+}
+
+impl StoreFileRead {
+    /// The file as the current version sees it: every old single-binding
+    /// vault becomes one with a single backend, and the next save writes
+    /// that shape back. `version` is required only so the older map-shaped
+    /// file is not mistaken for this one.
+    fn normalize(self) -> StoreFile {
+        let _ = self.version;
+        StoreFile {
+            version: STORE_VERSION,
+            connections: self.connections,
+            vaults: self
+                .vaults
+                .into_iter()
+                .map(|(key, entry)| (key, entry.into_state()))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoreFile {
@@ -183,7 +307,7 @@ struct StoreFile {
     #[serde(default)]
     connections: BTreeMap<String, Connection>,
     #[serde(default)]
-    vaults: BTreeMap<String, Binding>,
+    vaults: BTreeMap<String, VaultState>,
 }
 
 impl StoreFile {
@@ -245,7 +369,7 @@ struct LegacySecrets(BTreeMap<String, Credentials>);
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum AnyStore {
-    Current(StoreFile),
+    Current(StoreFileRead),
     Legacy(LegacyConfigs),
 }
 
@@ -273,27 +397,55 @@ struct StorePaths {
 }
 
 impl StorePaths {
+    /// A vault's old, folder-keyed base: still read when an identity or
+    /// repository id is missing, and renamed on the next save.
     fn base(&self, root: &Path) -> PathBuf {
         self.data.join(format!("base-{}.json", root_key(root)))
     }
 
-    /// The base of a bound vault. A vault with an identity and repository
+    /// The active backend's base. A vault with an identity and repository
     /// keeps it when its folder moves; older bindings fall back to the
     /// folder's key until their next save.
-    fn base_for(&self, root: &Path, binding: Option<&Binding>) -> PathBuf {
-        match binding {
-            Some(binding) if !binding.vault_id.is_empty() && !binding.repository_id.is_empty() => {
-                self.data.join(format!(
-                    "base-{}-{}.json",
-                    binding.vault_id, binding.repository_id
-                ))
-            }
-            _ => self.base(root),
+    fn base_for(&self, root: &Path, vault: Option<&VaultState>) -> PathBuf {
+        match vault.and_then(|vault| vault.active_backend().map(|backend| (vault, backend))) {
+            Some((vault, backend)) => self.base_for_backend(root, vault, backend),
+            None => self.base(root),
         }
     }
 
+    fn base_for_backend(&self, root: &Path, vault: &VaultState, backend: &BackendState) -> PathBuf {
+        if !vault.vault_id.is_empty() && backend.has_repository() {
+            self.data.join(format!(
+                "base-{}-{}.json",
+                vault.vault_id, backend.repository_id
+            ))
+        } else {
+            self.base(root)
+        }
+    }
+
+    /// The old folder-keyed last run, kept for files written before each
+    /// backend had its own.
     fn last(&self, root: &Path) -> PathBuf {
         self.data.join(format!("last-{}.json", root_key(root)))
+    }
+
+    fn last_for(&self, root: &Path, vault: Option<&VaultState>) -> PathBuf {
+        match vault.and_then(|vault| vault.active_backend().map(|backend| (vault, backend))) {
+            Some((vault, backend)) => self.last_for_backend(root, vault, backend),
+            None => self.last(root),
+        }
+    }
+
+    fn last_for_backend(&self, root: &Path, vault: &VaultState, backend: &BackendState) -> PathBuf {
+        if !vault.vault_id.is_empty() && backend.has_repository() {
+            self.data.join(format!(
+                "last-{}-{}.json",
+                vault.vault_id, backend.repository_id
+            ))
+        } else {
+            self.last(root)
+        }
     }
 }
 
@@ -328,16 +480,18 @@ fn read_state(paths: &StorePaths) -> Result<(StoreFile, SecretFile), String> {
     let store = read_json::<AnyStore>(&paths.config)?;
     let secrets = read_json::<AnySecrets>(&paths.secrets)?;
     let (store, mut secrets) = match (store, secrets) {
-        (Some(AnyStore::Current(store)), Some(AnySecrets::Current(secrets))) => (store, secrets),
+        (Some(AnyStore::Current(store)), Some(AnySecrets::Current(secrets))) => {
+            (store.normalize(), secrets)
+        }
         (Some(AnyStore::Current(store)), Some(AnySecrets::Legacy(secrets))) => (
-            store,
+            store.normalize(),
             SecretFile {
                 version: STORE_VERSION,
                 connections: secrets.0,
                 vaults: BTreeMap::new(),
             },
         ),
-        (Some(AnyStore::Current(store)), None) => (store, SecretFile::empty()),
+        (Some(AnyStore::Current(store)), None) => (store.normalize(), SecretFile::empty()),
         (Some(AnyStore::Legacy(store)), secrets) => {
             let legacy_secrets = match secrets {
                 Some(AnySecrets::Legacy(secrets)) => secrets,
@@ -365,6 +519,24 @@ fn read_state(paths: &StorePaths) -> Result<(StoreFile, SecretFile), String> {
     for (id, secret) in secrets.vaults.iter_mut() {
         if let Some(stored) = super::secrets::load_vault(id) {
             *secret = stored;
+        }
+    }
+    // Before backends had their own descriptor pin, the vault had one. It
+    // belongs to whichever backend was active; the store is authoritative
+    // once a file is written in the new shape.
+    let mut store = store;
+    for vault in store.vaults.values_mut() {
+        let Some(secret) = secrets.vaults.get_mut(&vault.vault_id) else {
+            continue;
+        };
+        if secret.pin.is_empty() {
+            continue;
+        }
+        let pin = std::mem::take(&mut secret.pin);
+        if let Some(backend) = vault.backends.get_mut(&vault.active) {
+            if backend.pin.is_empty() {
+                backend.pin = pin;
+            }
         }
     }
     Ok((store, secrets))
@@ -424,15 +596,21 @@ fn migrate(legacy: LegacyConfigs, secrets: LegacySecrets) -> (StoreFile, SecretF
         );
         store.vaults.insert(
             key.clone(),
-            Binding {
+            VaultState {
                 root: stored.root,
-                connection_id: id.clone(),
-                prefix: config.prefix,
                 vault_id: String::new(),
-                repository_id: String::new(),
                 keep_days: config.keep_days,
                 keep_chosen: config.keep_chosen,
-                encrypted: false,
+                active: id.clone(),
+                backends: BTreeMap::from([(
+                    id.clone(),
+                    BackendState {
+                        prefix: config.prefix,
+                        repository_id: String::new(),
+                        encrypted: false,
+                        pin: String::new(),
+                    },
+                )]),
             },
         );
         if let Some(credentials) = secrets.0.get(&key) {

@@ -42,12 +42,10 @@ fn an_old_folder_config_becomes_one_connection_and_binding() {
     assert_eq!(store.version, STORE_VERSION);
     assert_eq!(store.connections.len(), 1);
     assert_eq!(store.vaults.len(), 1);
-    let binding = store.vaults.values().next().unwrap();
-    assert_eq!(binding.prefix, "notes/work");
-    assert_eq!(
-        &binding.connection_id,
-        store.connections.keys().next().unwrap()
-    );
+    let vault = store.vaults.values().next().unwrap();
+    let backend = vault.backends.values().next().unwrap();
+    assert_eq!(backend.prefix, "notes/work");
+    assert_eq!(vault.active, *store.connections.keys().next().unwrap());
     assert!(secrets.connections.is_empty());
 }
 
@@ -133,10 +131,17 @@ fn test_paths(dir: &Path) -> StorePaths {
     }
 }
 
-fn base_of(paths: &StorePaths, root: &Path) -> PathBuf {
+fn vault_of(paths: &StorePaths, root: &Path) -> VaultState {
     let (store, _) = read_state(paths).unwrap();
-    let (_, binding) = resolved_binding(&store, root).unwrap();
-    paths.base_for(root, Some(&binding))
+    resolved_vault(&store, root).unwrap().1
+}
+
+fn base_of(paths: &StorePaths, root: &Path) -> PathBuf {
+    paths.base_for(root, Some(&vault_of(paths, root)))
+}
+
+fn last_of(paths: &StorePaths, root: &Path) -> PathBuf {
+    paths.last_for(root, Some(&vault_of(paths, root)))
 }
 
 fn webdav_config() -> Config {
@@ -161,6 +166,22 @@ fn webdav_credentials() -> Credentials {
         username: "u".to_string(),
         password: "p".to_string(),
         ..Credentials::default()
+    }
+}
+
+/// A second WebDAV connection, as the switch page would save it.
+fn other_connection() -> Config {
+    Config {
+        endpoint: "https://other.example.com".to_string(),
+        ..webdav_config()
+    }
+}
+
+fn saved_last(at: &str) -> LastRun {
+    LastRun {
+        at: at.to_string(),
+        result: None,
+        error: None,
     }
 }
 
@@ -303,6 +324,73 @@ fn an_old_setup_loads_before_it_is_rewritten() {
     assert!(matches!(saved, AnyStore::Current(_)));
 }
 
+/// The single-binding file the fork shipped before backends existed reads as
+/// one backend, and the next save writes the multi-backend shape back.
+#[test]
+fn a_single_binding_file_migrates_to_one_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    std::fs::create_dir_all(paths.config.parent().unwrap()).unwrap();
+    let key = root_key(&root);
+    let file = serde_json::json!({
+        "version": 2,
+        "connections": {
+            "c-1": {
+                "id": "c-1",
+                "provider": "webdav",
+                "endpoint": "https://dav.example.com",
+                "prefix": "notes",
+                "s3Flavor": "standard"
+            }
+        },
+        "vaults": {
+            key.clone(): {
+                "root": root.to_string_lossy(),
+                "connectionId": "c-1",
+                "prefix": "notes/work",
+                "vaultId": "vault-1",
+                "repositoryId": "repo-1",
+                "keepDays": 90,
+                "keepChosen": false,
+                "encrypted": false
+            }
+        }
+    });
+    std::fs::write(&paths.config, serde_json::to_vec(&file).unwrap()).unwrap();
+    std::fs::write(
+        &paths.secrets,
+        serde_json::to_vec(&serde_json::json!({
+            "version": 2,
+            "connections": {},
+            "vaults": {}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let (config, _) = load_at(&paths, &root).unwrap().unwrap();
+    assert_eq!(config.connection_id, "c-1");
+    assert_eq!(config.prefix, "notes/work");
+    let (store, _) = read_state(&paths).unwrap();
+    assert_eq!(store.version, STORE_VERSION);
+    let vault = &store.vaults[&key];
+    assert_eq!(vault.active, "c-1");
+    assert_eq!(vault.backends.len(), 1);
+    assert_eq!(vault.backends["c-1"].repository_id, "repo-1");
+
+    save_at(&paths, &root, config, webdav_credentials()).unwrap();
+    let raw: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&paths.config).unwrap()).unwrap();
+    assert_eq!(raw["version"], 3);
+    assert_eq!(raw["vaults"][&key]["active"], "c-1");
+    assert_eq!(
+        raw["vaults"][&key]["backends"]["c-1"]["repositoryId"],
+        "repo-1"
+    );
+}
+
 #[test]
 fn editing_a_shared_connection_keeps_bindings_but_rebuilds_their_bases() {
     let dir = tempfile::tempdir().unwrap();
@@ -378,8 +466,14 @@ fn an_old_root_keyed_base_moves_to_the_repository_name_on_save() {
     save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
     let (mut store, secrets) = read_state(&paths).unwrap();
     let key = root_key(&root);
-    store.vaults.get_mut(&key).unwrap().vault_id.clear();
-    store.vaults.get_mut(&key).unwrap().repository_id.clear();
+    let vault = store.vaults.get_mut(&key).unwrap();
+    vault.vault_id.clear();
+    vault
+        .backends
+        .get_mut(&vault.active)
+        .unwrap()
+        .repository_id
+        .clear();
     write_state(&paths, &store, &secrets).unwrap();
     save_base_at(&paths, &root, &Base::empty()).unwrap();
     assert!(paths.base(&root).exists());
@@ -401,7 +495,11 @@ fn a_moved_vault_keeps_its_base_and_rebinds_to_the_new_folder() {
     save_base_at(&paths, &first, &Base::empty()).unwrap();
     let old_key = root_key(&first);
     let (store, _) = read_state(&paths).unwrap();
-    let old_repository = store.vaults[&old_key].repository_id.clone();
+    let old_repository = store.vaults[&old_key]
+        .active_backend()
+        .unwrap()
+        .repository_id
+        .clone();
     let base = base_of(&paths, &first);
     assert!(base.exists());
 
@@ -413,9 +511,12 @@ fn a_moved_vault_keeps_its_base_and_rebinds_to_the_new_folder() {
     save_at(&paths, &moved, config, credentials).unwrap();
     let (store, _) = read_state(&paths).unwrap();
     assert!(!store.vaults.contains_key(&old_key));
-    let binding = &store.vaults[&root_key(&moved)];
-    assert_eq!(Path::new(&binding.root), moved.as_path());
-    assert_eq!(binding.repository_id, old_repository);
+    let vault = &store.vaults[&root_key(&moved)];
+    assert_eq!(Path::new(&vault.root), moved.as_path());
+    assert_eq!(
+        vault.active_backend().unwrap().repository_id,
+        old_repository
+    );
     assert!(base.exists());
 }
 
@@ -503,13 +604,17 @@ fn two_vaults_cannot_bind_the_same_repository() {
 }
 
 #[test]
-fn the_new_choice_makes_a_second_connection() {
+fn the_new_choice_makes_a_second_connection_and_keeps_the_first_backend() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("vault");
     std::fs::create_dir_all(&root).unwrap();
     let paths = test_paths(dir.path());
     save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
     let (first, _) = load_at(&paths, &root).unwrap().unwrap();
+    save_base_at(&paths, &root, &Base::empty()).unwrap();
+    let first_base = base_of(&paths, &root);
+    std::fs::write(&first_base, b"first").unwrap();
+
     let mut next = webdav_config();
     next.connection_id = "new".to_string();
     next.endpoint = "https://other.example.com".to_string();
@@ -517,8 +622,191 @@ fn the_new_choice_makes_a_second_connection() {
     let (second, _) = load_at(&paths, &root).unwrap().unwrap();
     assert_ne!(first.connection_id, second.connection_id);
     let (store, _) = read_state(&paths).unwrap();
-    assert_eq!(store.connections.len(), 1);
-    assert_eq!(second.endpoint, "https://other.example.com");
+    // The old connection stays: its backend can still be switched to.
+    assert_eq!(store.connections.len(), 2);
+    let vault = &store.vaults[&root_key(&root)];
+    assert_eq!(vault.backends.len(), 2);
+    assert_eq!(vault.active, second.connection_id);
+    assert_eq!(std::fs::read(&first_base).unwrap(), b"first");
+}
+
+#[test]
+fn switching_backends_keeps_both_bases_and_last_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    save_base_at(&paths, &root, &Base::empty()).unwrap();
+    let (hub_config, _) = load_at(&paths, &root).unwrap().unwrap();
+    let hub_base = base_of(&paths, &root);
+    let hub_last = last_of(&paths, &root);
+    std::fs::write(&hub_base, b"hub-base").unwrap();
+    crate::json_file::save_pretty(&hub_last, &saved_last("hub-run")).unwrap();
+
+    // Switch to a second backend.
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    let cloud_base = base_of(&paths, &root);
+    let cloud_last = last_of(&paths, &root);
+    assert_ne!(hub_base, cloud_base);
+    assert_ne!(hub_last, cloud_last);
+    std::fs::write(&cloud_base, b"cloud-base").unwrap();
+    crate::json_file::save_pretty(&cloud_last, &saved_last("cloud-run")).unwrap();
+
+    // Both stay on disk.
+    assert_eq!(std::fs::read(&hub_base).unwrap(), b"hub-base");
+    assert_eq!(std::fs::read(&cloud_base).unwrap(), b"cloud-base");
+    assert!(hub_last.exists());
+    assert!(cloud_last.exists());
+
+    // Switch back: the first backend keeps its own repository, base and last.
+    let mut back = webdav_config();
+    back.connection_id = hub_config.connection_id.clone();
+    save_at(&paths, &root, back, Credentials::default()).unwrap();
+    let (again, _) = load_at(&paths, &root).unwrap().unwrap();
+    assert_eq!(again.connection_id, hub_config.connection_id);
+    assert_eq!(again.prefix, hub_config.prefix);
+    assert_eq!(base_of(&paths, &root), hub_base);
+    assert_eq!(last_of(&paths, &root), hub_last);
+    assert_eq!(std::fs::read(&hub_base).unwrap(), b"hub-base");
+    assert_eq!(std::fs::read(&cloud_base).unwrap(), b"cloud-base");
+    let last: LastRun = crate::json_file::read_or_set_aside(&hub_last).unwrap();
+    assert_eq!(last.at, "hub-run");
+}
+
+#[test]
+fn switching_back_keeps_the_same_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let (first, _) = load_at(&paths, &root).unwrap().unwrap();
+    let first_repo = vault_of(&paths, &root)
+        .backends
+        .get(&first.connection_id)
+        .unwrap()
+        .repository_id
+        .clone();
+
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    let mut back = webdav_config();
+    back.connection_id = first.connection_id.clone();
+    save_at(&paths, &root, back, Credentials::default()).unwrap();
+    let repo = vault_of(&paths, &root)
+        .backends
+        .get(&first.connection_id)
+        .unwrap()
+        .repository_id
+        .clone();
+    assert_eq!(repo, first_repo);
+}
+
+#[test]
+fn a_prefix_change_invalidates_only_that_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let (first, _) = load_at(&paths, &root).unwrap().unwrap();
+    std::fs::write(base_of(&paths, &root), b"first").unwrap();
+    let first_base = base_of(&paths, &root);
+
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    std::fs::write(base_of(&paths, &root), b"cloud").unwrap();
+    let cloud_base = base_of(&paths, &root);
+
+    // Edit the first backend's remote folder: only its base goes.
+    let mut moved = webdav_config();
+    moved.connection_id = first.connection_id.clone();
+    moved.prefix = "moved/notes".to_string();
+    save_at(&paths, &root, moved, Credentials::default()).unwrap();
+    assert!(!first_base.exists());
+    assert_eq!(std::fs::read(&cloud_base).unwrap(), b"cloud");
+    assert_eq!(vault_of(&paths, &root).active, first.connection_id);
+}
+
+#[test]
+fn a_run_keeps_writing_the_backend_it_started_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let (first, _) = load_at(&paths, &root).unwrap().unwrap();
+    let first_base = base_of(&paths, &root);
+
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    let cloud_base = base_of(&paths, &root);
+
+    // The vault now syncs the cloud, but a run that began on the first
+    // backend must still write to that backend's file.
+    save_base_for_at(&paths, &root, &first.connection_id, &Base::empty()).unwrap();
+    assert!(first_base.exists());
+    assert!(!cloud_base.exists());
+    load_base_for_at(&paths, &root, &first.connection_id).unwrap();
+}
+
+#[test]
+fn switching_to_a_differently_encrypted_backend_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+
+    let mut encrypted = other_connection();
+    encrypted.connection_id = "new".to_string();
+    encrypted.encrypted = true;
+    let credentials = Credentials {
+        sync_password: "correct horse battery".to_string(),
+        ..webdav_credentials()
+    };
+    let error = save_at(&paths, &root, encrypted, credentials).unwrap_err();
+    assert!(error.contains("encryptionChanged"), "{error}");
+    // The vault stays on its one plaintext backend.
+    let (config, _) = load_at(&paths, &root).unwrap().unwrap();
+    assert!(!config.encrypted);
+    assert_eq!(vault_of(&paths, &root).backends.len(), 1);
+}
+
+#[test]
+fn forgetting_a_vault_removes_every_backends_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    std::fs::write(base_of(&paths, &root), b"first").unwrap();
+    let first_base = base_of(&paths, &root);
+    let first_last = last_of(&paths, &root);
+    crate::json_file::save_pretty(&first_last, &saved_last("one")).unwrap();
+
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    std::fs::write(base_of(&paths, &root), b"cloud").unwrap();
+    let cloud_base = base_of(&paths, &root);
+    let cloud_last = last_of(&paths, &root);
+    crate::json_file::save_pretty(&cloud_last, &saved_last("two")).unwrap();
+
+    forget_at(&paths, &root).unwrap();
+    assert!(!first_base.exists());
+    assert!(!first_last.exists());
+    assert!(!cloud_base.exists());
+    assert!(!cloud_last.exists());
+    assert!(read_state(&paths).unwrap().0.connections.is_empty());
 }
 
 #[test]
@@ -588,6 +876,9 @@ fn a_kodo_vault_saves_its_flavor_region_and_credentials() {
     let list = connection_list_at(&paths, &root).unwrap();
     assert_eq!(list[0]["provider"], "s3");
     assert_eq!(list[0]["s3Flavor"], "kodo");
+    let backends = backend_list_at(&paths, &root).unwrap();
+    assert_eq!(backends.len(), 1);
+    assert_eq!(backends[0]["active"], true);
 }
 
 #[test]
@@ -639,19 +930,41 @@ fn a_kodo_vault_without_a_region_is_refused() {
 }
 
 #[test]
-fn accepting_a_remote_clears_the_base_and_last_but_keeps_the_binding() {
+fn accepting_a_remote_clears_the_active_backends_base_and_last() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("vault");
     std::fs::create_dir_all(&root).unwrap();
     let paths = test_paths(dir.path());
     save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
     let base = base_of(&paths, &root);
+    let last = last_of(&paths, &root);
     std::fs::write(&base, "{}").unwrap();
-    std::fs::write(paths.last(&root), "{}").unwrap();
+    std::fs::write(&last, "{}").unwrap();
     clear_run_state_at(&paths, &root).unwrap();
     assert!(!base.exists());
-    assert!(!paths.last(&root).exists());
+    assert!(!last.exists());
     assert!(load_at(&paths, &root).unwrap().is_some());
+}
+
+#[test]
+fn accepting_a_remote_leaves_the_other_backends_state_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("vault");
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = test_paths(dir.path());
+    save_at(&paths, &root, webdav_config(), webdav_credentials()).unwrap();
+    let first_base = base_of(&paths, &root);
+    std::fs::write(&first_base, "{}").unwrap();
+
+    let mut cloud = other_connection();
+    cloud.connection_id = "new".to_string();
+    save_at(&paths, &root, cloud, webdav_credentials()).unwrap();
+    let cloud_base = base_of(&paths, &root);
+    std::fs::write(&cloud_base, "{}").unwrap();
+
+    clear_run_state_at(&paths, &root).unwrap();
+    assert!(!cloud_base.exists());
+    assert!(first_base.exists());
 }
 
 #[test]

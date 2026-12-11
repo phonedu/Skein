@@ -21,7 +21,7 @@ fn saved_connection(
 pub async fn sync_preview(app: tauri::AppHandle, root: String) -> Result<String, String> {
     let (root, config, credentials) = saved_connection(&app, &root)?;
     let store = open_store(&app, &config, &credentials, false).await?;
-    let base = store::load_base(&app, &root)?;
+    let base = store::load_base_for(&app, &root, &config.connection_id)?;
     let local = LocalSync::new(root.clone(), trash_for(&app, &root))?;
     let result = preview(
         store.as_ref(),
@@ -118,7 +118,7 @@ pub async fn sync_run_saved(
     let run = async {
         let store = open_store(&app, &config, &credentials, true).await?;
         probe(store.as_ref()).await.map_err(|e| e.to_string())?;
-        let base = store::load_base(&app, &root)?;
+        let base = store::load_base_for(&app, &root, &config.connection_id)?;
         let local = LocalSync::new(root.clone(), trash_for(&app, &root))
             .map_err(|e| e.to_string())?
             .with_open(open_documents(&open_paths));
@@ -136,16 +136,17 @@ pub async fn sync_run_saved(
         )
         .await
         .map_err(|e| e.to_string())?;
-        store::save_base(&app, &root, &outcome.base)?;
+        store::save_base_for(&app, &root, &config.connection_id, &outcome.base)?;
         Ok::<_, String>(outcome)
     }
     .await;
     match run {
         Ok(outcome) => {
             let at = now();
-            store::save_last(
+            store::save_last_for(
                 &app,
                 &root,
+                &config.connection_id,
                 &LastRun {
                     at,
                     result: Some(outcome.result.clone()),
@@ -159,9 +160,10 @@ pub async fn sync_run_saved(
             .map_err(|e| e.to_string())
         }
         Err(error) => {
-            let _ = store::save_last(
+            let _ = store::save_last_for(
                 &app,
                 &root,
+                &config.connection_id,
                 &LastRun {
                     at: now(),
                     result: None,

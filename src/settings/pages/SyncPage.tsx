@@ -227,7 +227,8 @@ export function SyncPage({
         s3Flavor: connection.s3Flavor ?? "standard",
         keepDays: config.keepDays,
         keepChosen: config.keepChosen,
-        encrypted: config.encrypted,
+        // A vault's backends share one encryption state.
+        encrypted: savedConfig?.encrypted ?? config.encrypted,
       });
     }
     setCredentials(EMPTY_CREDENTIALS);
@@ -245,6 +246,8 @@ export function SyncPage({
       ...(type === "hub" ? {} : { provider: type }),
       keepDays: config.keepDays,
       keepChosen: config.keepChosen,
+      // Adding a backend keeps this vault's encryption state.
+      encrypted: savedConfig?.encrypted ?? EMPTY_CONFIG.encrypted,
     });
     openPanel({ kind: "new", type });
   };

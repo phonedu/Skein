@@ -1453,3 +1453,52 @@ async fn a_lost_block_fails_only_its_file_and_is_retried() {
     assert!(retried.result.failed.is_empty());
     assert_eq!(second.read("a.md").await.unwrap(), Some(b"one".to_vec()));
 }
+
+/// A vault with two backends: each remote keeps its own base, so returning
+/// to one after the other plans against that remote's head instead of the
+/// other's. The file changed while away is uploaded once and nothing is
+/// downloaded over it.
+#[tokio::test]
+async fn two_backends_each_sync_from_their_own_base() {
+    let hub = MemoryStore::new();
+    let cloud = MemoryStore::new();
+    let folder = local(&[("a.md", "one"), ("b.md", "two")]);
+
+    let on_hub = sync(&hub, &folder, options()).await.unwrap();
+    let on_cloud = sync(&cloud, &folder, options()).await.unwrap();
+    assert_eq!(on_hub.result.uploaded, 2);
+    assert_eq!(on_cloud.result.uploaded, 2);
+
+    folder.set("a.md", "changed");
+    let cloud_second = sync(
+        &cloud,
+        &folder,
+        SyncOptions {
+            base: on_cloud.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(cloud_second.result.uploaded, 1);
+    assert_eq!(cloud_second.result.downloaded, 0);
+
+    // Back on the hub: its own base still says b.md is unchanged, so only
+    // a.md is a local change. The cloud's base would call the local a.md
+    // synced and download the hub's older copy over it.
+    let hub_second = sync(
+        &hub,
+        &folder,
+        SyncOptions {
+            base: on_hub.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(hub_second.result.uploaded, 1);
+    assert_eq!(hub_second.result.downloaded, 0);
+    assert_eq!(folder.read("a.md").await.unwrap(), Some(b"changed".to_vec()));
+    let head = Manifest::parse(&hub.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert_eq!(head.files["a.md"].size, "changed".len() as u64);
+}

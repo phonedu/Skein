@@ -1,4 +1,4 @@
-//! Loading, saving and forking one vault's binding.
+//! Loading, saving and switching one vault's backends.
 
 use super::*;
 
@@ -17,29 +17,41 @@ pub(super) fn fork_at(paths: &StorePaths, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The binding for `root`: its own, or the one whose folder this is after
+/// The vault for `root`: its own, or the one whose folder this is after
 /// a move (the old folder is gone, the identity file came along).
-pub(super) fn resolved_binding(store: &StoreFile, root: &Path) -> Option<(String, Binding)> {
+pub(super) fn resolved_vault(store: &StoreFile, root: &Path) -> Option<(String, VaultState)> {
     let key = root_key(root);
-    if let Some(binding) = store.vaults.get(&key) {
-        if Path::new(&binding.root) == root {
-            return Some((key, binding.clone()));
+    if let Some(vault) = store.vaults.get(&key) {
+        if Path::new(&vault.root) == root {
+            return Some((key, vault.clone()));
         }
     }
     let id = read_identity(root)?;
     store
         .vaults
         .iter()
-        .find(|(_, binding)| binding.vault_id == id && !Path::new(&binding.root).exists())
-        .map(|(key, binding)| (key.clone(), binding.clone()))
+        .find(|(_, vault)| vault.vault_id == id && !Path::new(&vault.root).exists())
+        .map(|(key, vault)| (key.clone(), vault.clone()))
 }
 
 pub fn load_vault_secret(app: &tauri::AppHandle, vault_id: &str) -> Result<VaultSecret, String> {
     if vault_id.is_empty() {
         return Ok(VaultSecret::default());
     }
-    let (_, secrets) = read_state(&store_paths(app)?)?;
-    Ok(secrets.vaults.get(vault_id).cloned().unwrap_or_default())
+    let (store, secrets) = read_state(&store_paths(app)?)?;
+    let mut secret = secrets.vaults.get(vault_id).cloned().unwrap_or_default();
+    // The descriptor pin belongs to the backend now; fall back to the
+    // per-vault one only while an old file has not been rewritten.
+    if let Some(vault) = store
+        .vaults
+        .values()
+        .find(|vault| vault.vault_id == vault_id)
+    {
+        if let Some(backend) = vault.active_backend() {
+            secret.pin = backend.pin.clone();
+        }
+    }
+    Ok(secret)
 }
 
 pub fn save_vault_pin(app: &tauri::AppHandle, vault_id: &str, pin: &str) -> Result<(), String> {
@@ -48,10 +60,21 @@ pub fn save_vault_pin(app: &tauri::AppHandle, vault_id: &str, pin: &str) -> Resu
     }
     let _guard = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let paths = store_paths(app)?;
-    let (_, mut secrets) = read_state(&paths)?;
-    secrets.vaults.entry(vault_id.to_string()).or_default().pin = pin.to_string();
-    let json = serde_json::to_string(&secrets).map_err(|e| e.to_string())?;
-    crate::atomic::write_secret_sync(&paths.secrets, json).map_err(|e| e.to_string())
+    let (mut store, mut secrets) = read_state(&paths)?;
+    let mut saved = false;
+    for vault in store.vaults.values_mut() {
+        if vault.vault_id != vault_id {
+            continue;
+        }
+        if let Some(backend) = vault.backends.get_mut(&vault.active) {
+            backend.pin = pin.to_string();
+            saved = true;
+        }
+    }
+    if !saved {
+        secrets.vaults.entry(vault_id.to_string()).or_default().pin = pin.to_string();
+    }
+    write_state(&paths, &store, &secrets)
 }
 
 pub fn canonical_root(root: &str) -> Result<PathBuf, String> {
@@ -73,10 +96,13 @@ pub(super) fn load_at(
     root: &Path,
 ) -> Result<Option<(Config, Credentials)>, String> {
     let (store, secrets) = read_state(paths)?;
-    let Some((_, binding)) = resolved_binding(&store, root) else {
+    let Some((_, vault)) = resolved_vault(&store, root) else {
         return Ok(None);
     };
-    let Some(connection) = store.connections.get(&binding.connection_id) else {
+    let Some(backend) = vault.active_backend() else {
+        return Ok(None);
+    };
+    let Some(connection) = store.connections.get(&vault.active) else {
         return Ok(None);
     };
     let credentials = secrets
@@ -90,23 +116,34 @@ pub(super) fn load_at(
             provider: connection.provider.clone(),
             endpoint: connection.endpoint.clone(),
             bucket: connection.bucket.clone(),
-            prefix: binding.prefix.clone(),
+            prefix: backend.prefix.clone(),
             region: connection.region.clone(),
             path_style: connection.path_style,
             s3_flavor: connection.s3_flavor.clone(),
-            keep_days: binding.keep_days,
-            keep_chosen: binding.keep_chosen,
-            encrypted: binding.encrypted,
-            vault_id: binding.vault_id.clone(),
+            keep_days: vault.keep_days,
+            keep_chosen: vault.keep_chosen,
+            encrypted: backend.encrypted,
+            vault_id: vault.vault_id.clone(),
         },
         credentials,
     )))
 }
 
-/// Saves the connection and this vault's binding. An existing connection
-/// used by other vaults keeps its endpoint and credentials: only the
-/// binding (prefix and keep) changes, and empty credential fields mean
-/// "keep them".
+fn move_file(from: PathBuf, to: PathBuf) {
+    if from != to && from.exists() && !to.exists() {
+        if let Some(parent) = to.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::rename(&from, &to);
+    }
+}
+
+/// Saves the connection and binds this vault to it. Binding a connection
+/// the vault already has a backend for switches to that backend and keeps
+/// its base, last run and repository; any other backend of the vault stays
+/// exactly as it was. An existing connection used by other vaults keeps its
+/// endpoint and credentials: only the binding (prefix and keep) changes, and
+/// empty credential fields mean "keep them".
 pub fn save(
     app: &tauri::AppHandle,
     root: &Path,
@@ -128,15 +165,12 @@ pub(super) fn save_at(
     let mut existing = store.vaults.get(&key).cloned();
     // A folder that moved keeps its identity file; the old path is gone,
     // so follow the identity instead of treating it as a new vault.
-    let moved_from = if existing.is_none() {
-        resolved_binding(&store, root).map(|(old_key, binding)| {
+    if existing.is_none() {
+        if let Some((old_key, vault)) = resolved_vault(&store, root) {
             store.vaults.remove(&old_key);
-            existing = Some(binding);
-            old_key
-        })
-    } else {
-        None
-    };
+            existing = Some(vault);
+        }
+    }
     let requested = config.connection_id.trim().to_string();
     let connection_id = if requested == "new" {
         // The page's "new connection" choice must not fall back to the
@@ -144,16 +178,22 @@ pub(super) fn save_at(
         format!("c-{}", Uuid::new_v4().simple())
     } else if !requested.is_empty() {
         requested
-    } else if let Some(binding) = &existing {
-        binding.connection_id.clone()
+    } else if let Some(active) = existing
+        .as_ref()
+        .map(|vault| vault.active.clone())
+        .filter(|id| !id.is_empty())
+    {
+        active
     } else {
         format!("c-{key}")
     };
     let is_new = !store.connections.contains_key(&connection_id);
+    // Another vault keeping a backend on this connection still uses its
+    // credentials, even when that backend is not its current one.
     let used_by_others = store
         .vaults
         .iter()
-        .any(|(other, binding)| other != &key && binding.connection_id == connection_id);
+        .any(|(other, vault)| other != &key && vault.backends.contains_key(&connection_id));
     let mut connection = store
         .connections
         .get(&connection_id)
@@ -200,34 +240,33 @@ pub(super) fn save_at(
 
     let vault_id = existing
         .as_ref()
-        .map(|binding| binding.vault_id.clone())
+        .map(|vault| vault.vault_id.clone())
         .filter(|id| !id.is_empty())
         .unwrap_or_else(|| vault_id(root));
     if existing.is_none()
-        && store.vaults.iter().any(|(other, binding)| {
-            other != &key && !binding.vault_id.is_empty() && binding.vault_id == vault_id
-        })
+        && store
+            .vaults
+            .values()
+            .any(|vault| !vault.vault_id.is_empty() && vault.vault_id == vault_id)
     {
         // A copied folder carries the same .textus/sync-vault.json. Do not
         // quietly bind it to the original's identity; the page asks first.
         return Err(SyncError::new("vaultCopied").to_string());
     }
-    let same_binding = existing
+    let target = existing
         .as_ref()
-        .is_some_and(|binding| binding.connection_id == connection_id);
+        .and_then(|vault| vault.backends.get(&connection_id).cloned());
     // A Hub connection is one repository shared by every paired device: its
     // vaults bind at the Hub's root, never in a sub-repository of their own.
     let hub_repository = connection.provider == "webdav"
         && connection.endpoint.trim_end_matches('/').contains("/hub/");
     let mut prefix = config.prefix.trim_matches('/').to_string();
     if prefix.is_empty() {
-        if same_binding {
-            prefix = existing
-                .as_ref()
-                .map(|binding| binding.prefix.clone())
-                .unwrap_or_default();
+        if let Some(backend) = &target {
+            // Switching back to a backend keeps the remote folder it had.
+            prefix = backend.prefix.clone();
         } else if !hub_repository {
-            // Every other new binding — a brand-new connection included —
+            // Every other new backend — a brand-new connection included —
             // gets its own sub-repository, never the remote root.
             prefix = new_prefix(&connection, root, &vault_id);
         }
@@ -238,13 +277,16 @@ pub(super) fn save_at(
     // A one-vault connection's default follows that vault when the prefix
     // was its mirror, so a later second vault starts from the new base.
     if !used_by_others
-        && existing.as_ref().is_some_and(|binding| {
-            binding.connection_id == connection_id && binding.prefix == connection.prefix
+        && existing.as_ref().is_some_and(|vault| {
+            vault
+                .backends
+                .get(&connection_id)
+                .is_some_and(|backend| backend.prefix == connection.prefix)
         })
     {
         connection.prefix = prefix.clone();
     }
-    let previous_keep = existing.as_ref().map(|binding| binding.keep_days);
+    let previous_keep = existing.as_ref().map(|vault| vault.keep_days);
     let keep_days = config.keep_days;
     if !KEEP_DAYS.contains(&keep_days) {
         return Err(SyncError::new("invalidConfig").to_string());
@@ -255,14 +297,26 @@ pub(super) fn save_at(
 
     // Two vaults must not share one repository: they would fight over the
     // same head.
-    if store.vaults.iter().any(|(other, binding)| {
-        other != &key && binding.connection_id == connection_id && binding.prefix == prefix
+    if store.vaults.iter().any(|(other, vault)| {
+        other != &key
+            && vault
+                .backends
+                .get(&connection_id)
+                .is_some_and(|backend| backend.prefix == prefix)
     }) {
         return Err(SyncError::new("repositoryInUse").to_string());
     }
-    let remote_changed = existing
-        .as_ref()
-        .is_some_and(|binding| binding.connection_id != connection_id || binding.prefix != prefix);
+    // Every backend of one vault must be encrypted the same way with the
+    // same password: switching to a backend that differs would write
+    // plaintext where the vault expects sealed objects, or the reverse.
+    if existing.as_ref().is_some_and(|vault| {
+        vault
+            .backends
+            .values()
+            .any(|backend| backend.encrypted != config.encrypted)
+    }) {
+        return Err(SyncError::new("encryptionChanged").to_string());
+    }
     let previous_secret = secrets.vaults.get(&vault_id).cloned().unwrap_or_default();
     let sync_password = if sync_password.is_empty() {
         previous_secret.sync_password
@@ -273,81 +327,91 @@ pub(super) fn save_at(
         textus_sync::encryption::validate_password(&sync_password)
             .map_err(|error| error.to_string())?;
     }
-    let pin = if remote_changed || existing.is_none() {
-        String::new()
-    } else {
-        previous_secret.pin
-    };
-    let repository_id = existing
+    let same_backend = target
         .as_ref()
-        .map(|binding| binding.repository_id.clone())
-        .filter(|id| !id.is_empty() && !remote_changed)
-        .unwrap_or_else(|| Uuid::new_v4().simple().to_string());
-    let binding = Binding {
-        root: root.to_string_lossy().into_owned(),
-        connection_id: connection_id.clone(),
+        .is_some_and(|backend| backend.prefix == prefix);
+    let pin = if same_backend {
+        target
+            .as_ref()
+            .map(|backend| backend.pin.clone())
+            .unwrap_or_default()
+    } else {
+        // A different repository starts with no descriptor fingerprint.
+        String::new()
+    };
+    let repository_id = if same_backend {
+        target
+            .as_ref()
+            .map(|backend| backend.repository_id.clone())
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| Uuid::new_v4().simple().to_string())
+    } else {
+        Uuid::new_v4().simple().to_string()
+    };
+
+    let backend = BackendState {
         prefix,
-        vault_id: vault_id.clone(),
         repository_id,
+        encrypted: config.encrypted,
+        pin,
+    };
+
+    let mut vault = existing.clone().unwrap_or_else(|| VaultState {
+        root: String::new(),
+        vault_id: vault_id.clone(),
         keep_days,
         keep_chosen,
-        encrypted: config.encrypted,
-    };
-    let existing_base = existing
-        .as_ref()
-        .map(|old| paths.base_for(Path::new(&old.root), Some(old)));
-    let new_base = paths.base_for(root, Some(&binding));
-    if remote_changed {
-        // A different remote repository: the old base would plan against
-        // the wrong head.
-        if let Some(old) = existing_base {
-            let _ = std::fs::remove_file(old);
-        }
-        let _ = std::fs::remove_file(&new_base);
-        let _ = std::fs::remove_file(paths.last(root));
-    } else if let Some(old) = existing_base {
-        if old != new_base && old.exists() && !new_base.exists() {
-            let _ = std::fs::create_dir_all(paths.data.as_path());
-            let _ = std::fs::rename(&old, &new_base);
-        }
-    }
-    if moved_from.is_some() {
-        let old_last = existing
-            .as_ref()
-            .map(|old| paths.last(Path::new(&old.root)))
-            .filter(|old| *old != paths.last(root));
-        if let Some(old_last) = old_last {
-            if old_last.exists() && !paths.last(root).exists() {
-                let _ = std::fs::rename(&old_last, paths.last(root));
+        active: connection_id.clone(),
+        backends: BTreeMap::new(),
+    });
+    vault.root = root.to_string_lossy().into_owned();
+    vault.vault_id = vault_id.clone();
+    vault.keep_days = keep_days;
+    vault.keep_chosen = keep_chosen;
+    vault.active = connection_id.clone();
+    vault.backends.insert(connection_id.clone(), backend);
+
+    // Bases and last runs are per backend: only the backend being bound or
+    // rebuilt is touched. A moved folder carries its identity, so a
+    // repository-keyed file keeps its path; the old folder-keyed fallback
+    // moves to the repository name.
+    if let Some(old) = &existing {
+        let old_root = Path::new(&old.root);
+        for (id, old_backend) in &old.backends {
+            let Some(current) = vault.backends.get(id) else {
+                continue;
+            };
+            if id == &vault.active && !same_backend {
+                // A prefix change invalidates only this backend.
+                let _ = std::fs::remove_file(paths.base_for_backend(old_root, old, old_backend));
+                let _ = std::fs::remove_file(paths.last_for_backend(old_root, old, old_backend));
+                continue;
             }
+            move_file(
+                paths.base_for_backend(old_root, old, old_backend),
+                paths.base_for_backend(root, &vault, current),
+            );
+            move_file(
+                paths.last_for_backend(old_root, old, old_backend),
+                paths.last_for_backend(root, &vault, current),
+            );
         }
     }
 
-    write_identity(root, &binding.vault_id);
+    write_identity(root, &vault_id);
     store.connections.insert(connection_id.clone(), connection);
-    store.vaults.insert(key, binding);
+    store.vaults.insert(key, vault);
     secrets
         .connections
         .insert(connection_id.clone(), credentials);
-    secrets
-        .vaults
-        .insert(vault_id.clone(), VaultSecret { sync_password, pin });
-    // A vault that moved to another connection leaves no orphan behind.
-    if let Some(previous) = existing
-        .as_ref()
-        .map(|binding| binding.connection_id.clone())
-        .filter(|previous| *previous != connection_id)
-    {
-        if !store
-            .vaults
-            .values()
-            .any(|binding| binding.connection_id == previous)
-        {
-            store.connections.remove(&previous);
-            secrets.connections.remove(&previous);
-            crate::sync::secrets::forget_connection(&previous);
-        }
-    }
+    // The descriptor pin lives with its backend now.
+    secrets.vaults.insert(
+        vault_id,
+        VaultSecret {
+            sync_password,
+            pin: String::new(),
+        },
+    );
     store.version = STORE_VERSION;
     secrets.version = STORE_VERSION;
     write_state(paths, &store, &secrets)
@@ -416,14 +480,16 @@ pub fn save_connection(
         .connections
         .insert(connection_id.to_string(), credentials);
     if remote_changed {
-        for binding in store
+        for vault in store
             .vaults
             .values()
-            .filter(|binding| binding.connection_id == connection_id)
+            .filter(|vault| vault.backends.contains_key(connection_id))
         {
-            let root = Path::new(&binding.root);
-            let _ = std::fs::remove_file(paths.base_for(root, Some(binding)));
-            let _ = std::fs::remove_file(paths.last(root));
+            let root = Path::new(&vault.root);
+            if let Some(backend) = vault.backends.get(connection_id) {
+                let _ = std::fs::remove_file(paths.base_for_backend(root, vault, backend));
+                let _ = std::fs::remove_file(paths.last_for_backend(root, vault, backend));
+            }
         }
     }
     write_state(&paths, &store, &secrets)
@@ -432,7 +498,8 @@ pub fn save_connection(
 /// Binds a vault to a connection at the connection's root, with no prefix:
 /// the desktop and a paired phone must write the same repository. This is
 /// the Hub section's explicit "connect this vault" action; it is not part
-/// of starting the server.
+/// of starting the server, and a vault that already used the Hub keeps its
+/// baseline.
 pub fn bind_connection(
     app: &tauri::AppHandle,
     root: &Path,
@@ -441,38 +508,40 @@ pub fn bind_connection(
     let _guard = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let paths = store_paths(app)?;
     let (mut store, secrets) = read_state(&paths)?;
-    let connection = store
-        .connections
-        .get(connection_id)
-        .cloned()
-        .ok_or_else(|| SyncError::new("notFound").to_string())?;
+    let Some(connection) = store.connections.get(connection_id).cloned() else {
+        return Err(SyncError::new("notFound").to_string());
+    };
     let key = root_key(root);
     let existing = store.vaults.get(&key).cloned();
     let vault_id = existing
         .as_ref()
-        .map(|binding| binding.vault_id.clone())
+        .map(|vault| vault.vault_id.clone())
         .filter(|id| !id.is_empty())
         .unwrap_or_else(|| vault_id(root));
-    if let Some(old) = &existing {
-        let _ = std::fs::remove_file(paths.base_for(root, Some(old)));
-    }
-    let _ = std::fs::remove_file(paths.base(root));
-    let _ = std::fs::remove_file(paths.last(root));
-    store.vaults.insert(
-        key,
-        Binding {
-            root: root.to_string_lossy().to_string(),
-            connection_id: connection.id,
-            prefix: String::new(),
-            vault_id,
-            repository_id: String::new(),
-            keep_days: existing
-                .as_ref()
-                .map(|binding| binding.keep_days)
-                .unwrap_or(90),
-            keep_chosen: existing.as_ref().is_some_and(|binding| binding.keep_chosen),
-            encrypted: false,
-        },
-    );
+    // A new Hub backend joins the vault's encryption state; its password is
+    // the vault's own, so all backends stay consistent.
+    let encrypted = existing
+        .as_ref()
+        .and_then(|vault| vault.active_backend())
+        .map(|backend| backend.encrypted)
+        .unwrap_or(false);
+    let backend = existing
+        .as_ref()
+        .and_then(|vault| vault.backends.get(connection_id).cloned())
+        .unwrap_or_else(|| BackendState::new(String::new(), encrypted));
+    let mut vault = existing.unwrap_or_else(|| VaultState {
+        root: String::new(),
+        vault_id: vault_id.clone(),
+        keep_days: 90,
+        keep_chosen: false,
+        active: connection.id.clone(),
+        backends: BTreeMap::new(),
+    });
+    vault.root = root.to_string_lossy().to_string();
+    vault.vault_id = vault_id.clone();
+    vault.active = connection.id.clone();
+    vault.backends.insert(connection.id, backend);
+    write_identity(root, &vault_id);
+    store.vaults.insert(key, vault);
     write_state(&paths, &store, &secrets)
 }

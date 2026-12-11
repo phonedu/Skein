@@ -83,6 +83,20 @@ export interface SyncSettings {
   hasCredentials?: boolean;
   hasEncryptionPassword?: boolean;
   connections?: SyncConnection[];
+  /** This vault's backends, the active one first. The switch list reads
+   *  them (S15); each keeps its own remote folder and sync state. */
+  backends?: {
+    connectionId: string;
+    provider: "webdav" | "s3";
+    endpoint: string;
+    bucket: string;
+    prefix: string;
+    s3Flavor?: "standard" | "oss" | "kodo";
+    encrypted: boolean;
+    active: boolean;
+  }[];
+  /** The connection whose backend syncs now. */
+  activeBackendId?: string;
 }
 
 export interface SyncStatus {
