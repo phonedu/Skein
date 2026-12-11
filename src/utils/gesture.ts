@@ -64,3 +64,21 @@ export function heldByFinger(e: Event): boolean {
   if ((e as MouseEvent).button === -1) return true;
   return lastTouch > 0 && e.timeStamp - lastTouch < 1500;
 }
+
+
+/** Whether `target` is in something a sideways swipe scrolls or edits: its
+ *  own text field, or an ancestor whose overflow-x is a scroller with room
+ *  to move. */
+export function scrollsAcross(target: EventTarget | null): boolean {
+  for (
+    let el = target instanceof Element ? target : null;
+    el && el !== document.body;
+    el = el.parentElement
+  ) {
+    if (el.matches("input, textarea")) return true;
+    const { overflowX } = getComputedStyle(el);
+    if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1)
+      return true;
+  }
+  return false;
+}

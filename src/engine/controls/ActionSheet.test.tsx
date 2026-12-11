@@ -80,6 +80,16 @@ describe("the phone action sheet", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it("keeps a current row's check in the row, not pinned to the sheet", () => {
+    // The absolutely placed check is for radio rows only; an outline's
+    // current row must scroll with the heading it marks.
+    expect(actionSheetCss).toMatch(
+      /\.action-sheet-item\[aria-checked="true"\] \.action-sheet-check\s*\{[^}]*position:\s*absolute/,
+    );
+    const base = actionSheetCss.match(/\.action-sheet-check\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(base).not.toMatch(/position:\s*absolute/);
+  });
+
   it("keeps the sheet's Skein shell", () => {
     expect(actionSheetCss).toContain("border-radius: var(--shape-sheet);");
     expect(actionSheetCss).toContain(".action-sheet-grab");

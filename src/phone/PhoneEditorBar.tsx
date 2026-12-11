@@ -34,9 +34,10 @@ import { emitToThisWindow } from "../platform/menu-events";
 import { nativeFiles } from "../platform/native-files";
 import { parseHeadings } from "../files/outline-parse";
 import { currentHeading } from "../files/outline-current";
-import { plainInline } from "../utils/markdown-plain";
 import { noteJump } from "../editor/nav-history";
 import { setTabJump } from "../editor/tab-jump";
+import { OutlineDrawer } from "./OutlineDrawer";
+import { useOutlineSwipe } from "./useOutlineSwipe";
 import "./PhoneEditorBar.css";
 
 export function PhoneEditorBar({
@@ -182,18 +183,9 @@ export function PhoneEditorBar({
         },
       ];
 
-  const outlineItems: (ActionSheetItem | "separator")[] = outline.map(
-    ({ heading, index }) => ({
-      label: plainInline(heading.text),
-      depth: heading.level,
-      current: index === at,
-      onSelect: () => {
-        // The editor scrolls there as every jump does (revealPosition).
-        noteJump();
-        setTabJump(tabId, { kind: "outline", index }, true);
-      },
-    }),
-  );
+  // A rightward swipe across the page pulls the outline in; the edges are
+  // Android's back gesture.
+  useOutlineSwipe(!pluginView && !sheetOpen && !outlineOpen && !agentOpen, openOutline);
 
   return (
     <>
@@ -260,9 +252,19 @@ export function PhoneEditorBar({
       </Presence>
       <Presence show={outlineOpen}>
         {outlineOpen && (
-          <ActionSheet
-            title={t.phoneDocActionOutline}
-            items={outlineItems}
+          <OutlineDrawer
+            t={t}
+            entries={outline.map(({ heading, index }) => ({
+              index,
+              level: heading.level,
+              text: heading.text,
+              current: index === at,
+              onSelect: () => {
+                // The editor scrolls there as every jump does (revealPosition).
+                noteJump();
+                setTabJump(tabId, { kind: "outline", index }, true);
+              },
+            }))}
             onClose={() => setOutlineOpen(false)}
           />
         )}

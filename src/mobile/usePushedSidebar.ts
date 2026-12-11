@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { scaledPx } from "../engine/tokens/chrome-scale";
 import { onBack } from "./back";
 import { OPEN_SETTINGS_PAGE_EVENT } from "../settings/settings-nav";
-import { across } from "../utils/gesture";
+import { across, scrollsAcross } from "../utils/gesture";
 
 /** How far a finger moves across before it counts as a swipe, and how near
  *  the left edge one must start to pull the sidebar in. */
@@ -98,19 +98,4 @@ export function usePushedSidebar(
       offBack();
     };
   }, [phone, setOpen]);
-}
-
-/** Whether `target` is in something a sideways swipe scrolls or edits. */
-function scrollsAcross(target: EventTarget | null): boolean {
-  for (
-    let el = target instanceof Element ? target : null;
-    el && el !== document.body;
-    el = el.parentElement
-  ) {
-    if (el.matches("input, textarea")) return true;
-    const { overflowX } = getComputedStyle(el);
-    if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1)
-      return true;
-  }
-  return false;
 }

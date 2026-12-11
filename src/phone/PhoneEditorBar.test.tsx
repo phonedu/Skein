@@ -83,6 +83,7 @@ vi.mock("../engine/controls/ActionSheet", async () => {
 vi.mock("../engine/motion/usePresence", () => ({
   Presence: ({ show, children }: { show: boolean; children: unknown }) =>
     show ? children : null,
+  usePresenceProps: () => ({ "data-state": "open" }),
 }));
 
 afterEach(() => {
@@ -192,14 +193,14 @@ describe("the phone's editor bar", () => {
     window.removeEventListener(TOGGLE_FIND_REPLACE_EVENT, fired);
   });
 
-  it("lists the headings in the outline sheet, indented, and jumps to one", () => {
+  it("lists the headings in the outline drawer, indented, and jumps to one", () => {
     setup(true, null, { content: "# 第一节\n\n## 第二节\n\n### 第三节\n" });
     fireEvent.click(screen.getByRole("button", { name: en.phoneMoreActions }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: en.phoneDocActionOutline }),
     );
-    const first = screen.getByRole("menuitem", { name: "第一节" });
-    const second = screen.getByRole("menuitem", { name: "第二节" });
+    const first = screen.getByRole("button", { name: "第一节" });
+    const second = screen.getByRole("button", { name: "第二节" });
     expect(first.getAttribute("data-depth")).toBe("1");
     expect(second.getAttribute("data-depth")).toBe("2");
 
@@ -215,7 +216,9 @@ describe("the phone's editor bar", () => {
       screen.getByRole("menuitem", { name: en.phoneDocActionOutline }),
     );
     expect(noticed).toContain(en.outlineEmpty);
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: en.phoneDocActionOutline }),
+    ).toBeNull();
   });
 
   it("shares a saved document, and offers nothing to share for an unsaved one", () => {

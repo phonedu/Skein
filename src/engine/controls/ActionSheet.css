@@ -184,12 +184,14 @@
   padding: 0 var(--space-4);
 }
 
-/* The one in force: its check at the row's end, the label still centred. */
+/* A radio choice (the label still centred): its check at the row's end.
+   Only those rows: an outline's current row keeps its check in the row's
+   flow, so it scrolls with the row it marks. */
 .action-sheet-item[aria-checked="true"] {
   position: relative;
 }
 
-.action-sheet-check {
+.action-sheet-item[aria-checked="true"] .action-sheet-check {
   position: absolute;
   top: 50%;
   right: 16px;

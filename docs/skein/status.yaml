@@ -173,6 +173,21 @@ tasks:
       evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
     acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
     state: doing
+  - id: H9
+    title: 手机文档大纲改左侧抽屉
+    workstream: UI
+    kind: task
+    state: doing
+    acceptance: （未填）
+    spec: specs/界面契约.md
+    estimate: —
+    brief:
+      problem: 手机文档的大纲现在是底部 ActionSheet，挡正文、层级感弱；文档页也缺少一个自然的左侧导航面。
+      expected: 文档页左滑出 78% 宽大纲抽屉：当前标题高亮、按层级缩进、点标题跳转并收起；⋯ 菜单与文档内右滑都能打开；返回/点遮罩关闭；AI 仍保持全屏。
+      standard: 抽屉走既有 layer/Presence/back 栈与 motion token；不占屏幕边缘；不新造颜色/字号；补组件与手势单测。
+      not: 不改 AI 全屏；不改编辑器与选区；不动桌面侧栏；不把大纲做成可编辑界面。
+      scope: PhoneEditorBar、新的 OutlineDrawer 组件与样式、手势 hook 与测试。
+      evidence: 单测通过；模拟器：抽屉 78% 左滑出、点标题跳转收起、返回关闭。
 later:
   - id: H6
     title: 阅读模式解锁入口可发现性
