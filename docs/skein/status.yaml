@@ -173,21 +173,6 @@ tasks:
       evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
     acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
     state: doing
-  - id: H5
-    title: 文档结构整理：基线拆分与规格复核
-    workstream: DOC
-    kind: chore
-    state: doing
-    acceptance: （未填）
-    spec: specs/文档体系-v3.md
-    estimate: —
-    brief:
-      problem: 产品基线 623 行已过时且混着历史计划；6 份活规格仍写 verified v1.4.6，文档债挂在每日检查里。
-      expected: 把基线的定位/数据模型/块判据拆成三份现行文档后归档原名；5 份活规格逐份对代码复核，按结论更新 verified 或归档。
-      standard: 拆出的每份只保留仍有效内容；规格复核要有代码证据；不伪造 verified。
-      not: 不改产品代码；不动 Agent 工具契约（用户要求暂缓）；不为消警告而删有效内容。
-      scope: docs/skein 的 specs/research/discipline 与 status.yaml 指针。
-      evidence: docs:check 无过期 verified 警告（除暂缓的契约外）；拆分文档通过链接检查。
   - id: H7
     title: 设置页图标与手机左边缘返回
     workstream: UI
