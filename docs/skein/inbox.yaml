@@ -80,3 +80,10 @@ items:
     kind: idea
     status: resolved
     resolved_at: 2026-12-11
+  - id: I-20261211-4
+    date: 2026-12-11
+    text: 圈线本的装订孔要按真实圈线本（或专业模板站的成品）重做一版：先找参考（MOKA/md2card 的线圈笔记本、真实活页本），做出可信的孔位与间距；做不好就保持现在的「只有横线」。
+    source: manual
+    kind: idea
+    status: resolved
+    resolved_at: 2026-12-11
