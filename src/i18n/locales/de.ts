@@ -2510,6 +2510,10 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   syncErrorLockLost:
     "Ein anderes Gerät hat die Synchronisierung übernommen. Starte sie erneut.",
   syncErrorHistory: "Der Cloud-Verlauf ist beschädigt; nichts wurde geändert.",
+  syncErrorRewound:
+    "Die Cloud-Kopie wurde auf eine ältere Version zurückgesetzt; nichts wurde geändert.",
+  syncErrorForked:
+    "Ein anderes Gerät hat die Cloud-Kopie neu geschrieben; nichts wurde geändert.",
   syncErrorIntegrity:
     "Eine Datei konnte nicht geprüft werden; nichts wurde überschrieben.",
   syncErrorFileOpen:

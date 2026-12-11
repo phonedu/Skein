@@ -15,6 +15,9 @@ pub(super) async fn run(
         .await?
         .map(|raw| Manifest::parse(&raw))
         .transpose()?;
+    if let Some(head) = head.as_ref() {
+        guard_head(&options.base, head)?;
+    }
     if head.is_none() && (!options.base.files.is_empty() || !options.base.parked.is_empty()) {
         // A synced folder keeps its base; an absent head is a missing or
         // emptied repository, not permission to delete every local file.
@@ -33,6 +36,18 @@ pub(super) async fn run(
     // A head written since this history (by an older client, or by a run
     // that died between its history and head writes) is folded in first.
     let skipped = skipped_head(store, head.as_ref(), before.as_ref()).await?;
+    // The history and the head describe the same line: when the history has
+    // retired this exact head, its `previous` must be the head's parent.
+    if skipped.is_none() {
+        if let (Some(head), Some(history)) = (head.as_ref(), before.as_ref()) {
+            if history.head.as_deref() == Some(head.revision.as_str())
+                && head.prev.is_some()
+                && history.previous != head.prev
+            {
+                return Err(SyncError::new("historyMismatch"));
+            }
+        }
+    }
     let mut files: BTreeMap<String, Entry> = local
         .scan()
         .await?
@@ -254,6 +269,15 @@ pub(super) async fn run(
         updated_at: String::new(),
         files: next,
         trash,
+        seq: head
+            .as_ref()
+            .map(|head| head.seq)
+            .unwrap_or(options.base.seq)
+            + 1,
+        prev: head
+            .as_ref()
+            .map(|head| head.revision.clone())
+            .or_else(|| options.base.revision.clone()),
     };
     let changed = head
         .as_ref()
@@ -330,7 +354,11 @@ pub(super) async fn run(
     dropped.extend(fit(&mut history, MAX_HISTORY_SIZE)?);
 
     if !needs_publish(changed, skipped.is_some(), keep_moved, dropped.len()) {
-        result.revision = head.map(|head| head.revision).unwrap_or_default();
+        if let Some(head) = head.as_ref() {
+            result.revision = head.revision.clone();
+            base.revision = Some(head.revision.clone());
+            base.seq = head.seq;
+        }
         return Ok(SyncOutcome { result, base });
     }
 
@@ -364,6 +392,8 @@ pub(super) async fn run(
         return Err(SyncError::new("publishFailed"));
     }
     result.revision = revision;
+    base.revision = Some(snapshot.revision.clone());
+    base.seq = snapshot.seq;
     Ok(SyncOutcome { result, base })
 }
 

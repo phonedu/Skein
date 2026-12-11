@@ -2538,6 +2538,10 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncErrorLockLost:
     "Outro dispositivo assumiu a sincronização. Execute-a novamente.",
   syncErrorHistory: "O histórico na nuvem está danificado; nada foi alterado.",
+  syncErrorRewound:
+    "A cópia na nuvem voltou a uma versão antiga; nada foi alterado.",
+  syncErrorForked:
+    "Outro dispositivo reescreveu a cópia na nuvem; nada foi alterado.",
   syncErrorIntegrity: "Um ficheiro falhou a verificação; nada foi substituído.",
   syncErrorFileOpen:
     "Esse ficheiro está aberto no editor. Feche-o e tente novamente.",

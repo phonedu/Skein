@@ -36,6 +36,14 @@ textus_id: {id}
     .into_bytes()
 }
 
+/// A forged head must still continue the line, or the rollback guard
+/// refuses it — which is what it is for.
+fn advance(head: &mut Manifest, base: &Base) {
+    head.seq = base.seq + 1;
+    head.prev = base.revision.clone();
+    head.revision = new_revision();
+}
+
 fn options() -> SyncOptions {
     SyncOptions {
         base: Base::empty(),
@@ -86,7 +94,7 @@ async fn a_conflict_keeps_both_copies() {
         .await
         .unwrap();
     head.files.insert("a.md".to_string(), remote);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-19T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -341,7 +349,7 @@ async fn a_head_written_after_the_history_is_folded_in() {
         .unwrap();
     let mut head = old.clone();
     head.files.insert("a.md".to_string(), next.clone());
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-20T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -652,6 +660,8 @@ async fn a_preview_shows_conflicts_and_the_empty_scan_guard() {
                 format: "textus-cloud-sync/1".to_string(),
                 files: [("a.md".to_string(), hash_hex(b"remote"))].into(),
                 parked: Default::default(),
+                revision: None,
+                seq: 0,
             },
             ..options()
         },
@@ -922,7 +932,7 @@ async fn an_unchanged_side_adopts_the_id_the_other_side_published() {
         .await
         .unwrap();
     head.files.insert("a.md".to_string(), remote);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-21T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -956,7 +966,7 @@ async fn both_sides_changing_the_id_stop_before_one_is_lost() {
         .await
         .unwrap();
     head.files.insert("a.md".to_string(), remote);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-21T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
     first.set("a.md", doc("local-edit"));
@@ -989,7 +999,7 @@ async fn a_conflict_copy_gets_a_new_id() {
         .unwrap();
     let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
     head.files.insert("a.md".to_string(), remote);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-21T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -1030,7 +1040,7 @@ async fn two_different_renames_keep_both_documents_with_new_ids() {
     let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
     let entry = head.files.remove("a.md").unwrap();
     head.files.insert("right.md".to_string(), entry);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-21T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -1065,7 +1075,7 @@ async fn two_remote_copies_with_one_id_get_a_new_id() {
     let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
     let entry = head.files["a.md"].clone();
     head.files.insert("copy.md".to_string(), entry);
-    head.revision = new_revision();
+    advance(&mut head, &out.base);
     head.updated_at = "2026-11-21T00:00:00.000Z".to_string();
     store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
 
@@ -1182,4 +1192,161 @@ async fn a_changed_large_file_downloads_only_the_changed_block() {
     .unwrap();
     assert_eq!(b.read("big.mp4").await.unwrap(), Some(body));
     assert_eq!(store.block_gets(), 1);
+}
+
+#[tokio::test]
+async fn a_rewound_head_is_refused_without_touching_local_files() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one")]);
+    let out = sync(&store, &first, options()).await.unwrap();
+    let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    // Same seq, another revision: a server handing back a rewritten head.
+    head.revision = new_revision();
+    head.updated_at = "2026-11-22T00:00:00.000Z".to_string();
+    store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
+
+    first.set("b.md", b"new".to_vec());
+    let error = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "headRewound");
+    assert_eq!(first.read("a.md").await.unwrap(), Some(b"one".to_vec()));
+    assert_eq!(first.read("b.md").await.unwrap(), Some(b"new".to_vec()));
+}
+
+#[tokio::test]
+async fn a_next_seq_head_with_another_parent_is_refused() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one")]);
+    let out = sync(&store, &first, options()).await.unwrap();
+    let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    head.seq = out.base.seq + 1;
+    head.prev = Some(new_revision());
+    head.revision = new_revision();
+    head.updated_at = "2026-11-22T00:00:00.000Z".to_string();
+    store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
+
+    let error = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "headForked");
+}
+
+#[tokio::test]
+async fn each_publish_continues_the_line() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one")]);
+    let out = sync(&store, &first, options()).await.unwrap();
+    let one = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert_eq!(one.seq, 1);
+    assert_eq!(one.prev, None);
+    assert_eq!(out.base.revision.as_deref(), Some(one.revision.as_str()));
+
+    // An unchanged run keeps the head and still records it.
+    let again = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.result.revision, one.revision);
+    assert_eq!(again.base.seq, 1);
+
+    first.set("a.md", b"two".to_vec());
+    let next = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: again.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    let two = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    assert_eq!(two.seq, 2);
+    assert_eq!(two.prev.as_deref(), Some(one.revision.as_str()));
+    assert_eq!(next.base.revision.as_deref(), Some(two.revision.as_str()));
+}
+
+#[tokio::test]
+async fn a_head_from_before_seq_existed_is_adopted_once() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one")]);
+    let out = sync(&store, &first, options()).await.unwrap();
+    let mut head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    head.seq = 0;
+    head.prev = None;
+    head.revision = new_revision();
+    store.put(HEAD_KEY, head.to_json().unwrap()).await.unwrap();
+
+    let adopted = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    // The legacy head was adopted and this run continued the line from it.
+    assert_eq!(adopted.base.seq, 1);
+}
+
+#[tokio::test]
+async fn a_history_that_names_another_parent_is_refused() {
+    let store = MemoryStore::new();
+    let first = local(&[("a.md", "one")]);
+    let out = sync(&store, &first, options()).await.unwrap();
+    first.set("a.md", b"two".to_vec());
+    let out = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    let head = Manifest::parse(&store.get(HEAD_KEY).await.unwrap().unwrap()).unwrap();
+    // The history retires this head but claims a different parent.
+    let mut history = History::parse(&store.get(HISTORY_KEY).await.unwrap().unwrap()).unwrap();
+    history.head = Some(head.revision.clone());
+    history.previous = Some(new_revision());
+    store
+        .put(HISTORY_KEY, history.to_json().unwrap())
+        .await
+        .unwrap();
+
+    let error = sync(
+        &store,
+        &first,
+        SyncOptions {
+            base: out.base,
+            ..options()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "historyMismatch");
 }

@@ -2447,6 +2447,10 @@ type /name in a conversation to use one.
     "The remote copy is missing. Check the remote folder; nothing was deleted.",
   syncErrorLockLost: "Another device took over the sync. Run it again.",
   syncErrorHistory: "The cloud history is damaged, so nothing was changed.",
+  syncErrorRewound:
+    "The cloud copy was rolled back to an older version, so nothing was changed.",
+  syncErrorForked:
+    "The cloud copy was rewritten by another device, so nothing was changed.",
   syncErrorIntegrity: "A file failed verification, so nothing was overwritten.",
   syncErrorFileOpen: "That file is open in the editor. Close it and try again.",
   syncErrorVersionGone: "That version is no longer in the cloud history.",

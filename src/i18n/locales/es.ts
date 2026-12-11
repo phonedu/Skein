@@ -2558,6 +2558,10 @@ para usar una.
   syncErrorLockLost:
     "Otro dispositivo tomó la sincronización. Vuelve a ejecutarla.",
   syncErrorHistory: "El historial en la nube está dañado; no se cambió nada.",
+  syncErrorRewound:
+    "La copia en la nube volvió a una versión anterior; no se cambió nada.",
+  syncErrorForked:
+    "Otro dispositivo reescribió la copia en la nube; no se cambió nada.",
   syncErrorIntegrity:
     "Un archivo no superó la verificación; no se sobrescribió nada.",
   syncErrorFileOpen:

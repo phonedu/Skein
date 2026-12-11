@@ -2258,6 +2258,8 @@ export default {
   syncErrorRemote: "远端副本不存在。请检查远端文件夹；没有删除任何内容。",
   syncErrorLockLost: "另一台设备接管了同步。请重新运行。",
   syncErrorHistory: "云端历史已损坏，因此没有做任何更改。",
+  syncErrorRewound: "云端这份被回退到了旧版本，因此没有做任何更改。",
+  syncErrorForked: "云端这份被另一台设备改写，因此没有做任何更改。",
   syncErrorIntegrity: "文件校验失败，因此没有覆盖任何内容。",
   syncErrorFileOpen: "该文件正在编辑器中打开。请关闭后重试。",
   syncErrorVersionGone: "该版本已不在云端历史中。",

@@ -2579,6 +2579,10 @@ utiliser une.
   syncErrorLockLost:
     "Un autre appareil a pris la synchronisation. Relancez-la.",
   syncErrorHistory: "L'historique cloud est endommagé ; rien n'a été modifié.",
+  syncErrorRewound:
+    "La copie cloud a été ramenée à une version antérieure ; rien n'a été modifié.",
+  syncErrorForked:
+    "Un autre appareil a réécrit la copie cloud ; rien n'a été modifié.",
   syncErrorIntegrity:
     "Un fichier n'a pas passé la vérification ; rien n'a été écrasé.",
   syncErrorFileOpen:

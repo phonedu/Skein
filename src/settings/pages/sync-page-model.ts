@@ -104,7 +104,10 @@ export function errorText(t: SettingsPageProps["t"], reason: string): string {
   if (reason.includes("remoteMissing")) return t.syncErrorRemote;
   if (reason.includes("lockLost")) return t.syncErrorLockLost;
   if (reason.includes("locked")) return t.syncErrorLocked;
-  if (reason.includes("invalidHistory")) return t.syncErrorHistory;
+  if (reason.includes("headRewound")) return t.syncErrorRewound;
+  if (reason.includes("headForked")) return t.syncErrorForked;
+  if (reason.includes("invalidHistory") || reason.includes("historyMismatch"))
+    return t.syncErrorHistory;
   if (reason.includes("integrityError") || reason.includes("missingBlock"))
     return t.syncErrorIntegrity;
   if (reason.includes("conditionalWriteUnsupported"))

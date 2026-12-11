@@ -2396,6 +2396,10 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
   syncErrorLockLost:
     "別の端末が同期を引き継ぎました。もう一度実行してください。",
   syncErrorHistory: "クラウド履歴が破損しているため、何も変更されていません。",
+  syncErrorRewound:
+    "クラウド側が古い版に巻き戻されているため、何も変更していません。",
+  syncErrorForked:
+    "クラウド側が別の端末で書き換えられているため、何も変更していません。",
   syncErrorIntegrity:
     "ファイルの検証に失敗したため、何も上書きされていません。",
   syncErrorFileOpen:

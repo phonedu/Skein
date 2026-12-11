@@ -68,6 +68,13 @@ pub struct Manifest {
     pub files: BTreeMap<String, Entry>,
     #[serde(default)]
     pub trash: Vec<Trashed>,
+    /// A head's place in the repository's line: newer heads carry a larger
+    /// number, and `prev` names the revision this one replaced. Repositories
+    /// written before the field existed read as 0 with no parent.
+    #[serde(default)]
+    pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +129,12 @@ pub struct Base {
     pub files: BTreeMap<String, String>,
     #[serde(default)]
     pub parked: BTreeMap<String, String>,
+    /// The head this device applied last: the one a new head must follow.
+    /// A base written before the field existed has neither.
+    #[serde(default)]
+    pub revision: Option<String>,
+    #[serde(default)]
+    pub seq: u64,
 }
 
 pub fn new_revision() -> String {
@@ -167,6 +180,8 @@ impl Manifest {
             updated_at,
             files,
             trash: Vec::new(),
+            seq: 0,
+            prev: None,
         }
     }
 
@@ -278,6 +293,8 @@ impl Base {
             format: FORMAT.to_string(),
             files: BTreeMap::new(),
             parked: BTreeMap::new(),
+            revision: None,
+            seq: 0,
         }
     }
 

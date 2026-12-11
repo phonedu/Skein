@@ -12,6 +12,9 @@ pub async fn preview(
         .await?
         .map(|raw| Manifest::parse(&raw))
         .transpose()?;
+    if let Some(head) = head.as_ref() {
+        guard_head(&options.base, head)?;
+    }
     if head.is_none() && (!options.base.files.is_empty() || !options.base.parked.is_empty()) {
         return Err(SyncError::new("remoteMissing"));
     }

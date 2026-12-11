@@ -2262,6 +2262,8 @@ export default {
   syncErrorRemote: "遠端副本不存在。請檢查遠端資料夾；沒有刪除任何內容。",
   syncErrorLockLost: "另一台裝置接管了同步。請重新執行。",
   syncErrorHistory: "雲端歷史已損壞，因此沒有做任何變更。",
+  syncErrorRewound: "雲端這份被回退到舊版本，因此沒有做任何變更。",
+  syncErrorForked: "雲端這份被另一台裝置改寫，因此沒有做任何變更。",
   syncErrorIntegrity: "檔案驗證失敗，因此沒有覆寫任何內容。",
   syncErrorFileOpen: "該檔案正在編輯器中開啟。請關閉後重試。",
   syncErrorVersionGone: "該版本已不在雲端歷史中。",

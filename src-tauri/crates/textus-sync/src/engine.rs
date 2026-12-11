@@ -165,3 +165,27 @@ use identity_run::{apply_renames, carry_history};
 #[path = "engine_transfer.rs"]
 mod transfer;
 pub use transfer::read_entry;
+
+/// A head this device did not apply itself must follow the one it did:
+/// the same revision (nothing changed), or a strictly newer seq. A next
+/// seq whose parent is not our revision is a fork; an equal or older seq
+/// with another revision is a rewound head. Repositories written before
+/// seq existed carry 0 and are adopted once.
+pub(crate) fn guard_head(base: &Base, head: &Manifest) -> Result<()> {
+    let Some(last) = base.revision.as_deref() else {
+        return Ok(());
+    };
+    if head.revision == last {
+        return Ok(());
+    }
+    if head.seq == 0 && head.prev.is_none() {
+        return Ok(());
+    }
+    if head.seq <= base.seq {
+        return Err(SyncError::new("headRewound"));
+    }
+    if head.seq == base.seq + 1 && head.prev.as_deref() != Some(last) {
+        return Err(SyncError::new("headForked"));
+    }
+    Ok(())
+}
