@@ -63,21 +63,6 @@ tasks:
       not: 不重复实现 S13/S14 的多后端状态与首次对账；不要求切换清 base；不做多活动后端并行写；不改协议 v1。
       scope: specs 的规则与矩阵、src-tauri/src/sync 的绑定/切换逻辑、同步页切换入口、store 单测与桌面/手机 e2e。
       evidence: 3×3 场景矩阵结果、切换/回切/复制库 e2e、store 单测与规则评审记录。
-  - id: S14
-    title: 首次切换安全对账与质量矩阵
-    workstream: S
-    kind: task
-    state: todo
-    acceptance: 首次切到无状态后端时：空目标上传；非空目标只传本地独有、只下远端独有；同路径不同内容出冲突副本；不删除；首轮强制预览；空扫描/大批删除保护生效；多后端切换与回切场景矩阵通过。
-    spec: specs/单库多后端同步.md
-    estimate: 2–3 天
-    brief:
-      problem: S13 只保存状态；首次切到非空后端若按空 base 直接跑，需要明确上传/下载/冲突规则，且绝不能把另一边当成删除。没有预览和矩阵，用户第一次切换就可能产生大量冲突或误删。
-      expected: 首次对账有明确状态与预览；本地/远端都有的同路径不同内容出冲突副本；只有一边有的文件按 upload/download；无删除推断；空扫描/大批删除保护照常；切回旧后端只走差异；桌面/手机场景矩阵通过。
-      standard: 复用 planner 空 base、冲突副本、空扫描/大批删除保护；首轮必须预览；不静默覆盖/删除；store 与 engine 单测 + 桌面/手机 e2e；真实 provider 至少一家。
-      not: 不改 /1 协议；不做后端自动复制/迁移；不做并行写；不做 UI 视觉改造（S15）。
-      scope: textus-sync engine/planner 首次对账测试、src-tauri sync 运行/预览、e2e 多后端矩阵、测试文档。
-      evidence: 首次对账 5 种情况单测；两设备 LAN→S3→LAN e2e；一台 LAN 一台 S3 不互相影响；冲突副本保留；预览阻断空扫描/大批删除。
   - id: S15
     title: 同步页多后端入口与状态
     workstream: S
@@ -258,6 +243,7 @@ waiting:
   - D1r 修复后真机：复验时华为 OXF_AN10 从 adb 断开，改用 Xiaoshidan_API35 模拟器完成列表 → 详情 → 版本对比/打开；下次真机连接补一次详情 / 版本冒烟。
   - H9 SAF：2026-11-21 关闭；content:// 不做，除非出现真实用户场景。
   - 手机 showOutline 快捷键无可见效果：手机不渲染侧栏，入口在文档 ⋯ 的大纲；要么按键打开 ⋯ 的大纲 sheet，要么在手机隐藏该快捷键。PH16 走查发现，归下一手机任务/PH15。
+  - sync-smoke 脚本漂移（2026-12-11 S14 发现）：只有新的 WebDAV `backends` 场景按 S6a 页面重写并通过；`text`/`media`/`large` 的 S3 流程仍找旧的 “Service” 下拉与“远端目录”输入（S6a 已删），`multi` 还读 v2 的 `connectionId/prefix` 字段，`guard`/`move` 同旧页面。要跑这些场景先按当前 Settings › Sync 页面刷新脚本；不影响 crate 单测与 `backends`。
 questions:
   - id: U11
     text: 默认连接 / 远端子仓库改名 / 同库双连接 / 多用户共享 / 库只读
