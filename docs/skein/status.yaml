@@ -173,6 +173,21 @@ tasks:
       evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
     acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
     state: doing
+  - id: H4
+    title: 插件文档与测试清理
+    workstream: UI
+    kind: chore
+    state: doing
+    acceptance: （未填）
+    spec: specs/分享卡片导出.md
+    estimate: —
+    brief:
+      problem: 分享卡片规格停留在 v1 决策（2–3 模板、File Export 未开、SVG/PDF 待做），研究文档的差距快照未标状态；插件测试有阶段名、host 测试依赖固定兄弟目录。
+      expected: 规格改成当前事实并瘦身；研究文档标明历史快照；测试名去掉阶段名，host 测试支持 TEXTUS_PLUGINS_DIR 并给清楚报错；README 补测试说明。
+      standard: 只改文档与测试，不改产品行为；docs:check 与 81 测试全过。
+      not: 不改插件功能与版本；不动其他工作线的规格；不重写测试框架。
+      scope: docs/skein/specs/分享卡片导出.md、research/卡片模板参考-2026-11-29.md、skein-share-card 的 README 与测试标题/host 测试装载。
+      evidence: docs:check 通过；81/81 测试；规格从 176 行降到约 130 行。
 later:
   - id: H6
     title: 阅读模式解锁入口可发现性
