@@ -201,7 +201,7 @@ button.settings-phone-ic:active {
   justify-content: center;
   color: var(--ui-muted);
   /* NAV_ICON is 17. 1.55 draws about 24 at the phone's 10/11 - the size a
-     phone's settings list uses - which leaves air in the 62px row. The
+     phone's settings list uses - which leaves air in the 56px row. The
      24px slot sets its leading edge; the drawing is centred and may
      overhang it. */
   --icon-scale: 1.55;

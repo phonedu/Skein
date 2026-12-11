@@ -8,7 +8,7 @@ import "./settings-dialog.css";
 
 /**
  * The settings page's shell (design board, 2026-11-22): an opaque panel
- * floating over the window - 1040 × 720 base units at the interface's
+ * floating over the window - 980 × 640 base units at the interface's
  * scale, the board's radius 18 and the dialog shadow on the nearest
  * tokens (--shape-m, --shadow-dialog). The background stays mounted: Base UI
  * provides the focus trap and Escape; the engine's Escape rules (the

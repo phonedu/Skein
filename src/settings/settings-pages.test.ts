@@ -56,6 +56,12 @@ describe("settings pages", () => {
     expect(pages.some((p) => "under" in p)).toBe(false);
   });
 
+  it("gives each Appearance page its own icon", () => {
+    const look = settingsPages().filter((p) => p.group === "look");
+    expect(look.every((p) => p.Icon)).toBe(true);
+    expect(look[0].Icon).not.toBe(look[1].Icon);
+  });
+
   it("names a page's place as its group's name, then its own", () => {
     expect(pageTrail(settingsPage("look-basic")!, en)).toBe(
       "Appearance › Basics",

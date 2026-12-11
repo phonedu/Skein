@@ -23,6 +23,8 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SunMoon,
+  SwatchBook,
   Type,
   Wrench,
 } from "lucide-react";
@@ -73,11 +75,13 @@ const BUILT_IN: SettingsPageDef[] = [
     group: "look",
     // The word General's own first group uses: one name for it everywhere.
     label: (t) => t.generalBasicsLabel,
+    Icon: lucide(SunMoon, NAV_ICON),
   },
   {
     id: "look-themes",
     group: "look",
     label: (t) => t.extensionsTabThemes,
+    Icon: lucide(SwatchBook, NAV_ICON),
   },
   // Plugins, themes and skills, then sync: what the app can do and how it
   // reaches the library, ahead of the pages that tune how it writes.
