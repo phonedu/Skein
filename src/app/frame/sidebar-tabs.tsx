@@ -109,13 +109,9 @@ function FilesPanel({
     };
   }, []);
   if (!openFolder.treeRoot)
-    // No folder: the start page's three ways to begin, so a window with
-    // nothing open is never a dead end.
-    return (
-      <div className="sidebar-start">
-        <StartActions t={t} />
-      </div>
-    );
+    // No folder: what is so, so the three begin-buttons stay the start
+    // page's, not this narrow panel.
+    return <OpenFolderNote text={t.sidebarNoFolder} t={t} />;
   return (
     <FileTree
       root={openFolder.treeRoot}
