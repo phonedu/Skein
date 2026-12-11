@@ -21,7 +21,7 @@ workstreams:
   - id: S
     name: 同步（S 组）
     state: doing
-    focus: S7 互斥/切换测试与 S5 硬化进行中；之后按裁决 66 做 S13 多后端状态 → S14 首次对账 → S15 同步页入口；S6 在后
+    focus: S5 已收口（2026-12-11，含显式接受远端）；S7 互斥规则已完成，3×3 切换矩阵待 S13/S14 的多后端状态；之后按裁决 66 做 S13 → S14 → S15，S6 在后
     spec: specs/单库多后端同步.md
     also:
       - specs/同步方案.md
@@ -63,22 +63,6 @@ tasks:
       not: 不重复实现 S13/S14 的多后端状态与首次对账；不要求切换清 base；不做多活动后端并行写；不改协议 v1。
       scope: specs 的规则与矩阵、src-tauri/src/sync 的绑定/切换逻辑、同步页切换入口、store 单测与桌面/手机 e2e。
       evidence: 3×3 场景矩阵结果、切换/回切/复制库 e2e、store 单测与规则评审记录。
-
-  - id: S5
-    title: 同步硬化
-    note: 阶段 1（2026-12-11）：head 加 seq/prev 单调链、本地 lastRevision/lastSeq、回滚/分叉/历史不一致一律拒绝；后续签名、块自愈、凭据、时间 clamp 见 S5b–e。
-    spec: research/同步评审/05-安全与威胁模型评审.md
-    estimate: 2–3 周
-    brief:
-      problem: 远端 head 没有单调性：Manifest 只有随机 revision，客户端不记上次看到的版本；失陷服务器或共享桶写者把旧 head 写回时，planner 把「远端缺失的文件」当删除，本地未改的文件会被回滚或移入回收站，用户无感知。
-      expected: 给 head 加 seq/prev 单调链；每个连接在本地保存 lastRevision 与 lastSeq；远端 head 既不是上次那个、也不是它的直接后继时拒绝本次同步并给出可读错误（用户可显式接受远端重新开始）；history 的 head/previous 与 manifest 不一致时不继续。
-      standard: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
-      not: 不做 head 签名/HMAC/Ed25519 与密钥轮换（S5 后续阶段）；不做块自愈、凭据 Keychain、服务器时间 clamp、传输层改造。
-      scope: src-tauri/crates/textus-sync 的 protocol/engine/planner 与其单测；src-tauri/src/sync 的本地状态落盘；不碰插件与 UI 文案以外的层。
-      evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
-    acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
-    state: doing
-
   - id: S13
     title: 多后端独立同步状态
     workstream: S
@@ -94,7 +78,6 @@ tasks:
       not: 不做首次对账的冲突策略（S14）；不做同步页 UI（S15）；不做一库多入口自动复制/迁移；不做并行写。
       scope: src-tauri/src/sync/store*（Binding/BackendState、save/load/switch）、ipc-sync 类型、store 单测与迁移测试。
       evidence: 多后端状态单测：切 S3 后再切回 LAN 保留两份 base；旧单后端数据迁移；同 prefix 拒绝；加密不一致拒绝；切换时同步中阻断。
-
   - id: S14
     title: 首次切换安全对账与质量矩阵
     workstream: S
@@ -110,7 +93,6 @@ tasks:
       not: 不改 /1 协议；不做后端自动复制/迁移；不做并行写；不做 UI 视觉改造（S15）。
       scope: textus-sync engine/planner 首次对账测试、src-tauri sync 运行/预览、e2e 多后端矩阵、测试文档。
       evidence: 首次对账 5 种情况单测；两设备 LAN→S3→LAN e2e；一台 LAN 一台 S3 不互相影响；冲突副本保留；预览阻断空扫描/大批删除。
-
   - id: S15
     title: 同步页多后端入口与状态
     workstream: S
@@ -126,7 +108,6 @@ tasks:
       not: 不重写同步页；不做连接管理二级页；不做一库多入口/迁移；不改协议/引擎。
       scope: src/settings/pages SyncPage/SyncSwitchView/SyncConnectionSummary/状态行、i18n 十语言、前端测试与截图。
       evidence: 桌面 1280/800 与手机 360 截图；active 后端/各后端上次结果单测；首次切换确认与预览 e2e；十语言通过。
-
   - id: C3
     title: Android 构建自动复制自定义 MainActivity
     workstream: B
@@ -135,7 +116,6 @@ tasks:
     acceptance: android:build / tauri android build 前自动把 src-tauri/android/MainActivity.kt 复制到 gen/android 对应路径（或文档 + 脚本二选一落地）；清空 gen 后重新构建的 APK 启动不报 fontScale 未定义。
     spec: research/上游1.4.8手机改动盘点.md
     estimate: —
-
   - id: C2
     title: 清理存量门禁债（code-shape 超限 + TabSwitcher 设计值）
     workstream: B
@@ -144,7 +124,6 @@ tasks:
     acceptance: check-code-shape 全绿（App.tsx/useSidePanels/usePhoneSurfaces/useTreeView 钩子 ≤8；App.tsx、textus-hub server.rs、textus-sync s3.rs/webdav.rs ≤500 行；e2e/plugin-touch 第 98 行固定等待改为 settled/expect.poll；不新增 LINES_NOW 豁免）；check-design-values 全绿（src/mobile/TabSwitcher.css 的 6 处 4 点间距/px 圆角改 token，2026-11-29 发现，B10 前既有）。
     spec: specs/界面契约.md
     estimate: —
-
   - id: PH18
     title: 编辑器有序/无序列表的缩进与渲染（手机优先）
     workstream: UI
@@ -153,7 +132,6 @@ tasks:
     acceptance: 2026-11-26 用户在手机上看到列表（有序/无序）的缩进与渲染问题；下载上游同版本复现，同样存在（不是 fork 独有）。先对照上游最新版/issue 是否已修，再按 fork 的手机布局与排版 tokens 修；覆盖富文本与源码两种视图、嵌套层级、导出往返；手机真机或触屏 e2e 取过程中帧，附上游与 fork 的对照截图。
     spec: specs/界面契约.md
     estimate: 2–4 天
-
   - id: UI-p3
     title: 完整属性表呈现
     workstream: UI
@@ -168,7 +146,6 @@ tasks:
       not: 不改 front matter 存储格式；不做自定义 schema 校验。
       scope: 编辑器 NodeView、界面契约、i18n、测试。
       evidence: 逐屏截图 + 单测 + 导出往返。
-
   - id: T1
     title: 主题分层与 Skein 皮肤阶段 1
     workstream: T1
@@ -176,7 +153,6 @@ tasks:
     acceptance: 导入主题不再派生 / 覆盖 --ui-*；保留 --doc-*；Prism 降级或做完整皮肤。
     spec: specs/Textus-主题策略.md
     estimate: 3–5 天
-
   - id: T2
     title: 内置并完整适配上游皮肤主题（Paper/Forest 起）
     workstream: T1
@@ -191,7 +167,6 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
-
   - id: H10
     title: 清理手机壳遗留的侧栏手势死代码
     workstream: UI
@@ -207,91 +182,76 @@ later:
     note: 2026-12-11 用户定：先用一段时间再定。候选：桌面窗口栏小锁换位置（如文档角、状态条）、手机顶栏锁、锁定下点正文给一条「阅读模式：点锁允许修改」提示条；不把单击正文改为直接解锁。
     spec: specs/界面契约.md
     estimate: —
-
   - id: S5e
     title: 服务器时间 clamp 与仓库指纹
     note: 服务器 Date 只用于排序并 clamp ±15min；首次加入显示仓库指纹/前缀确认；S5 第五阶段。
     spec: research/同步评审/05-安全与威胁模型评审.md
-
   - id: H2
     title: 重新规划左侧边栏样式
     kind: chore
     note: 2026-12-09 用户定（裁决 69）：今天视图删除后，桌面左栏只剩文件/插件是临时形态，之后重新规划。先出方向与对照，再改宿主；不与 H1 的删除混做。
     spec: specs/界面契约.md
     estimate: 按件估算
-
   - id: D0.5
     title: 理论小样本验证
     note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。恢复条件：用户重新启用 collect。原验收：4 周 10 个真实交付物；封装 ≥3 条资产并真实调用；复用率 ≥30%；≥3 条反例。
     spec: research/笔记资产理论.md#8-最小实验
     estimate: 4 周日历
-
   - id: D2
     title: 受控写入下沉
     note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。Rust 资产服务；绕过界面无法写正式状态；Android 真机。
     spec: specs/资产库数据模型.md
     estimate: 4–6 周
-
   - id: ED1
     title: 块与呈现扩展（候选池）
     note: Mermaid 试点 → 画廊 → 筛选视图 → 多列布局；不做块数据库。
     spec: research/块与呈现扩展-判据与候选.md
     estimate: 按件估算
-
   - id: ED2a
     title: 代码栅栏 title + 行范围
     note: 富文本 + 源码 + 导出三处可见；roundtrip 字节不变。
     spec: proposals/Textus-文档便携与呈现扩展方案.md
     estimate: 3–5 天
-
   - id: ED2b
     title: 代码栅栏 max-lines 限高
     note: 限高 + 展开；复制完整；导出时展开。
     spec: proposals/Textus-文档便携与呈现扩展方案.md
     estimate: 2–3 天
-
   - id: ED3
     title: 单文件 Markdown 便携插件
     note: 含 data URI 的单个 .md；支持相对图片 / <img> / ![[...]]。
     spec: proposals/Textus-文档便携与呈现扩展方案.md
     estimate: 3–5 天
-
   - id: CP1
     title: 网页剪藏（公开页版，后期）
     note: 贴 URL → inbox/N-*.md；只做公开页，不碰登录态。
     spec: proposals/Textus-剪藏功能方案.md
     estimate: 桌面 1 周 + 手机 3–5 天
-
   - id: PH19
     title: 文件树图标取舍与第三层缩进
     note: 2026-11-26 用户观察：① 树里的文件图标加上后影响读标题，问到底要不要保留（要就会连到 PH17 的文件图标主题）；② 第三层（文件）相对第二层（文件夹）缩进过多，第一→第二层（都是文件夹）的缩进正常。先量当前缩进步进与图标占位（手机/平板/桌面），给出“去图标/图标弱化”“缩进按层级统一、文件不再额外进一级”的对照截图与建议，再改；同族三端一致。
     spec: specs/界面契约.md
     estimate: 1–2 天
-
   - id: PH17
     title: 内置文件图标主题（候选）
     note: 文件图标下拉目前只有默认；插件已支持 contributes.fileIconThemes，官方 60 个插件暂无主题包。候选：自绘 Skein 一套，或引入 MIT 图标集（Seti/Material 类）做内置插件；先立裁决再动。与 PH19 同源：PH19 若定去掉树里的图标，本项作废。
     spec: specs/界面契约.md
     estimate: 按件估算
-
   - id: PH15
     title: 手机设置-扩展页的分段 tab 是否加左右横滑
     note: 扩展页是设置内页（themes/plugins/skills/mcp/create，手机更少），分段下面是各自独立的长列表与懒加载面板；确实用的是 Segmented（settings/pages/ExtensionsPage.tsx:61）。要做就复用 PH13 的 Pager 壳（固定分段、只滑内容、滑块跟手），不顺手塞进 PH14；先确认产品是否需要。
     spec: specs/Textus-手机端元素一致性方案.md#9-分节与层级
     estimate: —
-
   - id: PH21
     title: 设置入口统一：iPhone/iPad 也走全屏设置页，旧 sheet 退役
     note: 2026-11-28 发现：设置有两套——新全屏页 SettingsPhone（Android 走，showSettingsDialog→SettingsHost mobile 分支）与旧 SettingsPanel sheet（isIOSApp=true 的 iPhone/iPad 走，SettingsLayer）。旧面板是上游桌面弹窗被全屏化（平铺文字、10px 图标、无分组），与新全屏页、与 H0「手机/折叠/平板=全屏页」的裁定都不一致；fork 的 iOS 模拟器不可用，iPhone 侧行为只在 e2e（iPhone UA）可见。做法：openSettings/openUpdates/插件页/Create 的 inTabs 分支按「isMobileApp 或手机布局」改走 SettingsPhone（插件页 tab 化保留或并入，随裁决 67 复核）；旧 sheet 与 mobile/styles 里对 .settings-panel 的手机适配随之退役；iPhone UA 的 e2e 同步改断言。
     spec: specs/界面契约.md
     estimate: 1–2 天
-
   - id: VID1
     title: 视频笔记插件（本地优先）
     note: 代码块内嵌播放器 + 视频文件编辑器；时间戳/字幕/截图/位置/AI。先做本地 MVP，在线用 layout.openWebPage 过渡；正文
     spec: proposals/视频笔记与媒体宿主能力.md
     estimate: 1 周 + AI 3 天
-
   - id: MED1
     title: 宿主媒体视图原语（本地流式 + 在线内嵌）
     note: 宿主提供可控媒体表面：本地 Range 流式、原生 webview 播放、currentTime/seek/截图，只向插件暴露播放操作。VID1 的在线内嵌与长视频依赖它；不要放宽插件 sandbox。见 spec §4。
@@ -314,84 +274,72 @@ waiting:
   - H9 SAF：2026-11-21 关闭；content:// 不做，除非出现真实用户场景。
   - 手机 showOutline 快捷键无可见效果：手机不渲染侧栏，入口在文档 ⋯ 的大纲；要么按键打开 ⋯ 的大纲 sheet，要么在手机隐藏该快捷键。PH16 走查发现，归下一手机任务/PH15。
 questions:
-
   - id: U11
     text: 默认连接 / 远端子仓库改名 / 同库双连接 / 多用户共享 / 库只读
     default: 资产库关系已定（子目录）；其余按 06 §6
     trigger: S2a 已落连接 / 绑定 / 身份；其余待后续
     when: S7 规则评审时一并定
     spec: research/同步评审/06-多库同步设计.md
-
   - id: U15
     text: DSH 两用法 / 向量 RAG / 子代理编排 / WorkBuddy 自动化 / textus.git
     default: 默认不做；DSH 触发 = 稳定版 + 插件 API 冻结；RAG = 关键词不够；textus.git = 需要 Git 提交而非 _history/
     trigger: 待审
     when: D0.5 收尾复盘裁决；无证据即关闭
     spec: research/Agent基座与竞品调研.md
-
   - id: U17
     text: S4 发现 / 配对方式
     default: S0d 已定方向；二维码 / 短码是连接迁移建议，不是 LAN 发现方案
     trigger: S4 前细化
     when: S4 启动前细化
     spec: research/同步评审/06-多库同步设计.md
-
   - id: U19
     text: 内容选项卡（注释标记 + 标题前缀）
     default: 暂缓；v1 只做点击切换 + 导出全展开；不做标题编辑 / 加 tab
     trigger: 真实教程 / 多平台对比需求
     when: D0.5 收尾复盘时定；无真实需求即关闭
     spec: proposals/Textus-文档便携与呈现扩展方案.md
-
   - id: U20
     text: 每文档 Base64 图片存储
     default: 不做默认存储；先走 ED3；若做则默认关、可提取、AI / 搜索跳过
     trigger: ED3 后仍反复要求单文件
     when: ED3 落地后复核
     spec: proposals/Textus-文档便携与呈现扩展方案.md
-
   - id: U21
     text: Tau 可吸收功能（11 项；P0 = 设置页同步状态卡 / 右页边宽度阶梯 / 表格行列手柄）
     default: 按「进度时点」分项吸收；右页边改可拖需先改裁决 36 的固定 340
     trigger: 下次改同步设置页 / 右页边断点 / 编辑器表格时
     when: P0-1 状态卡：T1 同期（动设置页时）；P0-2 右页边：D3 启动前（先裁 340）；P0-3 表格：ED1 首片同批；P1 编辑历史/引用：UI-p3 之后第一个编辑器任务；其余随 ED1/PH
     spec: research/Tau-可吸收功能清单.md
-
   - id: U22
     text: outl 8 项可吸收（能力/拒绝矩阵、Vault Doctor、今天/收集交互规则、有界列表+真实总数、启动不持锁核查、插件 API 版本+lockfile、只读 MCP server、稳定身份）
     default: 按「进度时点」分项评估；文档身份已由 S2c/U18 落地；outl 的 CRDT/P2P/TUI 明确不借
     trigger: 改能力门控、诊断/修复入口、列表分页、插件版本或 MCP 时
     when: D0.5 收尾出映射审计；能力矩阵/今天规则/有界列表：D3 启动前；插件 API 版本：下一次插件 API 变更；Vault Doctor/启动清单：S5 期间；MCP/块身份：插件 API 冻结后
     spec: research/outl-对照与吸收.md
-
   - id: U23
     text: 墨契吸收清单（§3；拼音物化检索、导入三门、Android 真机坑、md-corpus 扩用例）
     default: 机制类，随资产导入 / Android 真机 / Markdown 保真测试就近评估；块树、oplog 同步、向量检索明确不借
     trigger: 做资产批量导入、Android 真机验收或保真测试扩容时
     when: 导入三门/Android 清单：D3 期间（手机收集与导入）；拼音检索/corpus：资产搜索或保真测试下一次改动
     spec: research/代码核对-2026-11-15.md
-
   - id: U25
     text: 境外/第三方 Provider 验收由谁做（上游/社区 vs fork 自测）
     default: fork 只验收国内可达的 S3（Bitiful/Kodo）与局域网；境外/第三方标“实现未实测”，由 S3t 工具 + 上游/社区报告逐步补；是否联系上游需用户点明仓与形式
     trigger: S3t5 Provider 矩阵 / 宣称支持某 provider 前
     when: S3t5 收尾复核；无外部证据就保持“未实测”
     spec: research/同步评审/08-Provider支持矩阵与测试边界.md
-
   - id: U26
     text: 同步回馈上游的形态与时点（插件 transport 先 vs 内置功能；RFC 先行）
     default: 先在 textus-plugins 提 Kodo/重试等 transport 修复；内置功能等 S3t 全绿 + S5 核心安全项 + 维护者 RFC 同意再分段 PR；不把 fork 整支当 PR
     trigger: S3t 完成 / 决定联系上游 / 上游询问同步
     when: S3t5 与 S5 收尾后复核；联系上游需用户点明仓与形式
     spec: research/同步评审/09-上游同步提案与成熟度门.md
-
   - id: U27
     text: 文件页是否露出排序 / 刷新与文件夹操作（H0 把 FileTree 的整行工具栏隐藏了）
     default: 露出排序与刷新（桌面文件页头部、手机文件页 ⋯ 表）；打开为文件夹 / 关闭文件夹 / 上级面包屑继续由库页顶部承担，不重复露出
     trigger: 下次改桌面侧栏或手机文件页时
     when: 下一次文件页改动（B7 或手机文件页修缮）时定
     spec: research/上游1.4.7界面功能盘点.md
-
   - id: U28
     text: 是否从 Tauri 2 迁到 Tauri 3（alpha；可插拔运行时 / CEF）
     default: 不迁。3.0 仍是 alpha（2026-11-06 alpha.6），生产用 2.12.x；fork 只跟上游 release tag，升级由上游先走。CEF 仅当桌面渲染一致性成为真实问题、且接受 Chromium 级安装包体积时再评估
