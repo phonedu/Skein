@@ -2458,6 +2458,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
     "Pelo menos 12 caracteres. Não pode ser recuperada se for perdida.",
   syncEncryptionHint:
     "Os repositórios em texto simples existentes não são convertidos.",
+  syncEncryptionOffWarning:
+    "Sem cifra, o servidor pode ler as suas notas e um retrocesso não é detetável.",
 
   syncErrorConditional:
     "Este serviço não suporta a escrita condicional necessária à sincronização. Experimente o modo OSS ou outro serviço.",

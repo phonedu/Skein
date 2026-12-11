@@ -2291,6 +2291,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncEncryptionPasswordLabel: "암호화 비밀번호",
   syncEncryptionPasswordNote: "12자 이상. 잃어버리면 복구할 수 없습니다.",
   syncEncryptionHint: "기존 평문 저장소는 변환되지 않습니다.",
+  syncEncryptionOffWarning:
+    "암호화하지 않으면 서버가 내용을 읽을 수 있고 되감기를 감지할 수 없습니다.",
 
   syncErrorConditional:
     "이 서비스는 동기화에 필요한 조건부 쓰기를 지원하지 않습니다. OSS 모드나 다른 서비스를 사용해 보세요.",

@@ -2370,6 +2370,8 @@ type /name in a conversation to use one.
   syncEncryptionPasswordNote:
     "At least 12 characters. It cannot be recovered if lost.",
   syncEncryptionHint: "Existing plaintext repositories are not converted.",
+  syncEncryptionOffWarning:
+    "Without encryption the server can read your notes, and a rewound copy cannot be detected.",
 
   syncErrorConditional:
     "This service does not support the conditional write sync needs. Try the OSS mode, or another service.",

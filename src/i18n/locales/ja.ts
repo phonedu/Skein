@@ -2317,6 +2317,8 @@ ${AI_NAME}への執筆の指示です。すべての文書に適用されます�
   syncEncryptionPasswordLabel: "暗号化パスワード",
   syncEncryptionPasswordNote: "12 文字以上。忘れると復元できません。",
   syncEncryptionHint: "既存の平文リポジトリは変換されません。",
+  syncEncryptionOffWarning:
+    "暗号化しないと、サーバーが内容を読め、巻き戻しも検出できません。",
 
   syncErrorConditional:
     "このサービスは同期に必要な条件付き書き込みに対応していません。OSS モードか別のサービスをお試しください。",

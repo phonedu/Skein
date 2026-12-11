@@ -2478,6 +2478,8 @@ para usar una.
   syncEncryptionPasswordNote:
     "Al menos 12 caracteres. No se puede recuperar si se pierde.",
   syncEncryptionHint: "Los repositorios en claro existentes no se convierten.",
+  syncEncryptionOffWarning:
+    "Sin cifrado, el servidor puede leer tus notas y no se puede detectar una copia retrasada.",
 
   syncErrorConditional:
     "Este servicio no admite la escritura condicional que necesita la sincronización. Prueba el modo OSS u otro servicio.",

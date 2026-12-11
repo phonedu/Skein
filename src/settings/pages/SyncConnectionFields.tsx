@@ -315,6 +315,9 @@ export function SyncConnectionFields(props: SyncConnectionFieldsProps) {
           {config.encrypted && (
             <p className="tx-list-note">{t.syncEncryptionPasswordNote}</p>
           )}
+          {!config.encrypted && (
+            <p className="tx-list-note">{t.syncEncryptionOffWarning}</p>
+          )}
           {savedConfig && !savedConfig.encrypted && config.encrypted && (
             <p className="tx-list-note">{t.syncEncryptionHint}</p>
           )}

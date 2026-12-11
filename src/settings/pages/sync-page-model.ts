@@ -21,8 +21,9 @@ export const EMPTY_CONFIG: SyncConfig = {
   pathStyle: true,
   s3Flavor: "standard",
   keepDays: 90,
-  // Encryption is off in the basic form; the advanced fold offers it.
-  encrypted: false,
+  // New repositories start end-to-end encrypted; turning it off in the
+  // advanced fold is allowed, with a warning about what that costs.
+  encrypted: true,
 };
 
 export const EMPTY_CREDENTIALS: SyncCredentials = {

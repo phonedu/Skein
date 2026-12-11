@@ -290,7 +290,7 @@ it("offers to fork a copied vault and saves it again", async () => {
   expect(syncSettingsSave).toHaveBeenCalledTimes(2);
 });
 
-it("starts a new repository unencrypted and offers it under Advanced", async () => {
+it("starts a new repository encrypted and warns before turning it off", async () => {
   vi.mocked(syncSettingsGet).mockResolvedValue({
     configured: false,
     connections: [],
@@ -311,17 +311,15 @@ it("starts a new repository unencrypted and offers it under Advanced", async () 
   const encrypt = (await screen.findByLabelText(
     t.syncEncryptionLabel,
   )) as HTMLInputElement;
-  expect(encrypt.checked).toBe(false);
+  expect(encrypt.checked).toBe(true);
   fireEvent.click(encrypt);
-  fireEvent.change(screen.getByLabelText(t.syncEncryptionPasswordLabel), {
-    target: { value: "correct horse battery" },
-  });
+  await screen.findByText(t.syncEncryptionOffWarning);
   fireEvent.click(screen.getByRole("button", { name: t.syncSavePreview }));
   await waitFor(() => expect(syncSettingsSave).toHaveBeenCalledOnce());
   const [, config, credentials] = vi.mocked(syncSettingsSave).mock.calls[0];
-  expect(config.encrypted).toBe(true);
+  expect(config.encrypted).toBe(false);
   expect(config.connectionId).toBe("new");
-  expect(credentials.syncPassword).toBe("correct horse battery");
+  expect(credentials.syncPassword).toBe("");
 });
 
 it("shows what a first sync would do", async () => {

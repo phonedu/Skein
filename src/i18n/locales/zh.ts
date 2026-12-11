@@ -2182,6 +2182,8 @@ export default {
   syncEncryptionPasswordLabel: "加密密码",
   syncEncryptionPasswordNote: "至少 12 个字符。丢失后无法恢复。",
   syncEncryptionHint: "已有明文仓库不会被转换。",
+  syncEncryptionOffWarning:
+    "不加密时，服务端能读到你的内容，也无法检测云端被回退。",
 
   syncErrorConditional:
     "该服务不支持同步所需的条件写入。请尝试 OSS 模式或其他服务。",

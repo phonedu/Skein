@@ -2427,6 +2427,8 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
     "Mindestens 12 Zeichen. Es kann bei Verlust nicht wiederhergestellt werden.",
   syncEncryptionHint:
     "Bestehende Klartext-Repositories werden nicht umgewandelt.",
+  syncEncryptionOffWarning:
+    "Ohne Verschlüsselung kann der Server Ihre Notizen lesen, und ein Zurücksetzen bleibt unbemerkt.",
 
   syncErrorConditional:
     "Dieser Dienst unterstützt das für die Sperre nötige bedingte Schreiben nicht. Versuche den OSS-Modus oder einen anderen Dienst.",
