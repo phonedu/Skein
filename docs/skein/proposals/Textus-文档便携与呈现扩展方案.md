@@ -10,7 +10,7 @@ tasks: [ED2a, ED2b, ED3]
 
 > **状态：方案初稿（2026-11-22），待用户拍板；本文只定取舍、实现路径与任务，不开工。**
 > 对象：桌面 + 手机（按现有 `capabilities.ts` 分端；插件先桌面）。
-> 关联：[STATUS](../STATUS.md) ED2/ED3/A12/U19/U20 · [《改造方案》§7.9](../specs/Textus-改造方案.md)（三条红线 / 两条承载台阶）· [《插件 API 要点》](../research/插件API要点.md) · AutumnMark v0.24.44 对照。
+> 关联：[STATUS](../STATUS.md) ED2/ED3/A12/U19/U20 · [块与呈现扩展：判据与候选](../research/块与呈现扩展-判据与候选.md)（三条红线 / 两条承载台阶）· [《插件 API 要点》](../research/插件API要点.md) · AutumnMark v0.24.44 对照。
 > 存放：`docs/skein/specs/`
 
 ## 0. 一句话

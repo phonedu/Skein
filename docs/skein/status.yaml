@@ -9,7 +9,7 @@ workstreams:
     name: 资产闭环
     state: paused
     focus: 暂停（2026-12-09 用户定：skein.collect 资产收集插件暂停开发，用户实际很少使用）；D1f 月度复盘与淘汰周期已完成（插件 0.7.0），恢复时从 D0.5 真实使用起
-    spec: specs/Textus-改造方案.md
+    spec: specs/资产库数据模型.md
   - id: UI
     name: 手机端 UI
     state: doing
@@ -173,6 +173,21 @@ tasks:
       evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
     acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
     state: doing
+  - id: H5
+    title: 文档结构整理：基线拆分与规格复核
+    workstream: DOC
+    kind: chore
+    state: doing
+    acceptance: （未填）
+    spec: specs/文档体系-v3.md
+    estimate: —
+    brief:
+      problem: 产品基线 623 行已过时且混着历史计划；6 份活规格仍写 verified v1.4.6，文档债挂在每日检查里。
+      expected: 把基线的定位/数据模型/块判据拆成三份现行文档后归档原名；5 份活规格逐份对代码复核，按结论更新 verified 或归档。
+      standard: 拆出的每份只保留仍有效内容；规格复核要有代码证据；不伪造 verified。
+      not: 不改产品代码；不动 Agent 工具契约（用户要求暂缓）；不为消警告而删有效内容。
+      scope: docs/skein 的 specs/research/discipline 与 status.yaml 指针。
+      evidence: docs:check 无过期 verified 警告（除暂缓的契约外）；拆分文档通过链接检查。
 later:
   - id: H6
     title: 阅读模式解锁入口可发现性
@@ -193,17 +208,17 @@ later:
   - id: D0.5
     title: 理论小样本验证
     note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。恢复条件：用户重新启用 collect。原验收：4 周 10 个真实交付物；封装 ≥3 条资产并真实调用；复用率 ≥30%；≥3 条反例。
-    spec: specs/Textus-改造方案.md#8-实施计划
+    spec: research/笔记资产理论.md#8-最小实验
     estimate: 4 周日历
   - id: D2
     title: 受控写入下沉
     note: 暂停（2026-12-09 用户定：skein.collect 插件暂停开发）。Rust 资产服务；绕过界面无法写正式状态；Android 真机。
-    spec: specs/Textus-改造方案.md
+    spec: specs/资产库数据模型.md
     estimate: 4–6 周
   - id: ED1
     title: 块与呈现扩展（候选池）
     note: Mermaid 试点 → 画廊 → 筛选视图 → 多列布局；不做块数据库。
-    spec: specs/Textus-改造方案.md
+    spec: research/块与呈现扩展-判据与候选.md
     estimate: 按件估算
   - id: ED2a
     title: 代码栅栏 title + 行范围
