@@ -159,14 +159,20 @@ tasks:
       not: 不做自有主题包格式/主题编辑器；不给全部上游/社区主题逐个适配；不换默认 Slate。
       scope: 主题模块与内置主题表、设置›外观的主题选择器、i18n、ui-contracts/e2e 选择器分组、截图证据。
       evidence: 每个皮肤浅/深 × 桌面/手机截图；切换时界面不闪、--ui-* 按皮肤变化；对比度抽查记录。
-  - id: C4
-    title: skein.collect 月度复盘用例去掉硬编码月份
-    workstream: D1
-    kind: chore
-    state: todo
-    acceptance: （未填）
-    spec: specs/Textus-改造方案.md
-    estimate: —
+  - id: S5
+    title: 同步硬化
+    note: "阶段 1（2026-12-11）：head 加 seq/prev 单调链、本地 lastRevision/lastSeq、回滚/分叉/历史不一致一律拒绝；后续签名、块自愈、凭据、时间 clamp 见 S5b–e。"
+    spec: research/同步评审/05-安全与威胁模型评审.md
+    estimate: 2–3 周
+    brief:
+      problem: 远端 head 没有单调性：Manifest 只有随机 revision，客户端不记上次看到的版本；失陷服务器或共享桶写者把旧 head 写回时，planner 把「远端缺失的文件」当删除，本地未改的文件会被回滚或移入回收站，用户无感知。
+      expected: 给 head 加 seq/prev 单调链；每个连接在本地保存 lastRevision 与 lastSeq；远端 head 既不是上次那个、也不是它的直接后继时拒绝本次同步并给出可读错误（用户可显式接受远端重新开始）；history 的 head/previous 与 manifest 不一致时不继续。
+      standard: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
+      not: 不做 head 签名/HMAC/Ed25519 与密钥轮换（S5 后续阶段）；不做块自愈、凭据 Keychain、服务器时间 clamp、传输层改造。
+      scope: src-tauri/crates/textus-sync 的 protocol/engine/planner 与其单测；src-tauri/src/sync 的本地状态落盘；不碰插件与 UI 文案以外的层。
+      evidence: "cargo test -p textus-sync 全绿（含新增用例）；本地双端同步通过且回滚被拒；git 提交带 Task: S5。"
+    acceptance: 单测覆盖：首次同步、正常继任、回滚到旧 head、分叉、旧仓库缺 seq 字段；拒绝时不改本地文件；接受远端后能重新同步。真实双端（本地两个 store）跑一次正常同步与一次注入回滚。
+    state: doing
 later:
   - id: H6
     title: 阅读模式解锁入口可发现性
@@ -174,11 +180,22 @@ later:
     note: 2026-12-11 用户定：先用一段时间再定。候选：桌面窗口栏小锁换位置（如文档角、状态条）、手机顶栏锁、锁定下点正文给一条「阅读模式：点锁允许修改」提示条；不把单击正文改为直接解锁。
     spec: specs/界面契约.md
     estimate: —
-  - id: S5
-    title: 同步硬化
-    note: signed head、lastRevision、history/head 一致性、块自愈、密钥存储。
+  - id: S5b
+    title: head 签名与密钥
+    note: 在 seq/prev 单调链之外给 head 加可验证签名（HMAC 或 Ed25519，密钥由同步密码派生），并处理密钥轮换；S5 第二阶段。
     spec: research/同步评审/05-安全与威胁模型评审.md
-    estimate: 2–3 周
+  - id: S5c
+    title: 块自愈与在线校验
+    note: known 块被服务器删除后不再信任清单、从本地重传；integrityError 时按文件报错并修复；S5 第三阶段。
+    spec: research/同步评审/05-安全与威胁模型评审.md
+  - id: S5d
+    title: 同步凭据迁移 Keychain/Keystore
+    note: plugin_secrets 明文含同步密码；断连后清理旧身份凭据；S5 第四阶段。
+    spec: research/同步评审/05-安全与威胁模型评审.md
+  - id: S5e
+    title: 服务器时间 clamp 与仓库指纹
+    note: 服务器 Date 只用于排序并 clamp ±15min；首次加入显示仓库指纹/前缀确认；S5 第五阶段。
+    spec: research/同步评审/05-安全与威胁模型评审.md
   - id: H2
     title: 重新规划左侧边栏样式
     kind: chore
