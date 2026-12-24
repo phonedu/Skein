@@ -194,16 +194,18 @@ async function waitSaved(page, tag) {
   }
 }
 
-async function fillWebdavForm(page, provider) {
+async function fillWebdavForm(page, provider, remoteFolder = "") {
   await field(page, "Server address").fill(provider.endpoint);
   await field(page, "Username").fill(provider.username);
   await page.locator('input[aria-label="Password"]').fill(provider.password);
-  // Encryption is in the collapsed Advanced fold; the test repositories
-  // stay plaintext so both backends share one state.
+  // Both the remote folder (to join an existing repository) and encryption
+  // are in the collapsed Advanced fold; the test repositories stay
+  // plaintext so both backends share one state.
   const encrypt = page.getByLabel("Encrypt this repository");
   if (!(await encrypt.isVisible())) {
     await page.locator("summary", { hasText: "Advanced" }).first().click();
   }
+  if (remoteFolder) await field(page, "Remote folder").fill(remoteFolder);
   if (await encrypt.isChecked()) await encrypt.uncheck();
   await page.getByRole("button", { name: "Save and preview" }).click();
 }
@@ -218,15 +220,17 @@ export async function configureNewWebdav(page, provider, label) {
   await waitSaved(page, label);
 }
 
-/** A configured vault adds a second WebDAV backend through the switch panel. */
-export async function addWebdav(page, provider, label) {
+/** A configured vault adds a second WebDAV backend through the switch panel.
+ *  With `remoteFolder`, it joins that existing repository instead of getting
+ *  its own automatic folder. */
+export async function addWebdav(page, provider, label, remoteFolder = "") {
   await openSync(page);
   await page.getByRole("button", { name: "Switch", exact: true }).click();
   await page
     .getByRole("group", { name: "WebDAV" })
     .getByRole("button", { name: /New/ })
     .click();
-  await fillWebdavForm(page, provider);
+  await fillWebdavForm(page, provider, remoteFolder);
   await waitSaved(page, label);
 }
 

@@ -256,6 +256,8 @@ pub(super) fn backend_list_at(
         .iter()
         .map(|(connection_id, backend)| {
             let connection = store.connections.get(connection_id);
+            let last: Option<LastRun> =
+                crate::json_file::read_or_set_aside(&paths.last_for_backend(root, &vault, backend));
             serde_json::json!({
                 "connectionId": connection_id,
                 "provider": connection.map(|c| c.provider.clone()).unwrap_or_default(),
@@ -265,6 +267,7 @@ pub(super) fn backend_list_at(
                 "prefix": backend.prefix,
                 "encrypted": backend.encrypted,
                 "active": *connection_id == vault.active,
+                "last": last,
             })
         })
         .collect();

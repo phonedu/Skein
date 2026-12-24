@@ -159,7 +159,9 @@ it("shows the binding in the overview and keeps the fields in Edit", async () =>
   )) as HTMLInputElement;
   expect(endpoint.disabled).toBe(false);
   expect(screen.getByLabelText(t.syncAccountLabel)).toBeTruthy();
-  expect(screen.queryByLabelText(t.syncPrefixLabel)).toBeNull();
+  const folder = screen.getByLabelText(t.syncPrefixLabel) as HTMLInputElement;
+  expect(folder.value).toBe("work");
+  expect(screen.getByText(t.syncAutoPrefix)).toBeTruthy();
   fireEvent.change(endpoint, { target: { value: "https://new.example.com" } });
   fireEvent.click(screen.getByRole("button", { name: t.syncSavePreview }));
   await waitFor(() => expect(syncConnectionUpdate).toHaveBeenCalledOnce());
@@ -190,6 +192,152 @@ it("switches the vault to another saved connection", async () => {
   await waitFor(() => expect(syncSettingsSave).toHaveBeenCalledOnce());
   const saved = vi.mocked(syncSettingsSave).mock.calls[0][1];
   expect(saved.connectionId).toBe("c2");
+});
+
+it("previews uploads, downloads and conflicts after a switch", async () => {
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: true,
+    config,
+    hasCredentials: true,
+    connections: [shared, home],
+  });
+  vi.mocked(syncSettingsSave).mockClear();
+  vi.mocked(syncSettingsSave).mockResolvedValue();
+  vi.mocked(syncStatus).mockResolvedValue({ configured: true, last: null });
+  vi.mocked(syncPreview).mockClear();
+  vi.mocked(syncPreview).mockResolvedValue({
+    uploaded: 2,
+    downloaded: 1,
+    removedRemote: 0,
+    removedLocal: 0,
+    conflicts: 1,
+    moved: 0,
+    unchanged: 3,
+    uploadBytes: 20,
+    downloadBytes: 10,
+    emptyScan: false,
+    bulkDelete: false,
+    firstReconcile: true,
+  });
+
+  render(page());
+  await screen.findByText(sharedNote());
+  fireEvent.click(screen.getByRole("button", { name: t.syncSwitch }));
+  expect(await screen.findByText(t.syncSwitchNote)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /home\.example\.com/ }));
+  fireEvent.click(screen.getByRole("button", { name: t.syncSwitchTo }));
+  await waitFor(() => expect(syncPreview).toHaveBeenCalledWith("/vault"));
+  expect(await screen.findByText(/Upload 2 · download 1/)).toBeTruthy();
+});
+
+it("lists every backend with its own last run and marks the active one", async () => {
+  const time = "2026-12-24T10:00:00.000Z";
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: true,
+    config,
+    hasCredentials: true,
+    connections: [shared, home],
+    backends: [
+      {
+        connectionId: "c1",
+        provider: "webdav",
+        endpoint: "https://dav.example.com",
+        bucket: "",
+        prefix: "work",
+        encrypted: true,
+        active: true,
+        last: {
+          at: time,
+          error: null,
+          result: {
+            revision: "1",
+            uploaded: 2,
+            downloaded: 1,
+            removed: 0,
+            moved: 0,
+            conflicts: [],
+            deferred: [],
+            unchanged: 0,
+          } as never,
+        },
+      },
+      {
+        connectionId: "c2",
+        provider: "webdav",
+        endpoint: "https://home.example.com",
+        bucket: "",
+        prefix: "notes",
+        encrypted: false,
+        active: false,
+        last: { at: time, error: "networkError", result: null },
+      },
+    ],
+  });
+  vi.mocked(syncStatus).mockResolvedValue({ configured: true, last: null });
+
+  render(page());
+  expect(await screen.findByText(t.syncBackendsTitle)).toBeTruthy();
+  expect(screen.getByText(t.syncBackendsNote)).toBeTruthy();
+  expect(screen.getByText("home.example.com")).toBeTruthy();
+  expect(await screen.findByText(/2 uploaded, 1 downloaded/)).toBeTruthy();
+  expect(screen.getByText(/The request failed/)).toBeTruthy();
+  const active = screen.getByLabelText(t.syncBackendActive);
+  const activeRow = active.closest(".sync-list-row");
+  expect(activeRow?.textContent).toContain("dav.example.com");
+  expect(activeRow?.textContent).toContain("work");
+  expect(activeRow?.textContent).toContain(t.syncEncrypted);
+  expect(screen.getAllByLabelText(t.syncBackendActive)).toHaveLength(1);
+});
+
+it("keeps the backend list out of a single-backend page", async () => {
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: true,
+    config,
+    hasCredentials: true,
+    connections: [shared],
+    backends: [
+      {
+        connectionId: "c1",
+        provider: "webdav",
+        endpoint: "https://dav.example.com",
+        bucket: "",
+        prefix: "work",
+        encrypted: false,
+        active: true,
+        last: null,
+      },
+    ],
+  });
+  vi.mocked(syncStatus).mockResolvedValue({ configured: true, last: null });
+
+  render(page());
+  await screen.findByText(t.syncCurrentConnection);
+  expect(screen.queryByText(t.syncBackendsTitle)).toBeNull();
+});
+
+it("joins an existing repository with the remote folder in Advanced", async () => {
+  vi.mocked(syncSettingsGet).mockResolvedValue({
+    configured: false,
+    connections: [],
+  });
+  vi.mocked(syncSettingsSave).mockClear();
+  vi.mocked(syncSettingsSave).mockResolvedValue();
+  vi.mocked(syncStatus).mockResolvedValue({ configured: false, last: null });
+
+  render(page());
+  fireEvent.click(
+    await screen.findByRole("button", { name: t.syncConnectionNew }),
+  );
+  fireEvent.click(await screen.findByText(t.syncAdvanced));
+  const folder = (await screen.findByLabelText(
+    t.syncPrefixLabel,
+  )) as HTMLInputElement;
+  expect(folder.value).toBe("");
+  fireEvent.change(folder, { target: { value: "notes/work-1a2b3c4d" } });
+  fireEvent.click(screen.getByRole("button", { name: t.syncSavePreview }));
+  await waitFor(() => expect(syncSettingsSave).toHaveBeenCalled());
+  const [, saved] = vi.mocked(syncSettingsSave).mock.calls[0];
+  expect(saved.prefix).toBe("notes/work-1a2b3c4d");
 });
 
 it("opens a new connection in place, with WebDAV's fields already there", async () => {

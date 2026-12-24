@@ -2322,6 +2322,10 @@ para usar una.
   syncProviderLabel: "Service",
   syncConnectionLabel: "Conexión",
   syncVaultsTitle: "Bibliotecas sincronizadas",
+  syncBackendsTitle: "Backends de sincronización",
+  syncBackendsNote:
+    "Cada backend conserva su propia base y última ejecución; solo el actual sincroniza.",
+  syncBackendActive: "Backend actual",
   syncNoVaults: "Aún no hay bibliotecas sincronizadas.",
   syncVaultCopiedAsk:
     "Esta carpeta parece una copia de otra biblioteca sincronizada. ¿Crear una biblioteca separada para ella?",
@@ -2360,7 +2364,7 @@ para usar una.
   syncConnectionEditWarning: "Los cambios afectan a {count} bibliotecas.",
 
   syncAutoPrefix:
-    "Déjalo vacío para crear un subrepositorio para esta carpeta.",
+    "Déjalo vacío para crear la carpeta remota propia de esta biblioteca. Escribe la misma carpeta remota que otro dispositivo para unirte a su repositorio; cambiar una carpeta existente inicia una base nueva.",
   syncErrorRepository:
     "Otra biblioteca ya usa este repositorio remoto. Elige otra conexión u otra carpeta remota.",
   syncErrorEncryptionPassword:

@@ -2302,6 +2302,10 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncProviderLabel: "Service",
   syncConnectionLabel: "Ligação",
   syncVaultsTitle: "Bibliotecas sincronizadas",
+  syncBackendsTitle: "Backends de sincronização",
+  syncBackendsNote:
+    "Cada backend mantém sua própria base e última execução; apenas o atual sincroniza.",
+  syncBackendActive: "Backend atual",
   syncNoVaults: "Ainda não há bibliotecas sincronizadas.",
   syncVaultCopiedAsk:
     "Esta pasta parece uma cópia de outra biblioteca sincronizada. Criar uma biblioteca separada para ela?",
@@ -2340,7 +2344,8 @@ Habilidades ficam na pasta skills/ ao lado deste arquivo, um arquivo
   syncConnectionPrefixLabel: "Prefixo predefinido para novas bibliotecas",
   syncConnectionEditWarning: "As alterações afetam {count} bibliotecas.",
 
-  syncAutoPrefix: "Deixe vazio para criar um sub-repositório para esta pasta.",
+  syncAutoPrefix:
+    "Deixe vazio para criar a pasta remota própria desta biblioteca. Informe a mesma pasta remota de outro dispositivo para entrar no repositório existente; alterar uma pasta existente inicia uma nova base.",
   syncErrorRepository:
     "Outra biblioteca já usa este repositório remoto. Escolha outra ligação ou outra pasta remota.",
   syncErrorEncryptionPassword:

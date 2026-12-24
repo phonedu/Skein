@@ -2270,6 +2270,10 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   syncProviderLabel: "Service",
   syncConnectionLabel: "Verbindung",
   syncVaultsTitle: "Synchronisierte Bibliotheken",
+  syncBackendsTitle: "Synchronisierungs-Backends",
+  syncBackendsNote:
+    "Jedes Backend behält seine eigene Basis und seinen letzten Lauf; nur das aktuelle synchronisiert.",
+  syncBackendActive: "Aktuelles Backend",
   syncNoVaults: "Noch keine Bibliothek synchronisiert.",
   syncVaultCopiedAsk:
     "Dieser Ordner sieht wie eine Kopie einer anderen synchronisierten Bibliothek aus. Eine eigene Bibliothek dafür anlegen?",
@@ -2308,7 +2312,7 @@ Skills liegen im Ordner skills/ neben dieser Datei, je Skill eine
   syncConnectionEditWarning: "Änderungen betreffen {count} Bibliotheken.",
 
   syncAutoPrefix:
-    "Leer lassen, um für diesen Ordner ein Unter-Repository anzulegen.",
+    "Leer lassen, um dieser Bibliothek einen eigenen Remote-Ordner zu geben. Denselben Remote-Ordner wie ein anderes Gerät eingeben, um dessen Repository beizutreten; ein bestehender Ordner beginnt eine neue Basis.",
   syncErrorRepository:
     "Eine andere Bibliothek nutzt bereits dieses entfernte Repository. Wähle eine andere Verbindung oder einen anderen entfernten Ordner.",
   syncErrorEncryptionPassword:

@@ -77,24 +77,29 @@ export interface SyncVault {
   s3Flavor?: "standard" | "oss" | "kodo";
 }
 
+/** One repository this vault writes to: its connection, remote folder and
+ *  the last run that backend saw on this device. */
+export interface SyncBackend {
+  connectionId: string;
+  provider: "webdav" | "s3";
+  endpoint: string;
+  bucket: string;
+  prefix: string;
+  s3Flavor?: "standard" | "oss" | "kodo";
+  encrypted: boolean;
+  active: boolean;
+  last?: SyncLast | null;
+}
+
 export interface SyncSettings {
   configured: boolean;
   config?: SyncConfig;
   hasCredentials?: boolean;
   hasEncryptionPassword?: boolean;
   connections?: SyncConnection[];
-  /** This vault's backends, the active one first. The switch list reads
-   *  them (S15); each keeps its own remote folder and sync state. */
-  backends?: {
-    connectionId: string;
-    provider: "webdav" | "s3";
-    endpoint: string;
-    bucket: string;
-    prefix: string;
-    s3Flavor?: "standard" | "oss" | "kodo";
-    encrypted: boolean;
-    active: boolean;
-  }[];
+  /** This vault's backends, the active one first; each keeps its own
+   *  remote folder, baseline and last run. */
+  backends?: SyncBackend[];
   /** The connection whose backend syncs now. */
   activeBackendId?: string;
 }

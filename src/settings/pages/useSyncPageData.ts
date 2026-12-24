@@ -29,6 +29,7 @@ export function useSyncPageData(folderRoot: string | null, indexing: boolean) {
     setConfig,
     setCredentials,
     setConnections,
+    setBackends,
     setVaults,
     setSavedConfig,
     setSaved,
@@ -66,6 +67,7 @@ export function useSyncPageData(folderRoot: string | null, indexing: boolean) {
       setConfig(settings.config ?? EMPTY_CONFIG);
       setCredentials(EMPTY_CREDENTIALS);
       setConnections(settings.connections ?? []);
+      setBackends(settings.backends ?? []);
       setSavedConfig(settings.config ?? null);
       setSaved(settings.configured && !!settings.hasCredentials);
       setSavedPassword(!!settings.hasEncryptionPassword);
@@ -89,6 +91,7 @@ export function useSyncPageData(folderRoot: string | null, indexing: boolean) {
     setConfig,
     setCredentials,
     setConnections,
+    setBackends,
     setSavedConfig,
     setSaved,
     setSavedPassword,

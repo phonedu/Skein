@@ -2140,6 +2140,10 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncProviderLabel: "서비스",
   syncConnectionLabel: "연결",
   syncVaultsTitle: "동기화된 라이브러리",
+  syncBackendsTitle: "이 라이브러리의 동기화 백엔드",
+  syncBackendsNote:
+    "각 백엔드는 자체 기준선과 지난 실행 결과를 보관하며, 현재 백엔드만 동기화합니다.",
+  syncBackendActive: "현재 백엔드",
   syncNoVaults: "아직 동기화된 라이브러리가 없습니다.",
   syncVaultCopiedAsk:
     "이 폴더는 다른 동기화된 라이브러리의 복사본으로 보입니다. 별도 라이브러리로 만들까요?",
@@ -2179,7 +2183,8 @@ ${AI_NAME}에게 주는 글쓰기 지침으로, 모든 문서에 적용됩니다
   syncConnectionEditWarning:
     "변경은 이 연결을 쓰는 {count}개 라이브러리에 영향을 줍니다.",
 
-  syncAutoPrefix: "비워 두면 이 폴더의 하위 저장소를 만듭니다.",
+  syncAutoPrefix:
+    "비워 두면 이 라이브러리의 원격 폴더를 만듭니다. 다른 기기의 원격 폴더를 입력하면 기존 저장소에 참여합니다. 기존 폴더를 바꾸면 해당 백엔드의 기준선이 새로 만들어집니다.",
   syncErrorRepository:
     "다른 라이브러리가 이미 이 원격 저장소를 사용 중입니다. 다른 연결이나 원격 폴더를 선택하세요.",
   syncErrorEncryptionPassword: "암호화 비밀번호(12자 이상)를 입력하세요.",

@@ -2047,6 +2047,9 @@ export default {
   syncProviderLabel: "服务",
   syncConnectionLabel: "连接",
   syncVaultsTitle: "已同步的库",
+  syncBackendsTitle: "本库的同步后端",
+  syncBackendsNote: "每个后端各自保存基线与上次结果；只有当前后端会同步。",
+  syncBackendActive: "当前后端",
   syncNoVaults: "还没有同步的库。",
   syncVaultCopiedAsk:
     "这个文件夹看起来是另一个已同步库的副本。要为它创建独立的库吗？",
@@ -2082,7 +2085,8 @@ export default {
   syncConnectionPrefixLabel: "新库的默认前缀",
   syncConnectionEditWarning: "改动会影响使用它的 {count} 个库。",
 
-  syncAutoPrefix: "留空则为此文件夹创建子仓库。",
+  syncAutoPrefix:
+    "留空会为本库创建独立的远端目录；填写另一台设备的远端目录即加入已有仓库；修改已有目录会为该后端重新建立基线。",
   syncErrorRepository: "另一个库已在使用该远端仓库。请选择其他连接或远端目录。",
   syncErrorEncryptionPassword: "请输入加密密码（至少 12 个字符）。",
   syncErrorEncryptionWrong: "加密密码错误，或加密数据已损坏。",

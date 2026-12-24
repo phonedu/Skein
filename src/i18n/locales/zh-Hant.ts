@@ -2052,6 +2052,9 @@ export default {
   syncProviderLabel: "服務",
   syncConnectionLabel: "連線",
   syncVaultsTitle: "已同步的庫",
+  syncBackendsTitle: "本庫的同步後端",
+  syncBackendsNote: "每個後端各自儲存基線與上次結果；只有目前後端會同步。",
+  syncBackendActive: "目前後端",
   syncNoVaults: "還沒有同步的庫。",
   syncVaultCopiedAsk:
     "這個資料夾看起來是另一個已同步庫的副本。要為它建立獨立的庫嗎？",
@@ -2087,7 +2090,8 @@ export default {
   syncConnectionPrefixLabel: "新庫的預設前綴",
   syncConnectionEditWarning: "改動會影響使用它的 {count} 個庫。",
 
-  syncAutoPrefix: "留空則為此資料夾建立子倉庫。",
+  syncAutoPrefix:
+    "留空會為本庫建立獨立的遠端目錄；填入另一台裝置的遠端目錄即加入既有倉庫；修改既有目錄會為該後端重新建立基線。",
   syncErrorRepository: "另一個庫已在使用該遠端倉庫。請選擇其他連線或遠端目錄。",
   syncErrorEncryptionPassword: "請輸入加密密碼（至少 12 個字元）。",
   syncErrorEncryptionWrong: "加密密碼錯誤，或加密資料已損壞。",

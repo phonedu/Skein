@@ -1,7 +1,8 @@
 // A connection's required fields only: its service-specific address (or
-// Kodo's region) and the credentials that service asks for. The remote
-// folder, the provider and the S3 compatibility are decided by the app;
-// encryption is the one choice kept under Advanced.
+// Kodo's region) and the credentials that service asks for. The provider
+// and S3 compatibility are decided by the app. Advanced keeps the optional
+// remote folder (empty means automatic; the same folder joins an existing
+// repository from another device) and encryption.
 import { fill } from "../../i18n/fill";
 import type { Strings } from "../../i18n/strings";
 import type { SyncConfig, SyncCredentials } from "../../platform/ipc-sync";
@@ -283,6 +284,19 @@ export function SyncConnectionFields(props: SyncConnectionFieldsProps) {
           <ChevronIcon className="settings-fold-chevron" />
         </summary>
         <div className="settings-fold-body">
+          <label className="sync-field">
+            <span className="settings-field-label">{t.syncPrefixLabel}</span>
+            <input
+              className="settings-text-input"
+              spellCheck={false}
+              disabled={locked}
+              value={config.prefix}
+              onChange={(event) =>
+                setConfig({ ...config, prefix: event.target.value })
+              }
+            />
+          </label>
+          <p className="tx-list-note">{t.syncAutoPrefix}</p>
           <label className="sync-check">
             <input
               type="checkbox"

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { SyncNote } from "./sync-page-model";
 import type {
+  SyncBackend,
   SyncConflict,
   SyncConnection,
   SyncCredentials,
@@ -20,6 +21,7 @@ export function useSyncConnectionState() {
   const [credentials, setCredentials] =
     useState<SyncCredentials>(EMPTY_CREDENTIALS);
   const [connections, setConnections] = useState<SyncConnection[]>([]);
+  const [backends, setBackends] = useState<SyncBackend[]>([]);
   const [vaults, setVaults] = useState<SyncVault[]>([]);
   const [savedConfig, setSavedConfig] = useState<SyncConfig | null>(null);
   const [saved, setSaved] = useState(false);
@@ -31,6 +33,8 @@ export function useSyncConnectionState() {
     setCredentials,
     connections,
     setConnections,
+    backends,
+    setBackends,
     vaults,
     setVaults,
     savedConfig,

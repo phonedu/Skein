@@ -521,17 +521,18 @@ async function runBackends(a, b, provider) {
     });
 
     await step(
-      "A adds B's remote and confirms the first reconcile",
+      "A joins B's repository through the remote folder and confirms the first reconcile",
       async () => {
-        await addWebdav(a.page, providerB, "A joins the second remote");
-        bOnA = activeBackendOf(runDir, "instA", "vaulta").prefix;
-        // The folder gets its own sub-repository; put B's repository there,
-        // as a device that already pushed to it would have.
-        cpSync(
-          join(runDir, "webdav-root-b", bPrefix),
-          join(runDir, "webdav-root-b", bOnA),
-          { recursive: true },
+        await addWebdav(
+          a.page,
+          providerB,
+          "A joins the second remote",
+          bPrefix,
         );
+        bOnA = activeBackendOf(runDir, "instA", "vaulta").prefix;
+        if (bOnA !== bPrefix) {
+          throw new Error(`joined prefix ${bOnA} is not B's ${bPrefix}`);
+        }
         const { prompts, result } = await syncWithConfirm(
           a.page,
           rootA,
@@ -556,6 +557,14 @@ async function runBackends(a, b, provider) {
         if (content(runDir, `vaultA/${copy}`) !== "B edit\n") {
           throw new Error("A's conflict copy is not B's bytes");
         }
+        await a.page
+          .locator(".sync-list-row", { hasText: bPrefix })
+          .first()
+          .waitFor({ state: "visible", timeout: 15000 });
+        await a.page
+          .locator('[aria-label="Current backend"]')
+          .waitFor({ state: "visible", timeout: 5000 });
+        await a.page.screenshot({ path: join(runDir, "backends-page.png") });
         return { conflict: copy };
       },
     );
@@ -575,23 +584,39 @@ async function runBackends(a, b, provider) {
       return { paths: Object.keys(head.files).length };
     });
 
-    await step("the second remote keeps A's contribution", async () => {
-      const head = await getHead(providerB, bOnA);
+    await step("the shared remote keeps A's contribution", async () => {
+      const head = await getHead(providerB, bPrefix);
       if (
         !head.files["Notes/shared.md"] ||
         head.files["Notes/shared.md"].hash !==
           tree(rootA)["Notes/shared.md"].hash
       ) {
-        throw new Error("second remote's shared.md is not A's version");
+        throw new Error("shared remote's shared.md is not A's version");
       }
       if (!head.files["Notes/only-a.md"] || !head.files["Notes/only-b.md"]) {
-        throw new Error("second remote lacks a unique file");
-      }
-      const own = await getHead(providerB, bPrefix);
-      if (!own.files["Notes/only-b.md"] || own.files["Notes/only-a.md"]) {
-        throw new Error("B's own backend changed");
+        throw new Error("shared remote lacks a unique file");
       }
       return { paths: Object.keys(head.files).length };
+    });
+
+    await step("B catches up through the joined repository", async () => {
+      const result = await syncNow(b.page, runDir, "instB", "B catches up");
+      expect(
+        result,
+        { uploaded: 0, downloaded: 3, removed: 0 },
+        "B catches up",
+      );
+      if (content(runDir, "vaultB/Notes/shared.md") !== "A edit\n") {
+        throw new Error("B did not receive A's shared.md");
+      }
+      if (content(runDir, "vaultB/Notes/only-a.md") !== "only A\n") {
+        throw new Error("B did not receive only-a.md");
+      }
+      const copy = conflictPath(tree(join(runDir, "vaultB")));
+      if (!copy || content(runDir, `vaultB/${copy}`) !== "B edit\n") {
+        throw new Error("B lost its own edit's conflict copy");
+      }
+      return { downloaded: result.downloaded };
     });
 
     await step("A adds a LAN Hub backend and uploads the folder", async () => {
@@ -661,7 +686,9 @@ async function runBackends(a, b, provider) {
     if (bPrefix) {
       await deletePrefix(providerB, `${bPrefix}/`).catch(() => {});
     }
-    if (bOnA) await deletePrefix(providerB, `${bOnA}/`).catch(() => {});
+    if (bOnA && bOnA !== bPrefix) {
+      await deletePrefix(providerB, `${bOnA}/`).catch(() => {});
+    }
     await serverB.close();
   }
 }

@@ -2343,6 +2343,10 @@ utiliser une.
   syncProviderLabel: "Service",
   syncConnectionLabel: "Connexion",
   syncVaultsTitle: "Bibliothèques synchronisées",
+  syncBackendsTitle: "Backends de synchronisation",
+  syncBackendsNote:
+    "Chaque backend conserve sa propre base et sa dernière exécution ; seul le backend actuel synchronise.",
+  syncBackendActive: "Backend actuel",
   syncNoVaults: "Aucune bibliothèque synchronisée pour le moment.",
   syncVaultCopiedAsk:
     "Ce dossier ressemble à une copie d’une autre bibliothèque synchronisée. Créer une bibliothèque séparée ?",
@@ -2381,7 +2385,8 @@ utiliser une.
   syncConnectionPrefixLabel: "Préfixe par défaut des nouvelles bibliothèques",
   syncConnectionEditWarning: "Les changements touchent {count} bibliothèques.",
 
-  syncAutoPrefix: "Laissez vide pour créer un sous-dépôt pour ce dossier.",
+  syncAutoPrefix:
+    "Laissez vide pour créer le dossier distant propre à cette bibliothèque. Saisissez le même dossier distant qu'un autre appareil pour rejoindre son dépôt ; modifier un dossier existant repart d'une nouvelle base.",
   syncErrorRepository:
     "Une autre bibliothèque utilise déjà ce dépôt distant. Choisissez une autre connexion ou un autre dossier distant.",
   syncErrorEncryptionPassword:

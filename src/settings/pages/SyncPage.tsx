@@ -17,6 +17,7 @@ import { localeOf } from "../../i18n/langs";
 import { getUiState } from "../../storage/ui-state";
 import { SHOW_SIDEBAR_TAB_EVENT, sendAppEvent } from "../../utils/events";
 import { SettingsGroup } from "./SettingsGroup";
+import { SyncBackends } from "./SyncBackends";
 import { SyncConnectionSummary } from "./SyncConnectionSummary";
 import { SyncConnectView } from "./SyncConnectView";
 import { SyncHeadline } from "./SyncHeadline";
@@ -80,6 +81,7 @@ export function SyncPage({
     credentials,
     setCredentials,
     connections,
+    backends,
     vaults,
     vaultStatuses,
     savedConfig,
@@ -349,6 +351,9 @@ export function SyncPage({
           onSwitch={openSwitch}
           onEdit={openEdit}
         />
+      )}
+      {backends.length > 1 && (
+        <SyncBackends t={t} backends={backends} formatTime={formatTime} />
       )}
       {panel.kind === "switch" && (
         <SyncSwitchView

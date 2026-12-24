@@ -2218,6 +2218,10 @@ type /name in a conversation to use one.
   syncProviderLabel: "Service",
   syncConnectionLabel: "Connection",
   syncVaultsTitle: "Synced vaults",
+  syncBackendsTitle: "Sync backends",
+  syncBackendsNote:
+    "Each backend keeps its own baseline and last run; only the current one syncs.",
+  syncBackendActive: "Current backend",
   syncNoVaults: "No vaults are synced yet.",
   syncVaultCopiedAsk:
     "This folder looks like a copy of another synced vault. Create a separate vault for it?",
@@ -2254,7 +2258,8 @@ type /name in a conversation to use one.
   syncConnectionPrefixLabel: "Default prefix for new vaults",
   syncConnectionEditWarning: "Changes affect {count} vaults using it.",
 
-  syncAutoPrefix: "Leave empty to create a sub-repository for this folder.",
+  syncAutoPrefix:
+    "Leave empty to create this library's own remote folder. Enter another device's remote folder to join its existing repository; changing an existing folder starts a new baseline.",
   syncErrorRepository:
     "Another vault already uses this remote repository. Choose a different connection or remote folder.",
   syncErrorEncryptionPassword:
